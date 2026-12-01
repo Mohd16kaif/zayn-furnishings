@@ -2083,14 +2083,20 @@ html[data-zf-theme="dark"] .zf {
 
 .zf-product__body {
   display: grid;
+  min-width: 0;
   gap: 6px;
   padding: 18px 18px 22px;
+}
+
+.zf-product__body > * {
+  min-width: 0;
 }
 
 .zf-product__name {
   font-family: var(--font-serif);
   font-size: 19px;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .zf-product__meta {
@@ -2102,11 +2108,17 @@ html[data-zf-theme="dark"] .zf {
 
 .zf-product__price {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 9px;
+  gap: 4px 9px;
+  min-width: 0;
   margin-top: 4px;
   font-size: 14px;
   letter-spacing: 0.04em;
+}
+
+.zf-product__price > * {
+  min-width: 0;
 }
 
 .zf-product__price s {
@@ -2874,13 +2886,14 @@ html.lenis body {
 
   .zf-rooms {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 320px;
     grid-auto-rows: 190px;
   }
 
   .zf-room:nth-child(1) {
     grid-column: span 2;
     grid-row: span 1;
-    min-height: 320px;
+    min-height: 0;
   }
 
   .zf-room:nth-child(2),
@@ -4714,6 +4727,8 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 
 .zf-delivery__form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 8px;
 }
 
@@ -5283,6 +5298,8 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   position: sticky;
   top: 96px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 18px;
   padding: 24px max(24px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom))
@@ -5291,18 +5308,25 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   background: var(--bg-soft);
 }
 
+.zf-cart-summary > * {
+  min-width: 0;
+}
+
 .zf-cart-summary__title {
   font-size: clamp(1.4rem, 2.4vw, 1.8rem);
 }
 
 .zf-cart-summary__rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 10px;
   margin: 0;
 }
 
 .zf-cart-summary__rows > div {
   display: flex;
+  min-width: 0;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
@@ -5324,7 +5348,7 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 }
 
 .zf-cart-summary__rows dd .zf-delivery__form {
-  min-width: 180px;
+  min-width: 0;
   text-align: left;
 }
 

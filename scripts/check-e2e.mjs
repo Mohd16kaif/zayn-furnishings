@@ -108,6 +108,12 @@ const checks = [
     requiresToken: true,
   },
   {
+    name: "containment",
+    cwd: REPO_ROOT,
+    script: path.join(REPO_ROOT, "scripts", "check-containment.mjs"),
+    requiresToken: true,
+  },
+  {
     name: "launch basics (closed store)",
     cwd: REPO_ROOT,
     script: path.join(REPO_ROOT, "scripts", "check-launch-basics.mjs"),

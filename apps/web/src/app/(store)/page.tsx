@@ -210,7 +210,7 @@ export default async function HomePage() {
         name: block.title as string,
         href: block.link_url ?? "#rooms",
         count:
-          count === undefined
+          count === undefined || count === 0
             ? null
             : `${count} ${count === 1 ? "piece" : "pieces"}`,
         tone: toneFor(index),

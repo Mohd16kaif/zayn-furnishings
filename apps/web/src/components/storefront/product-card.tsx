@@ -52,6 +52,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         />
         {inStock === false ? (
           <span className="zf-product__badge">Sold out</span>
+        ) : onSale ? (
+          <span className="zf-product__badge">Sale</span>
         ) : null}
       </div>
       <div className="zf-product__body">
@@ -66,7 +68,6 @@ export function ProductCard({ product }: { product: ProductCardData }) {
             <>
               <s>{effectivePrice}</s>
               <strong>{effectiveSale}</strong>
-              <span className="zf-product__meta">Sale</span>
             </>
           ) : (
             <strong>{effectivePrice}</strong>

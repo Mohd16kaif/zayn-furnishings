@@ -117,7 +117,7 @@ export async function firstInStockProduct(apiUrl) {
 export async function createThrowawayCatalog(
   baseUrl,
   token,
-  { prefix = "check", stockQty = 5 } = {},
+  { prefix = "check", stockQty = 5, salePriceCents = null } = {},
 ) {
   const suffix = uniqueSuffix();
   const category = await adminRequest(
@@ -145,6 +145,9 @@ export async function createThrowawayCatalog(
         status: "active",
         stock_qty: stockQty,
         category_id: category.id,
+        ...(salePriceCents === null
+          ? {}
+          : { sale_price_cents: salePriceCents }),
       },
     );
   } catch (error) {
