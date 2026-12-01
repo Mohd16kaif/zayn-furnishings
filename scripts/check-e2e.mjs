@@ -107,7 +107,48 @@ const checks = [
     script: path.join(REPO_ROOT, "scripts", "check-launch-basics.mjs"),
     requiresToken: true,
   },
+  {
+    name: "launch basics (closed store)",
+    cwd: REPO_ROOT,
+    script: path.join(REPO_ROOT, "scripts", "check-launch-basics.mjs"),
+    requiresToken: true,
+    expectClosed: true,
+  },
 ];
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function readStoreOpen(token) {
+  const response = await fetch(`${BASE_URL}/api/admin-proxy/admin/settings`, {
+    headers: { cookie: `zf_admin_session=${token}` },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`admin settings returned ${response.status}`);
+  }
+
+  const data = await response.json();
+  return Boolean(data.store_open);
+}
+
+async function writeStoreOpen(token, open) {
+  const response = await fetch(`${BASE_URL}/api/admin-proxy/admin/settings`, {
+    method: "PATCH",
+    headers: {
+      cookie: `zf_admin_session=${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ store_open: open }),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`admin settings update returned ${response.status}`);
+  }
+}
 
 console.log(`Running server-based checks against ${BASE_URL}`);
 
@@ -117,9 +158,11 @@ for (const check of checks) {
   console.log(`\n== ${check.name} ==`);
 
   let env = process.env;
+  let token = null;
+  let restoreStoreOpen = null;
 
   if (check.requiresToken) {
-    const token = tokenForCheck();
+    token = tokenForCheck();
 
     if (!token) {
       console.error(
@@ -133,15 +176,45 @@ for (const check of checks) {
     env = { ...process.env, ADMIN_SESSION_TOKEN: token };
   }
 
-  const result = spawnSync(process.execPath, [check.script], {
-    cwd: check.cwd,
-    env,
-    stdio: "inherit",
-  });
-  const passed = result.status === 0;
+  try {
+    if (check.expectClosed) {
+      restoreStoreOpen = await readStoreOpen(token);
+      await writeStoreOpen(token, false);
+      await sleep(6_000);
+      env = { ...env, EXPECT_CLOSED: "1" };
+    }
 
-  results.push({ name: check.name, passed });
-  console.log(`${passed ? "PASS" : "FAIL"} ${check.name}`);
+    const result = spawnSync(process.execPath, [check.script], {
+      cwd: check.cwd,
+      env,
+      stdio: "inherit",
+    });
+    const passed = result.status === 0;
+
+    results.push({ name: check.name, passed });
+    console.log(`${passed ? "PASS" : "FAIL"} ${check.name}`);
+  } catch (error) {
+    results.push({ name: check.name, passed: false });
+    console.log(
+      `FAIL ${check.name}: ${
+        error instanceof Error ? error.message : error
+      }`,
+    );
+  } finally {
+    if (restoreStoreOpen !== null) {
+      try {
+        await writeStoreOpen(token, restoreStoreOpen);
+        await sleep(6_000);
+      } catch (error) {
+        results.push({ name: `${check.name} (restore)`, passed: false });
+        console.log(
+          `FAIL could not restore store_open: ${
+            error instanceof Error ? error.message : error
+          }`,
+        );
+      }
+    }
+  }
 }
 
 console.log("\nServer-based check results:");

@@ -679,7 +679,7 @@ export function Navbar({
                     <HeartIcon />
                   </Link>
                 ) : null}
-                <ThemeToggle />
+                <ThemeToggle className="zf-nav__action--optional" />
                 <CartIconLink count={cartCount} />
               </div>
             </div>

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import {
+  REPO_ROOT,
+  ensureInStockProduct,
+  mintDevSession,
+} from "./lib/dev-catalog.mjs";
 
-const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const requireWeb = createRequire(
   path.join(REPO_ROOT, "apps", "web", "package.json"),
 );
@@ -22,52 +24,6 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").rep
 const TEST_PHONE = "2125550142";
 const TEST_CODE = "123456";
 
-function mintDevSession() {
-  const args = ["--filter", "@zayn/api", "admin:mint-dev-session"];
-  const options = {
-    cwd: REPO_ROOT,
-    env: process.env,
-    encoding: "utf8",
-  };
-  const attempts = [];
-
-  if (process.env.npm_execpath) {
-    attempts.push(() =>
-      spawnSync(process.execPath, [process.env.npm_execpath, ...args], options),
-    );
-  }
-
-  attempts.push(() =>
-    process.platform === "win32"
-      ? spawnSync(
-          process.env.ComSpec ?? "cmd.exe",
-          ["/d", "/s", "/c", `pnpm.cmd ${args.join(" ")}`],
-          options,
-        )
-      : spawnSync("pnpm", args, options),
-  );
-
-  for (const attempt of attempts) {
-    const result = attempt();
-
-    if (result.error || result.status !== 0) {
-      continue;
-    }
-
-    const token = (result.stdout ?? "")
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .pop();
-
-    if (token) {
-      return token;
-    }
-  }
-
-  return null;
-}
-
 async function assertServer() {
   try {
     const response = await fetch(BASE_URL, { redirect: "follow" });
@@ -75,23 +31,6 @@ async function assertServer() {
   } catch {
     return false;
   }
-}
-
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, options);
-  return {
-    ok: response.ok,
-    status: response.status,
-    data: await response.json().catch(() => null),
-  };
-}
-
-async function firstProduct() {
-  const result = await fetchJson(
-    `${API_URL}/api/public/products?page_size=1&in_stock=true`,
-  );
-
-  return result.ok ? result.data?.items?.[0] ?? null : null;
 }
 
 function pass(name) {
@@ -235,16 +174,8 @@ async function main() {
     console.error(
       `Dev server not reachable at ${BASE_URL}. Start it with "pnpm dev" and re-run.`,
     );
-    process.exit(2);
-  }
-
-  const product = await firstProduct();
-
-  if (!product) {
-    console.error(
-      `Could not read an in-stock product from ${API_URL}/api/public/products.`,
-    );
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   const token = process.env.ADMIN_SESSION_TOKEN || mintDevSession();
@@ -253,23 +184,50 @@ async function main() {
     console.error(
       "Could not mint a dev admin session. Run this check through pnpm check:e2e.",
     );
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
+  let catalog = null;
+
+  try {
+    catalog = await ensureInStockProduct(BASE_URL, API_URL, token);
+  } catch (error) {
+    console.error(
+      `Could not create a throwaway catalog: ${
+        error instanceof Error ? error.message : error
+      }`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  if (!catalog.product) {
+    console.error(
+      `Could not read or create an in-stock product from ${API_URL}/api/public/products.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  const product = catalog.product;
   const suffix = `${Date.now().toString(36)}${Math.random()
     .toString(36)
     .slice(2, 6)}`;
   const email = `idempotency-${suffix}@example.com`;
   const initialZip = "10001";
   const changedZip = "10002";
-  const browser = await chromium.launch();
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-  });
   const requestLog = [];
   let createdOrders = [];
+  let browser = null;
+  let context = null;
 
   try {
+    browser = await chromium.launch();
+    context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+    });
+
     const auth = await signIn(context);
 
     if (!auth.ok) {
@@ -412,12 +370,13 @@ async function main() {
   } finally {
     const leftover = createdOrders.length > 0 ? "orders may remain" : "cart only";
     console.log(`Cleanup note: ${leftover}.`);
-    await context.close();
-    await browser.close();
+    await context?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
+    await catalog?.cleanup();
   }
 }
 
 main().catch((error) => {
   console.error(error);
-  process.exit(1);
+  process.exitCode = 1;
 });

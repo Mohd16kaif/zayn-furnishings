@@ -10,6 +10,9 @@ import { getSettings, PUBLIC_SETTINGS_TAG } from "@/lib/publicApi";
 import "./globals.css";
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#FAF7F2" },
     { media: "(prefers-color-scheme: dark)", color: "#2A1D14" },

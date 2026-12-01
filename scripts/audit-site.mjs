@@ -430,14 +430,21 @@ async function auditPage({ context, page, recorder: rec, route, width, kind }) {
       }));
     const interactiveSelector = 'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])';
     const interactive = Array.from(document.querySelectorAll(interactiveSelector)).filter(visible);
-    const smallTargets = interactive.map((element) => {
-      const rect = element.getBoundingClientRect();
+    // Inline links inside running body text and consent labels are exempt:
+    // padding them to 44px would break the line rhythm without helping a
+    // thumb, and the text itself is the target.
+    const inlineTextLink = (element) => element.tagName === "A" && Boolean(element.closest("p, label"));
+    const smallTargets = interactive.filter((element) => !inlineTextLink(element)).map((element) => {
+      const target = element.matches("input.sr-only") && element.closest("label")
+        ? element.closest("label")
+        : element;
+      const rect = target.getBoundingClientRect();
       return {
-        selector: elementPath(element),
-        tag: element.tagName.toLowerCase(),
+        selector: elementPath(target),
+        tag: target.tagName.toLowerCase(),
         width: Math.round(rect.width * 10) / 10,
         height: Math.round(rect.height * 10) / 10,
-        text: ((element.getAttribute("aria-label") || element.textContent || "").replace(/\s+/g, " ").trim()).slice(0, 80),
+        text: ((target.getAttribute("aria-label") || target.textContent || "").replace(/\s+/g, " ").trim()).slice(0, 80),
       };
     }).filter((item) => item.width < 44 || item.height < 44).slice(0, 80);
     const overlapTargets = [];
@@ -1190,6 +1197,9 @@ async function run() {
       adminPageChecks: adminAudits.length,
       pagesWithOverflow: new Set(routeAudits.filter((audit) => audit.overflow === false).map((audit) => audit.route)).size,
       pagesWithSmallTargets: new Set(routeAudits.filter((audit) => (audit.smallTargets ?? []).length > 0).map((audit) => audit.route)).size,
+      pagesWithSmallTargetsAt390: new Set(routeAudits.filter((audit) => audit.width === 390 && (audit.smallTargets ?? []).length > 0).map((audit) => audit.route)).size,
+      adminPagesWithSmallTargetsAt390: new Set(adminAudits.filter((audit) => audit.width === 390 && (audit.smallTargets ?? []).length > 0).map((audit) => audit.route)).size,
+      smallTargetsAt390: [...routeAudits, ...adminAudits].filter((audit) => audit.width === 390).reduce((total, audit) => total + (audit.smallTargets ?? []).length, 0),
       brokenInternalLinks: Array.from(linkMap.values()).filter((link) => link.type === "internal" && (link.status === null || link.status >= 400)).length,
       emptyHrefLinks: Array.from(linkMap.values()).filter((link) => link.type === "empty").length,
       hashOnlyLinks: Array.from(linkMap.values()).filter((link) => link.type === "anchor-empty").length,
@@ -1227,6 +1237,24 @@ async function run() {
   existing.updatedAt = new Date().toISOString();
   writeFileSync(RAW_PATH, JSON.stringify(existing, null, 2));
   console.log(`Audit written: ${RAW_PATH} (${LABEL}; ${routeAudits.length} storefront checks, ${adminAudits.length} admin checks)`);
+
+  const undersizedAt390 = [...routeAudits, ...adminAudits].filter(
+    (audit) => audit.width === 390 && (audit.smallTargets ?? []).length > 0,
+  );
+
+  if (undersizedAt390.length > 0) {
+    for (const audit of undersizedAt390) {
+      console.error(
+        `FAIL ${audit.route} at 390 has ${audit.smallTargets.length} target(s) under 44x44: ${JSON.stringify(audit.smallTargets.slice(0, 10))}`,
+      );
+    }
+    console.error(
+      `FAIL ${undersizedAt390.length} page(s) still have undersized targets at 390`,
+    );
+    process.exitCode = 1;
+  } else {
+    console.log("PASS no interactive target under 44x44 at 390");
+  }
 
   await publicPage.close().catch(() => undefined);
   await adminPage.close().catch(() => undefined);

@@ -32,7 +32,10 @@ function categorySlugs(
 
   const walk = (nodes: typeof categories) => {
     for (const node of nodes) {
-      slugs.push(node.slug);
+      if (node.product_count > 0) {
+        slugs.push(node.slug);
+      }
+
       walk(node.children);
     }
   };

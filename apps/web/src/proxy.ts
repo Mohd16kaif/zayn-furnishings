@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiBaseUrl } from "@/lib/apiBaseUrl";
 import { ADMIN_SESSION_COOKIE_NAME } from "@/lib/adminSessionOptions";
 import { IS_STAGING } from "@/lib/appEnv";
-import { readStoreOpen } from "@/lib/storeStatus";
+import { readStoreStatus } from "@/lib/storeStatus";
 
 const CATEGORY_CACHE_TTL_MS = 60_000;
 const PRODUCT_CACHE_TTL_MS = 60_000;
@@ -200,8 +200,11 @@ export async function proxy(request: NextRequest) {
     pathname === "/admin" || pathname.startsWith("/admin/");
 
   if (!isAdminPath) {
-    const storeOpen = await readStoreOpen();
-    const closed = !storeOpen;
+    const storeStatus = await readStoreStatus();
+    // A failed read is treated as closed for indexing. Page rendering keeps
+    // its own environment default, so a transient API error does not take a
+    // healthy development store offline.
+    const closed = storeStatus !== true;
     let response: NextResponse;
 
     if (closed) {
@@ -215,7 +218,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (IS_STAGING || closed) {
-      response.headers.set("X-Robots-Tag", "noindex, nofollow");
+      response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
     }
 
     return response;
@@ -242,6 +245,6 @@ export const config = {
   matcher: [
     "/admin",
     "/admin/:path*",
-    "/((?!api|_next/static|_next/image|admin|.*\\..*).*)",
+    "/((?!api|media|_next/static|_next/image|admin|.*\\..*).*)",
   ],
 };

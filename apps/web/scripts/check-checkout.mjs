@@ -2,6 +2,10 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { chromium } from "@playwright/test";
+import {
+  ensureInStockProduct,
+  mintDevSession,
+} from "../../../scripts/lib/dev-catalog.mjs";
 
 const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
   /\/$/,
@@ -14,34 +18,6 @@ const WIDTHS = [360, 390, 768, 1280];
 const HEIGHT = 900;
 const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/screenshots");
 const TEST_PHONE = "2025550188";
-
-async function fetchJson(url, timeoutMs = 45000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    return {
-      ok: response.ok,
-      status: response.status,
-      data: await response.json().catch(() => null),
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function firstProduct() {
-  const result = await fetchJson(
-    `${API_URL}/api/public/products?page_size=1&in_stock=true`,
-  );
-
-  if (!result.ok) {
-    return null;
-  }
-
-  return result.data?.items?.[0] ?? null;
-}
 
 async function assertServer() {
   try {
@@ -302,23 +278,41 @@ async function main() {
     console.error(
       `Dev server not reachable at ${BASE_URL}. Start it with "pnpm dev" and re-run.`,
     );
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
-  const product = await firstProduct();
+  const token = process.env.ADMIN_SESSION_TOKEN || mintDevSession();
 
-  if (!product) {
+  if (!token) {
     console.error(
-      `Could not read an in-stock product from ${API_URL}/api/public/products.`,
+      "Could not mint a dev admin session for the throwaway catalog. Run this check through pnpm check:e2e.",
     );
-    process.exit(2);
+    process.exitCode = 1;
+    return;
   }
 
-  await mkdir(SCREENSHOT_DIR, { recursive: true });
+  let catalog = null;
+  let browser = null;
 
-  const browser = await chromium.launch();
-  const rows = [];
-  let failures = 0;
+  try {
+    catalog = await ensureInStockProduct(BASE_URL, API_URL, token);
+
+    if (!catalog.product) {
+      console.error(
+        `Could not read or create an in-stock product from ${API_URL}/api/public/products.`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    const product = catalog.product;
+
+    await mkdir(SCREENSHOT_DIR, { recursive: true });
+
+    browser = await chromium.launch();
+    const rows = [];
+    let failures = 0;
 
   const emptyContext = await browser.newContext({
     viewport: { width: WIDTHS[0], height: HEIGHT },
@@ -476,7 +470,6 @@ async function main() {
   }
 
   await accountContext.close();
-  await browser.close();
 
   console.log(
     "page                width overflow      cart       account    search     labels      focus",
@@ -498,12 +491,16 @@ async function main() {
       : `${failures} checkout check(s) failed`,
   );
 
-  console.log(`Screenshots: ${SCREENSHOT_DIR}`);
+    console.log(`Screenshots: ${SCREENSHOT_DIR}`);
 
-  process.exit(failures === 0 ? 0 : 1);
+    process.exitCode = failures === 0 ? 0 : 1;
+  } finally {
+    await browser?.close().catch(() => undefined);
+    await catalog?.cleanup();
+  }
 }
 
 main().catch((error) => {
   console.error(error);
-  process.exit(1);
+  process.exitCode = 1;
 });

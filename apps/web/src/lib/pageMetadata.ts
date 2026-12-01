@@ -71,6 +71,7 @@ type PageMetadataOptions = {
   description: string;
   path: string;
   noindex?: boolean;
+  follow?: boolean;
   absoluteTitle?: boolean;
   image?: string | null;
   imageAlt?: string;
@@ -82,6 +83,7 @@ export function buildPageMetadata({
   description,
   path,
   noindex = false,
+  follow = false,
   absoluteTitle = false,
   image = null,
   imageAlt,
@@ -100,10 +102,10 @@ export function buildPageMetadata({
       ? {
           robots: {
             index: false,
-            follow: false,
+            follow,
             googleBot: {
               index: false,
-              follow: false,
+              follow,
             },
           },
         }

@@ -1,7 +1,14 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import {
+  adminRequest,
+  createThrowawayCatalog,
+  deleteCategory,
+  mintDevSession,
+} from "./lib/dev-catalog.mjs";
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const requireWeb = createRequire(
@@ -13,9 +20,13 @@ const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
   /\/+$/,
   "",
 );
-const ADMIN_TOKEN = process.env.ADMIN_SESSION_TOKEN || "";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
+).replace(/\/+$/, "");
+let ADMIN_TOKEN = process.env.ADMIN_SESSION_TOKEN || "";
 const CLOSED_STORE = process.env.EXPECT_CLOSED === "1";
 const WIDTHS = [360, 390, 1280];
+const HERO_WIDTHS = [360, 390, 430, 768];
 const HEIGHT = 900;
 const SITE_NAME = "Zayn Furnishings";
 const BRAND = "Zayn Furnishings";
@@ -116,11 +127,51 @@ async function fetchText(url, timeoutMs = 30000) {
     return {
       status: response.status,
       contentType: response.headers.get("content-type") || "",
+      xRobotsTag: response.headers.get("x-robots-tag") || "",
       body: await response.text(),
     };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function fetchJson(url, timeoutMs = 30000) {
+  const result = await fetchText(url, timeoutMs);
+
+  if (result.status === null) {
+    return { ...result, data: null };
+  }
+
+  try {
+    return { ...result, data: JSON.parse(result.body) };
+  } catch {
+    return { ...result, data: null };
+  }
+}
+
+function flattenCategories(nodes) {
+  const flat = [];
+
+  for (const node of nodes ?? []) {
+    flat.push(node);
+    flat.push(...flattenCategories(node.children));
+  }
+
+  return flat;
+}
+
+async function waitFor(predicate, timeoutMs = 75_000, intervalMs = 2_000) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    if (await predicate()) {
+      return true;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+
+  return false;
 }
 
 async function sitemapRoutes() {
@@ -207,60 +258,791 @@ async function checkIcons() {
   }
 }
 
+async function checkViewportAndSafeArea(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: HEIGHT },
+  });
+  const page = await context.newPage();
+
+  try {
+    await page.goto(`${BASE_URL}/`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000,
+    });
+    const viewportMeta = await page
+      .locator('meta[name="viewport"]')
+      .getAttribute("content");
+
+    if (!viewportMeta?.includes("viewport-fit=cover")) {
+      fail(
+        `viewport meta is "${viewportMeta}", expected viewport-fit=cover`,
+      );
+    } else {
+      pass("viewport meta contains viewport-fit=cover");
+    }
+  } finally {
+    await context.close();
+  }
+
+  checkSafeAreaSource();
+}
+
+function robotsHeaderPass(value) {
+  const lower = value.toLowerCase();
+
+  return (
+    lower.includes("noindex") &&
+    lower.includes("nofollow") &&
+    lower.includes("noarchive")
+  );
+}
+
 async function checkClosedStore(browser) {
   const context = await browser.newContext({
     javaScriptEnabled: false,
     viewport: { width: 1280, height: HEIGHT },
   });
   const page = await context.newPage();
-  const meta = await readMetadata(page, "/");
+  let catalog = null;
 
-  if (meta.status !== 200) {
-    fail(`closed home returned ${meta.status}`);
+  try {
+    const categories = await fetchJson(`${API_URL}/api/public/categories`);
+    const flatCategories = flattenCategories(categories.data);
+    const category = flatCategories[0] ?? null;
+
+    if (!category) {
+      fail("closed-store checks could not find a category slug");
+    }
+
+    if (ADMIN_TOKEN) {
+      try {
+        catalog = await createThrowawayCatalog(BASE_URL, ADMIN_TOKEN, {
+          prefix: "closed-check",
+        });
+
+        if (catalog.product?.slug) {
+          await waitFor(
+            async () => {
+              const result = await fetchText(
+                `${API_URL}/api/public/products/${catalog.product.slug}`,
+              );
+              return result.status === 200;
+            },
+            20_000,
+            1_000,
+          );
+        }
+      } catch (error) {
+        fail(
+          `could not create the closed-store throwaway product: ${
+            error instanceof Error ? error.message : error
+          }`,
+        );
+      }
+    } else {
+      fail("closed-store header checks need an admin session");
+    }
+
+    const headerPaths = [
+      "/",
+      "/cart",
+      ...(category ? [`/c/${category.slug}`] : []),
+      ...(catalog?.product?.slug
+        ? [`/p/${catalog.product.slug}`]
+        : []),
+    ];
+
+    for (const route of headerPaths) {
+      const result = await fetchText(`${BASE_URL}${route}`);
+
+      if (result.status !== 200) {
+        fail(`closed ${route} returned ${result.status}`);
+      }
+
+      if (!robotsHeaderPass(result.xRobotsTag)) {
+        fail(
+          `closed ${route} X-Robots-Tag is "${result.xRobotsTag}", expected noindex, nofollow, noarchive`,
+        );
+      } else {
+        pass(`closed ${route} carries the noindex X-Robots-Tag`);
+      }
+    }
+
+    const closedRobots = await fetchText(`${BASE_URL}/robots.txt`);
+
+    if (closedRobots.status !== 200) {
+      fail(`closed /robots.txt returned ${closedRobots.status}`);
+    }
+
+    if (!/Disallow:\s*\/\s*(?:\r?\n|$)/i.test(closedRobots.body)) {
+      fail("closed /robots.txt does not contain Disallow: /");
+    } else {
+      pass("closed /robots.txt disallows the whole site");
+    }
+
+    if (/Sitemap:/i.test(closedRobots.body)) {
+      fail("closed /robots.txt still contains a Sitemap line");
+    }
+
+    const closedSitemap = await fetchText(`${BASE_URL}/sitemap.xml`);
+
+    if (
+      closedSitemap.status !== 404 &&
+      (closedSitemap.status !== 200 || /<loc>/i.test(closedSitemap.body))
+    ) {
+      fail(
+        `closed /sitemap.xml returned ${closedSitemap.status} with ${
+          /<loc>/i.test(closedSitemap.body) ? "URLs" : "no URLs"
+        }, expected 404 or an empty sitemap`,
+      );
+    } else {
+      pass("closed /sitemap.xml is empty or missing");
+    }
+
+    const meta = await readMetadata(page, "/");
+
+    if (meta.status !== 200) {
+      fail(`closed home returned ${meta.status}`);
+    }
+
+    if (!meta.title.includes("Coming soon")) {
+      fail(`closed home title is "${meta.title}", expected Coming soon`);
+    }
+
+    if (meta.title.length > 60) {
+      fail(`closed home title is ${meta.title.length} characters`);
+    }
+
+    if (!meta.title.includes(SITE_NAME)) {
+      fail(`closed home title does not include the store name: "${meta.title}"`);
+    }
+
+    if (meta.h1Count !== 1) {
+      fail(`closed home has ${meta.h1Count} h1 elements`);
+    }
+
+    if (!meta.robots.includes("noindex")) {
+      fail("closed home is missing noindex");
+    }
+
+    if (meta.description.length < 50 || meta.description.length > 160) {
+      fail(`closed home description is ${meta.description.length} characters`);
+    }
+
+    if (meta.iconHrefs.length === 0) {
+      fail("closed home has no icon link");
+    }
+
+    if (meta.appleHrefs.length === 0) {
+      fail("closed home has no apple-touch-icon link");
+    }
+
+    await checkIcons();
+  } finally {
+    await catalog?.cleanup();
+    await context.close();
+  }
+}
+
+function sourceBlockHas(css, selector, needle) {
+  const index = css.indexOf(selector);
+
+  if (index < 0) {
+    return false;
   }
 
-  if (!meta.title.includes("Coming soon")) {
-    fail(`closed home title is "${meta.title}", expected Coming soon`);
+  return css.slice(index, index + 900).includes(needle);
+}
+
+function checkSafeAreaSource() {
+  const themePath = path.join(
+    REPO_ROOT,
+    "apps",
+    "web",
+    "src",
+    "styles",
+    "theme.css",
+  );
+  const adminPath = path.join(
+    REPO_ROOT,
+    "apps",
+    "web",
+    "src",
+    "app",
+    "admin",
+    "admin.css",
+  );
+  const theme = readFileSync(themePath, "utf8");
+  const admin = readFileSync(adminPath, "utf8");
+  const checks = [
+    ["header", theme, ".zf-nav {", "env(safe-area-inset-top)"],
+    ["announcement", theme, ".zf-announce {", "env(safe-area-inset"],
+    ["nav drawer", theme, ".zf-drawer__panel {", "env(safe-area-inset"],
+    ["filter drawer", theme, ".zf-filter-drawer__panel {", "env(safe-area-inset"],
+    ["search panel", theme, ".zf-search-panel {", "env(safe-area-inset"],
+    ["toast", theme, ".zf-toast {", "env(safe-area-inset"],
+    ["checkout summary", theme, ".zf-checkout__summary {", "env(safe-area-inset"],
+    ["admin shell", admin, ".zf-admin-shell {", "env(safe-area-inset"],
+  ];
+  const sourceFailures = failures.length;
+
+  for (const [label, css, selector, needle] of checks) {
+    if (!sourceBlockHas(css, selector, needle)) {
+      fail(
+        `${label} is missing ${needle} in the CSS source (${selector})`,
+      );
+    }
   }
 
-  if (meta.title.length > 60) {
-    fail(`closed home title is ${meta.title.length} characters`);
+  if (failures.length === sourceFailures) {
+    pass("safe-area CSS source covers header, drawers, toast and sticky bars");
+  }
+}
+
+async function auditTouchTargets(page, route, width) {
+  await page.setViewportSize({ width, height: HEIGHT });
+  await page.goto(`${BASE_URL}${route}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45000,
+  });
+  await page
+    .locator("header, main, footer, form, h1")
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined);
+  await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+  await page.waitForTimeout(250);
+
+  return page.evaluate(
+    ({ route: currentRoute }) => {
+      const pathFor = (element) => {
+        if (!element || element === document.body) {
+          return "body";
+        }
+
+        const parts = [];
+        let current = element;
+
+        for (
+          let depth = 0;
+          current && current !== document.body && depth < 4;
+          depth += 1
+        ) {
+          let part = current.tagName.toLowerCase();
+
+          if (current.id) {
+            part += `#${current.id}`;
+          } else if (current.classList && current.classList.length) {
+            part += `.${Array.from(current.classList).slice(0, 2).join(".")}`;
+          }
+
+          parts.unshift(part);
+          current = current.parentElement;
+        }
+
+        return parts.join(" > ");
+      };
+      const visible = (element) => {
+        const style = window.getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+
+        return (
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          Number(style.opacity) !== 0 &&
+          rect.width > 0 &&
+          rect.height > 0
+        );
+      };
+      const selector =
+        'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])';
+      const failures = [];
+
+      for (const element of document.querySelectorAll(selector)) {
+        if (!visible(element)) {
+          continue;
+        }
+
+        // Inline links inside running body text and consent labels are
+        // exempt: enlarging them would break the line rhythm, and the text
+        // itself is the target.
+        if (
+          element.tagName === "A" &&
+          element.closest("p, label")
+        ) {
+          continue;
+        }
+
+        const target =
+          element.matches("input.sr-only") && element.closest("label")
+            ? element.closest("label")
+            : element;
+
+        if (!visible(target)) {
+          continue;
+        }
+
+        const rect = target.getBoundingClientRect();
+
+        if (rect.width < 44 || rect.height < 44) {
+          failures.push({
+            selector: pathFor(target),
+            width: Math.round(rect.width * 10) / 10,
+            height: Math.round(rect.height * 10) / 10,
+            text: (
+              element.getAttribute("aria-label") ||
+              element.textContent ||
+              ""
+            )
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 80),
+          });
+        }
+      }
+
+      return { route: currentRoute, failures: failures.slice(0, 40) };
+    },
+    { route },
+  );
+}
+
+async function checkTouchTargets(browser, product, category) {
+  const publicContext = await browser.newContext({
+    viewport: { width: 390, height: HEIGHT },
+  });
+
+  try {
+    await publicContext.addInitScript(
+      ({ item }) => {
+        window.localStorage.setItem("zf-cart", JSON.stringify([item]));
+      },
+      {
+        item: {
+          productId: product.id,
+          slug: product.slug,
+          name: product.name,
+          price_cents: product.price_cents,
+          image_url: product.primary_image_url ?? null,
+          quantity: 1,
+        },
+      },
+    );
+
+    const page = await publicContext.newPage();
+    const routes = [
+      "/",
+      `/c/${category.slug}`,
+      `/p/${product.slug}`,
+      "/cart",
+      "/checkout",
+      "/account",
+    ];
+    const touchFailures = failures.length;
+
+    for (const route of routes) {
+      const result = await auditTouchTargets(page, route, 390);
+
+      if (result.failures.length > 0) {
+        fail(
+          `${route} at 390 has ${result.failures.length} target(s) under 44x44: ${JSON.stringify(
+            result.failures,
+          )}`,
+        );
+      }
+    }
+
+    if (failures.length === touchFailures) {
+      pass(`all interactive targets on ${routes.length} storefront routes are at least 44x44 at 390`);
+    }
+  } finally {
+    await publicContext.close();
   }
 
-  if (!meta.title.includes(SITE_NAME)) {
-    fail(`closed home title does not include the store name: "${meta.title}"`);
+  if (!ADMIN_TOKEN) {
+    fail("admin touch-target checks need an admin session");
+    return;
   }
 
-  if (meta.h1Count !== 1) {
-    fail(`closed home has ${meta.h1Count} h1 elements`);
+  const adminContext = await browser.newContext({
+    viewport: { width: 390, height: HEIGHT },
+  });
+
+  try {
+    await adminContext.addCookies([
+      {
+        name: "zf_admin_session",
+        value: ADMIN_TOKEN,
+        url: BASE_URL,
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: BASE_URL.startsWith("https://"),
+      },
+    ]);
+
+    const page = await adminContext.newPage();
+    const routes = [
+      "/admin",
+      "/admin/orders",
+      "/admin/products",
+      "/admin/products/new",
+      "/admin/categories",
+      "/admin/content",
+      "/admin/delivery",
+      "/admin/settings",
+    ];
+    const touchFailures = failures.length;
+
+    for (const route of routes) {
+      const result = await auditTouchTargets(page, route, 390);
+
+      if (result.failures.length > 0) {
+        fail(
+          `${route} at 390 has ${result.failures.length} target(s) under 44x44: ${JSON.stringify(
+            result.failures,
+          )}`,
+        );
+      }
+    }
+
+    if (failures.length === touchFailures) {
+      pass(`all admin targets are at least 44x44 at 390`);
+    }
+  } finally {
+    await adminContext.close();
+  }
+}
+
+async function checkHeroOverlap(browser) {
+  const context = await browser.newContext({
+    viewport: { width: HERO_WIDTHS[0], height: HEIGHT },
+  });
+
+  try {
+    const page = await context.newPage();
+    const overlapFailures = failures.length;
+
+    for (const width of HERO_WIDTHS) {
+      await page.setViewportSize({ width, height: HEIGHT });
+      await page.goto(`${BASE_URL}/`, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+      await page.waitForTimeout(300);
+
+      const result = await page.evaluate(() => {
+        const hero = document.querySelector(".zf-hero");
+
+        if (!hero) {
+          return { present: false, overlaps: [] };
+        }
+
+        const visible = (element) => {
+          const style = window.getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+
+          return (
+            style.display !== "none" &&
+            style.visibility !== "hidden" &&
+            Number(style.opacity) !== 0 &&
+            rect.width > 0 &&
+            rect.height > 0
+          );
+        };
+        const elements = Array.from(
+          hero.querySelectorAll("a[href], button"),
+        ).filter(visible);
+        const overlaps = [];
+
+        for (let index = 0; index < elements.length; index += 1) {
+          for (
+            let other = index + 1;
+            other < elements.length;
+            other += 1
+          ) {
+            const a = elements[index].getBoundingClientRect();
+            const b = elements[other].getBoundingClientRect();
+            const overlapWidth =
+              Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const overlapHeight =
+              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+
+            if (overlapWidth > 2 && overlapHeight > 2) {
+              overlaps.push({
+                a:
+                  elements[index].getAttribute("aria-label") ||
+                  (elements[index].textContent || "").trim().slice(0, 40),
+                b:
+                  elements[other].getAttribute("aria-label") ||
+                  (elements[other].textContent || "").trim().slice(0, 40),
+                area: Math.round(overlapWidth * overlapHeight),
+              });
+            }
+          }
+        }
+
+        return { present: true, overlaps };
+      });
+
+      if (result.present && result.overlaps.length > 0) {
+        fail(
+          `hero interactive controls overlap at ${width}: ${JSON.stringify(
+            result.overlaps,
+          )}`,
+        );
+      } else {
+        pass(
+          `hero has no overlapping interactive controls at ${width}${
+            result.present ? "" : " (no hero on this data)"
+          }`,
+        );
+      }
+    }
+
+    if (failures.length === overlapFailures) {
+      pass("hero overlap checks passed at 360/390/430/768");
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkCatalogSeo(browser) {
+  let catalog = null;
+  let extraEmptyCategory = null;
+
+  if (!ADMIN_TOKEN) {
+    fail("catalog SEO checks need an admin session");
+    return;
   }
 
-  if (!meta.robots.includes("noindex")) {
-    fail("closed home is missing noindex");
-  }
+  try {
+    const categoriesBefore = await fetchJson(
+      `${API_URL}/api/public/categories`,
+    );
+    const flatBefore = flattenCategories(categoriesBefore.data);
+    let emptyCategory =
+      flatBefore.find((item) => item.product_count === 0) ?? null;
 
-  if (meta.description.length < 50 || meta.description.length > 160) {
-    fail(`closed home description is ${meta.description.length} characters`);
-  }
+    if (!emptyCategory) {
+      extraEmptyCategory = await adminRequest(
+        BASE_URL,
+        ADMIN_TOKEN,
+        "POST",
+        "/api/admin-proxy/admin/categories",
+        {
+          name: `empty category ${Date.now().toString(36)}`,
+          is_active: true,
+        },
+      );
+      emptyCategory = {
+        slug: extraEmptyCategory.slug,
+        name: extraEmptyCategory.name,
+        product_count: 0,
+      };
+      await waitFor(
+        async () => {
+          const result = await fetchText(
+            `${BASE_URL}/c/${emptyCategory.slug}`,
+          );
+          return result.status === 200;
+        },
+        90_000,
+        2_000,
+      );
+    }
 
-  if (meta.iconHrefs.length === 0) {
-    fail("closed home has no icon link");
-  }
+    catalog = await createThrowawayCatalog(BASE_URL, ADMIN_TOKEN, {
+      prefix: "seo-check",
+    });
+    const productPath = `/p/${catalog.product.slug}`;
+    const categoryPath = `/c/${catalog.category.slug}`;
+    const emptyPath = `/c/${emptyCategory.slug}`;
 
-  if (meta.appleHrefs.length === 0) {
-    fail("closed home has no apple-touch-icon link");
-  }
+    const ready = await waitFor(
+      async () => {
+        const sitemap = await sitemapRoutes();
+        const [categoryPage, productPage] = await Promise.all([
+          fetchText(`${BASE_URL}${categoryPath}`),
+          fetchText(`${BASE_URL}${productPath}`),
+        ]);
 
-  await checkIcons();
-  await context.close();
+        return (
+          sitemap.result.status === 200 &&
+          sitemap.routes.includes(categoryPath) &&
+          sitemap.routes.includes(productPath) &&
+          !sitemap.routes.includes(emptyPath) &&
+          categoryPage.status === 200 &&
+          productPage.status === 200
+        );
+      },
+      90_000,
+      3_000,
+    );
 
-  if (failures.length === 0) {
-    pass("closed-store Coming soon title, h1, noindex and icons");
+    if (!ready) {
+      fail(
+        "the throwaway product/category did not become reachable and indexable, or the empty category stayed in the sitemap, within 90s",
+      );
+    }
+
+    const sitemap = await sitemapRoutes();
+
+    if (!sitemap.routes.includes(categoryPath)) {
+      fail(`sitemap is missing ${categoryPath}`);
+    } else {
+      pass(`sitemap includes the category with a product (${categoryPath})`);
+    }
+
+    if (!sitemap.routes.includes(productPath)) {
+      fail(`sitemap is missing ${productPath}`);
+    } else {
+      pass(`sitemap includes the throwaway product (${productPath})`);
+    }
+
+    if (sitemap.routes.includes(emptyPath)) {
+      fail(`sitemap includes the empty category ${emptyPath}`);
+    } else {
+      pass(`sitemap excludes the empty category (${emptyPath})`);
+    }
+
+    const staticContext = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: HEIGHT },
+    });
+    const staticPage = await staticContext.newPage();
+
+    try {
+      const emptyMeta = await readMetadata(
+        staticPage,
+        emptyPath,
+      );
+
+      if (emptyMeta.status !== 200) {
+        fail(`empty category ${emptyPath} returned ${emptyMeta.status}`);
+      }
+
+      if (!emptyMeta.robots.includes("noindex")) {
+        fail(`empty category ${emptyPath} is missing noindex`);
+      } else {
+        pass(`empty category ${emptyPath} is noindex`);
+      }
+
+      if (!emptyMeta.robots.includes("follow")) {
+        fail(`empty category ${emptyPath} is missing follow`);
+      }
+
+      const categoryMeta = await readMetadata(
+        staticPage,
+        categoryPath,
+      );
+
+      if (categoryMeta.status !== 200) {
+        fail(`category ${categoryPath} returned ${categoryMeta.status}`);
+      }
+
+      if (categoryMeta.robots.includes("noindex")) {
+        fail(`category ${categoryPath} is still noindex with a product`);
+      } else {
+        pass(`category ${categoryPath} is indexable`);
+      }
+    } finally {
+      await staticContext.close();
+    }
+
+    const openRobots = await fetchText(`${BASE_URL}/robots.txt`);
+
+    if (!/Allow:\s*\//i.test(openRobots.body)) {
+      fail("open /robots.txt does not contain Allow: /");
+    }
+
+    if (/^\s*Disallow:\s*\/\s*$/im.test(openRobots.body)) {
+      fail("open /robots.txt still disallows the whole site");
+    } else {
+      pass("open /robots.txt is indexable and keeps admin/api disallows");
+    }
+
+    const openPaths = ["/", categoryPath, productPath, "/cart"];
+    const headerFailures = failures.length;
+
+    for (const route of openPaths) {
+      const result = await fetchText(`${BASE_URL}${route}`);
+
+      if (result.xRobotsTag) {
+        fail(
+          `open ${route} unexpectedly carries X-Robots-Tag "${result.xRobotsTag}"`,
+        );
+      }
+    }
+
+    if (failures.length === headerFailures) {
+      pass("open storefront responses carry no X-Robots-Tag");
+    }
+
+    await checkTouchTargets(
+      browser,
+      catalog.product,
+      catalog.category,
+    );
+  } finally {
+    await catalog?.cleanup();
+
+    if (extraEmptyCategory?.id) {
+      await deleteCategory(
+        BASE_URL,
+        ADMIN_TOKEN,
+        extraEmptyCategory.id,
+      ).catch(() => undefined);
+    }
   }
 }
 
 async function checkOpenStore(browser) {
-  const sitemap = await sitemapRoutes();
+  let sitemap = await sitemapRoutes();
+
+  if (sitemap.routes.length === 0) {
+    // The closed-store run can leave an empty sitemap in the route cache for
+    // a few seconds after store_open is restored.
+    await waitFor(
+      async () => {
+        sitemap = await sitemapRoutes();
+        return sitemap.routes.length > 0;
+      },
+      90_000,
+      2_000,
+    );
+  }
+
+  // Other checks in this run create and delete throwaway catalog rows. The
+  // sitemap data cache can keep those deleted URLs for up to a minute, so
+  // wait for the sitemap to become internally consistent before asserting.
+  const consistent = await waitFor(
+    async () => {
+      const current = await sitemapRoutes();
+
+      if (current.result.status !== 200 || current.routes.length === 0) {
+        return false;
+      }
+
+      for (const route of current.routes) {
+        const result = await fetchText(`${BASE_URL}${route}`);
+
+        if (result.status !== 200) {
+          return false;
+        }
+      }
+
+      return true;
+    },
+    90_000,
+    3_000,
+  );
+
+  if (!consistent) {
+    fail("sitemap still contains unreachable routes after 90s");
+  } else {
+    sitemap = await sitemapRoutes();
+  }
 
   if (sitemap.result.status !== 200) {
     fail(`/sitemap.xml returned ${sitemap.result.status}`);
@@ -717,12 +1499,27 @@ async function checkOpenStore(browser) {
   }
 
   await liveContext.close();
+
+  await checkHeroOverlap(browser);
+  await checkCatalogSeo(browser);
 }
 
 async function main() {
+  if (!ADMIN_TOKEN) {
+    ADMIN_TOKEN = mintDevSession() ?? "";
+  }
+
+  if (!ADMIN_TOKEN) {
+    fail(
+      "Could not mint a dev admin session for the catalog checks. Run this check through pnpm check:e2e.",
+    );
+  }
+
   const browser = await chromium.launch();
 
   try {
+    await checkViewportAndSafeArea(browser);
+
     if (CLOSED_STORE) {
       await checkClosedStore(browser);
     } else {
@@ -746,5 +1543,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(error);
-  process.exit(1);
+  process.exitCode = 1;
 });

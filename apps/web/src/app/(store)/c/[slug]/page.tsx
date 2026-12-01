@@ -134,6 +134,8 @@ export async function generateMetadata({
     title,
     description,
     path: `/c/${category.slug}`,
+    noindex: category.product_count === 0,
+    follow: true,
   });
 }
 

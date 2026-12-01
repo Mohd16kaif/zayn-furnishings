@@ -7,7 +7,15 @@ const STATUS_CACHE_MS = 5_000;
 
 let cachedStatus: { storeOpen: boolean; expiresAt: number } | null = null;
 
-export async function readStoreOpen(): Promise<boolean> {
+/**
+ * Read the live store-open flag.
+ *
+ * Returns null when the status could not be read. Callers that make a
+ * security or indexing decision must treat null as closed (fail safe);
+ * page rendering keeps the existing environment default through
+ * `readStoreOpen`.
+ */
+export async function readStoreStatus(): Promise<boolean | null> {
   const now = Date.now();
 
   if (cachedStatus && cachedStatus.expiresAt > now) {
@@ -25,7 +33,7 @@ export async function readStoreOpen(): Promise<boolean> {
     });
 
     if (!response.ok) {
-      return defaultStoreOpen(APP_ENV);
+      return null;
     }
 
     const data: unknown = await response.json();
@@ -33,13 +41,21 @@ export async function readStoreOpen(): Promise<boolean> {
       typeof data === "object" && data !== null
         ? (data as Record<string, unknown>).store_open
         : undefined;
-    const storeOpen =
-      typeof value === "boolean" ? value : defaultStoreOpen(APP_ENV);
 
-    cachedStatus = { storeOpen, expiresAt: now + STATUS_CACHE_MS };
+    if (typeof value !== "boolean") {
+      return null;
+    }
 
-    return storeOpen;
+    cachedStatus = { storeOpen: value, expiresAt: now + STATUS_CACHE_MS };
+
+    return value;
   } catch {
-    return defaultStoreOpen(APP_ENV);
+    return null;
   }
+}
+
+export async function readStoreOpen(): Promise<boolean> {
+  const status = await readStoreStatus();
+
+  return status ?? defaultStoreOpen(APP_ENV);
 }
