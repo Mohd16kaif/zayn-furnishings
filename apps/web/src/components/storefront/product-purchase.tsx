@@ -1,9 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { MAX_ORDER_QTY } from "@zayn/shared";
 import { useCart } from "@/components/design/cart-provider";
+import {
+  StorefrontToast,
+  useStorefrontToast,
+} from "@/components/storefront/storefront-toast";
 
 export type ProductPurchaseData = {
   id: string;
@@ -21,10 +24,8 @@ export function ProductPurchase({
   product: ProductPurchaseData;
 }) {
   const { add, items } = useCart();
+  const { toast, showToast, dismissToast } = useStorefrontToast();
   const [quantity, setQuantity] = useState(1);
-  const [toast, setToast] = useState<{ key: number; message: string } | null>(
-    null,
-  );
 
   const inCart =
     items.find((item) => item.productId === product.id)?.quantity ?? 0;
@@ -41,16 +42,6 @@ export function ProductPurchase({
     (_, index) => index + 1,
   );
   const selectedQuantity = Math.min(quantity, Math.max(1, remaining));
-
-  useEffect(() => {
-    if (!toast) {
-      return;
-    }
-
-    const timeout = setTimeout(() => setToast(null), 5000);
-
-    return () => clearTimeout(timeout);
-  }, [toast]);
 
   function onAdd() {
     if (!availableToAdd) {
@@ -69,11 +60,11 @@ export function ProductPurchase({
       maxOrderQuantity,
     );
 
-    setToast({
-      key: Date.now(),
+    showToast({
       message: result.capped
         ? `Only ${maxOrderQuantity} available. Your cart now has ${result.quantity}.`
         : "Added to cart.",
+      link: { href: "/cart", label: "View cart" },
     });
   }
 
@@ -120,22 +111,7 @@ export function ProductPurchase({
         </p>
       ) : null}
 
-      {toast ? (
-        <div className="zf-toast" role="status">
-          <span>{toast.message}</span>
-          <Link className="zf-toast__link" href="/cart">
-            View cart
-          </Link>
-          <button
-            type="button"
-            className="zf-toast__close"
-            aria-label="Dismiss notification"
-            onClick={() => setToast(null)}
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
+      <StorefrontToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }

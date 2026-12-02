@@ -16,6 +16,11 @@ import {
 import { SmartImage } from "@/components/design/smart-image";
 import { CategorySuggestions } from "@/components/storefront/category-suggestions";
 import { EmptyState } from "@/components/storefront/empty-state";
+import {
+  StorefrontToast,
+  useStorefrontToast,
+} from "@/components/storefront/storefront-toast";
+import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import type {
   CartValidatedItem,
   CartValidation,
@@ -56,7 +61,8 @@ function quantityLabel(quantity: number): string {
 }
 
 export function CartPageClient({ categories }: CartPageClientProps) {
-  const { items, setQuantity, remove } = useCart();
+  const { items, setQuantity, remove, restore } = useCart();
+  const { toast, showToast, dismissToast } = useStorefrontToast();
   const [validation, setValidation] = useState<CartValidation | null>(null);
   const [validatedBody, setValidatedBody] = useState("");
   const [validationError, setValidationError] = useState(false);
@@ -265,8 +271,34 @@ export function CartPageClient({ categories }: CartPageClientProps) {
   }
 
   function removeRow(row: CartRow) {
-    remove(row.item.productId);
-    setAnnouncement(`${row.displayName} removed from cart.`);
+    const removed = remove(row.item.productId);
+
+    if (!removed) {
+      showToast({
+        message: "We couldn't remove that item. Please try again.",
+        role: "alert",
+      });
+      return;
+    }
+
+    showToast(
+      {
+        message: "Item removed from your cart.",
+        action: {
+          label: "Undo",
+          onClick: () => {
+            if (!restore(removed.item, removed.index)) {
+              showToast({
+                message:
+                  "We couldn't restore that item. Please add it again.",
+                role: "alert",
+              });
+            }
+          },
+        },
+      },
+      UNDO_TOAST_DURATION_MS,
+    );
   }
 
   function startEditingZip() {
@@ -418,37 +450,40 @@ export function CartPageClient({ categories }: CartPageClientProps) {
 
   if (items.length === 0) {
     return (
-      <section className="zf-cart-page">
-        <div className="zf-container">
-          <nav className="zf-breadcrumb" aria-label="Breadcrumb">
-            <ol>
-              <li>
-                <Link href="/">Home</Link>
-              </li>
-              <li aria-current="page">Cart</li>
-            </ol>
-          </nav>
+      <>
+        <section className="zf-cart-page">
+          <div className="zf-container">
+            <nav className="zf-breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li>
+                  <Link href="/">Home</Link>
+                </li>
+                <li aria-current="page">Cart</li>
+              </ol>
+            </nav>
 
-          <div className="zf-cart-page__head">
-            <h1 className="zf-cart-page__title">Your cart</h1>
+            <div className="zf-cart-page__head">
+              <h1 className="zf-cart-page__title">Your cart</h1>
+            </div>
+
+            <EmptyState
+              title="Your cart is empty"
+              body="Browse the collection and add the pieces you love."
+            >
+              {categories.length > 0 ? (
+                <CategorySuggestions
+                  categories={categories}
+                  heading="Shop by room"
+                />
+              ) : null}
+              <Link className="zf-btn zf-btn--primary" href="/">
+                Continue shopping
+              </Link>
+            </EmptyState>
           </div>
-
-          <EmptyState
-            title="Your cart is empty"
-            body="Browse the collection and add the pieces you love."
-          >
-            {categories.length > 0 ? (
-              <CategorySuggestions
-                categories={categories}
-                heading="Shop by room"
-              />
-            ) : null}
-            <Link className="zf-btn zf-btn--primary" href="/">
-              Continue shopping
-            </Link>
-          </EmptyState>
-        </div>
-      </section>
+        </section>
+        <StorefrontToast toast={toast} onDismiss={dismissToast} />
+      </>
     );
   }
 
@@ -695,6 +730,7 @@ export function CartPageClient({ categories }: CartPageClientProps) {
           </aside>
         </div>
       </div>
+      <StorefrontToast toast={toast} onDismiss={dismissToast} />
     </section>
   );
 }

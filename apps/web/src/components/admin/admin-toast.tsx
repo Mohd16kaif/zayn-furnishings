@@ -1,12 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ADMIN_TOAST_DURATION_MS } from "@/lib/toastTiming";
 
 export type ToastKind = "success" | "error" | "info";
+
+export type ToastAction = {
+  label: string;
+  onClick: () => void | Promise<void>;
+};
 
 export type ToastMessage = {
   kind: ToastKind;
   message: string;
+  action?: ToastAction;
+};
+
+type ToastOptions = {
+  action?: ToastAction;
+  durationMs?: number;
 };
 
 export function useAdminToast() {
@@ -22,17 +34,24 @@ export function useAdminToast() {
     setToast(null);
   }, []);
 
-  const showToast = useCallback((kind: ToastKind, message: string) => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
+  const showToast = useCallback(
+    (
+      kind: ToastKind,
+      message: string,
+      options: ToastOptions = {},
+    ) => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
 
-    setToast({ kind, message });
-    timerRef.current = window.setTimeout(() => {
-      setToast(null);
-      timerRef.current = null;
-    }, 4500);
-  }, []);
+      setToast({ kind, message, action: options.action });
+      timerRef.current = window.setTimeout(() => {
+        setToast(null);
+        timerRef.current = null;
+      }, options.durationMs ?? ADMIN_TOAST_DURATION_MS);
+    },
+    [],
+  );
 
   useEffect(
     () => () => {
@@ -53,6 +72,8 @@ export function AdminToast({
   toast: ToastMessage | null;
   onDismiss: () => void;
 }) {
+  const action = toast?.action ?? null;
+
   if (!toast) {
     return null;
   }
@@ -70,6 +91,19 @@ export function AdminToast({
       }`}
     >
       <p className="min-w-0 flex-1 leading-5">{toast.message}</p>
+      {action ? (
+        <button
+          type="button"
+          onClick={() => {
+            onDismiss();
+            void action.onClick();
+          }}
+          aria-label={`${action.label}: ${toast.message}`}
+          className="rounded p-1 text-xs font-semibold underline decoration-1 underline-offset-2 opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+        >
+          {action.label}
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={onDismiss}

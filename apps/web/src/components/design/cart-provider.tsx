@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { MAX_ORDER_QTY } from "@zayn/shared";
+import { insertItemAt } from "@/lib/optimistic";
 
 const STORAGE_KEY = "zf-cart";
 const CHANGE_EVENT = "zf-cart-change";
@@ -29,6 +30,11 @@ export type AddToCartResult = {
   capped: boolean;
 };
 
+export type RemovedCartItem = {
+  item: CartItem;
+  index: number;
+};
+
 export type CartContextValue = {
   items: CartItem[];
   count: number;
@@ -37,7 +43,8 @@ export type CartContextValue = {
     quantity?: number,
     maxQuantity?: number,
   ) => AddToCartResult;
-  remove: (productId: string) => void;
+  remove: (productId: string) => RemovedCartItem | null;
+  restore: (item: CartItem, index: number) => boolean;
   setQuantity: (productId: string, quantity: number) => void;
   clear: () => void;
 };
@@ -159,15 +166,20 @@ function subscribe(callback: () => void) {
   };
 }
 
-function writeCart(items: CartItem[]) {
+function writeCart(items: CartItem[]): boolean {
+  let stored = false;
+
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    stored = true;
   } catch {
     // Storage can be unavailable (private mode/quota); the change is
     // dropped safely instead of breaking the page.
   } finally {
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }
+
+  return stored;
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -215,10 +227,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const remove = useCallback((productId: string) => {
-    const next = getSnapshot().filter(
-      (entry) => entry.productId !== productId,
+    const current = getSnapshot();
+    const index = current.findIndex(
+      (entry) => entry.productId === productId,
     );
-    writeCart(next);
+
+    if (index < 0) {
+      return null;
+    }
+
+    const next = current.filter((entry) => entry.productId !== productId);
+
+    if (!writeCart(next)) {
+      return null;
+    }
+
+    return { item: current[index], index };
+  }, []);
+
+  const restore = useCallback((item: CartItem, index: number) => {
+    const withoutItem = getSnapshot().filter(
+      (entry) => entry.productId !== item.productId,
+    );
+
+    return writeCart(insertItemAt(withoutItem, item, index));
   }, []);
 
   const setQuantity = useCallback((productId: string, quantity: number) => {
@@ -248,8 +280,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<CartContextValue>(
-    () => ({ items, count, add, remove, setQuantity, clear }),
-    [items, count, add, remove, setQuantity, clear],
+    () => ({ items, count, add, remove, restore, setQuantity, clear }),
+    [items, count, add, remove, restore, setQuantity, clear],
   );
 
   return (

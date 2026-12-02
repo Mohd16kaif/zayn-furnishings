@@ -15,6 +15,12 @@ import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 import { formatCents } from "@/lib/money";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
+import { AdminTableSkeleton } from "@/components/admin/admin-list-skeleton";
+import { SkeletonRegion } from "@/components/design/skeleton";
+import { revalidateStorefront } from "@/lib/actions/revalidateStorefront";
+import { applyItemPatch, restoreItemSnapshot } from "@/lib/optimistic";
+import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import { PriceChangePanel } from "./price-change-panel";
 
 const inputClass =
@@ -68,6 +74,7 @@ export function ProductsClient() {
   const [role, setRole] = useState<AdminMe["role"] | null>(null);
   const [pricePanelOpen, setPricePanelOpen] = useState(false);
   const inFlight = useInFlightGuard();
+  const { toast, showToast, dismissToast } = useAdminToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -255,6 +262,76 @@ export function ProductsClient() {
     }
   }
 
+  async function setProductStatus(
+    product: AdminProduct,
+    nextStatus: "active" | "draft",
+  ) {
+    if (product.status === nextStatus) {
+      return;
+    }
+
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    const previous = product;
+    setBusyId(product.id);
+    setActionError("");
+    setNotice("");
+    setItems((previousItems) =>
+      applyItemPatch(previousItems, product.id, { status: nextStatus }),
+    );
+
+    try {
+      const updated = await adminFetch<AdminProduct>(
+        `/admin/products/${product.id}`,
+        { method: "PATCH", json: { status: nextStatus } },
+      );
+
+      setItems((previousItems) =>
+        applyItemPatch(previousItems, product.id, updated),
+      );
+      await revalidateStorefront().catch(() => undefined);
+      showToast(
+        "success",
+        nextStatus === "active"
+          ? "Product published."
+          : "Product moved to draft.",
+        {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              setProductStatus(
+                updated,
+                previous.status as "active" | "draft",
+              ),
+          },
+          durationMs: UNDO_TOAST_DURATION_MS,
+        },
+      );
+    } catch (statusError) {
+      setItems((previousItems) =>
+        restoreItemSnapshot(previousItems, previous),
+      );
+      showToast(
+        "error",
+        statusError instanceof Error
+          ? statusError.message
+          : "Unable to update the product.",
+      );
+    } finally {
+      inFlight.end();
+      setBusyId(null);
+    }
+  }
+
+  function toggleProductStatus(product: AdminProduct) {
+    void setProductStatus(
+      product,
+      product.status === "active" ? "draft" : "active",
+    );
+  }
+
   function resetFilters() {
     setSearchInput("");
     setSearch("");
@@ -270,6 +347,8 @@ export function ProductsClient() {
 
   return (
     <div>
+      <AdminToast toast={toast} onDismiss={dismissToast} />
+
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
           <p className="text-sm font-medium uppercase tracking-[0.2em] text-stone-400">
@@ -411,9 +490,13 @@ export function ProductsClient() {
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
         {loadStatus === "loading" ? (
-          <p className="px-4 py-10 text-center text-sm text-stone-500">
-            Loading products...
-          </p>
+          <SkeletonRegion active label="Loading products">
+            <AdminTableSkeleton
+              columns={8}
+              minWidth={1000}
+              mediaColumn
+            />
+          </SkeletonRegion>
         ) : null}
 
         {loadStatus === "error" ? (
@@ -528,6 +611,23 @@ export function ProductsClient() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap justify-end gap-2">
+                          {product.status !== "archived" ? (
+                            <button
+                              type="button"
+                              onClick={() => void toggleProductStatus(product)}
+                              disabled={busyId === product.id}
+                              className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                              aria-label={
+                                product.status === "active"
+                                  ? `Move ${product.name} to draft`
+                                  : `Publish ${product.name}`
+                              }
+                            >
+                              {product.status === "active"
+                                ? "Unpublish"
+                                : "Publish"}
+                            </button>
+                          ) : null}
                           <Link
                             href={`/admin/products/${product.id}`}
                             className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"

@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/components/design/cart-provider";
+import {
+  Skeleton,
+  useDelayedVisible,
+} from "@/components/design/skeleton";
 import { formatCents } from "@/lib/money";
 import {
   formatCustomerOrderStatus,
@@ -39,6 +43,7 @@ export function OrderConfirmation({ initialOrder }: OrderConfirmationProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState("");
   const clearedRef = useRef(false);
+  const showPollingSkeleton = useDelayedVisible(polling);
 
   useEffect(() => {
     if (order.status === "paid" && !clearedRef.current) {
@@ -183,16 +188,36 @@ export function OrderConfirmation({ initialOrder }: OrderConfirmationProps) {
         <div className="zf-order__layout">
           <div className="zf-order__main">
             {polling ? (
-              <div className="zf-order__confirming" role="status">
+              <div
+                className="zf-order__confirming"
+                role="status"
+                aria-busy={polling}
+              >
                 <span className="zf-order__spinner" aria-hidden="true" />
                 <div>
                   <p className="zf-order__confirming-title">
                     Confirming your payment…
                   </p>
-                  <p>
-                    This usually takes a few seconds. Please keep this page
-                    open.
-                  </p>
+                  {showPollingSkeleton ? (
+                    <>
+                      <p className="zf-sr-only">
+                        This usually takes a few seconds. Please keep this
+                        page open.
+                      </p>
+                      <div
+                        className="zf-order__confirming-skeleton"
+                        aria-hidden="true"
+                      >
+                        <Skeleton className="zf-skeleton zf-order__skeleton-line" />
+                        <Skeleton className="zf-skeleton zf-order__skeleton-line zf-order__skeleton-line--short" />
+                      </div>
+                    </>
+                  ) : (
+                    <p>
+                      This usually takes a few seconds. Please keep this page
+                      open.
+                    </p>
+                  )}
                 </div>
               </div>
             ) : null}

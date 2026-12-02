@@ -8,12 +8,16 @@ import {
   type ToastKind,
 } from "@/components/admin/admin-toast";
 import { SingleImageUploader } from "@/components/admin/single-image-uploader";
+import { AdminRowsSkeleton } from "@/components/admin/admin-list-skeleton";
+import { SkeletonRegion } from "@/components/design/skeleton";
 import {
   adminFetch,
   AdminApiError,
   type AdminCategory,
 } from "@/lib/adminApi";
 import { revalidateStorefront } from "@/lib/actions/revalidateStorefront";
+import { applyItemPatch, restoreItemSnapshot } from "@/lib/optimistic";
+import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const inputClass =
@@ -165,6 +169,66 @@ export function CategoriesClient() {
     }
   }
 
+  async function setCategoryActive(
+    category: AdminCategory,
+    nextActive: boolean,
+  ) {
+    if (category.is_active === nextActive) {
+      return;
+    }
+
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    const previous = category;
+    setBusy(true);
+    setCategories((previousCategories) =>
+      applyItemPatch(previousCategories, category.id, {
+        is_active: nextActive,
+      }),
+    );
+
+    try {
+      const updated = await adminFetch<AdminCategory>(
+        `/admin/categories/${category.id}`,
+        { method: "PATCH", json: { is_active: nextActive } },
+      );
+
+      setCategories((previousCategories) =>
+        applyItemPatch(previousCategories, category.id, updated),
+      );
+      await revalidateStorefront().catch(() => undefined);
+      showToast(
+        "success",
+        nextActive
+          ? "Category shown on the store."
+          : "Category hidden.",
+        {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              setCategoryActive(updated, previous.is_active),
+          },
+          durationMs: UNDO_TOAST_DURATION_MS,
+        },
+      );
+    } catch (toggleError) {
+      setCategories((previousCategories) =>
+        restoreItemSnapshot(previousCategories, previous),
+      );
+      showToast(
+        "error",
+        toggleError instanceof Error
+          ? toggleError.message
+          : "Unable to update the category.",
+      );
+    } finally {
+      inFlight.end();
+      setBusy(false);
+    }
+  }
+
   async function deleteCategory(category: AdminCategory) {
     if (!inFlight.begin()) {
       return;
@@ -248,6 +312,21 @@ export function CategoriesClient() {
           </button>
           <button
             type="button"
+            onClick={() =>
+              void setCategoryActive(category, !category.is_active)
+            }
+            disabled={busy}
+            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label={
+              category.is_active
+                ? `Hide ${category.name}`
+                : `Show ${category.name}`
+            }
+          >
+            {category.is_active ? "Hide" : "Show"}
+          </button>
+          <button
+            type="button"
             onClick={() => openEdit(category)}
             className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
           >
@@ -294,9 +373,9 @@ export function CategoriesClient() {
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
         {status === "loading" ? (
-          <p className="px-4 py-10 text-center text-sm text-stone-500">
-            Loading categories...
-          </p>
+          <SkeletonRegion active label="Loading categories">
+            <AdminRowsSkeleton />
+          </SkeletonRegion>
         ) : null}
 
         {status === "error" ? (

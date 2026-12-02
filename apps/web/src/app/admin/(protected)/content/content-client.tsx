@@ -16,6 +16,8 @@ import {
 } from "@/lib/adminApi";
 import { revalidateStorefront } from "@/lib/actions/revalidateStorefront";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
+import { applyItemPatch, restoreItemSnapshot } from "@/lib/optimistic";
+import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { CONTENT_TABS, contentLimit, contentTab } from "./content-config";
 import { ContentForm } from "./content-form";
@@ -168,33 +170,51 @@ export function ContentClient() {
     setFormOpen(true);
   }
 
-  async function toggleVisibility(block: AdminContentBlock) {
+  async function setVisibility(
+    block: AdminContentBlock,
+    nextActive: boolean,
+  ) {
+    if (block.is_active === nextActive) {
+      return;
+    }
+
     if (!inFlight.begin()) {
       return;
     }
 
+    const previous = block;
     setBusyId(block.id);
+    setBlocks((current) =>
+      applyItemPatch(current, block.id, { is_active: nextActive }),
+    );
 
     try {
       const updated = await adminFetch<AdminContentBlock>(
         `/admin/content/${block.id}`,
         {
           method: "PATCH",
-          json: { is_active: !block.is_active },
+          json: { is_active: nextActive },
         },
       );
 
-      setBlocks((previous) =>
-        previous.map((item) =>
-          item.id === updated.id ? updated : item,
-        ),
+      setBlocks((current) =>
+        applyItemPatch(current, updated.id, updated),
       );
-      await revalidateStorefront();
+      await revalidateStorefront().catch(() => undefined);
       showToast(
         "success",
         updated.is_active ? "Content shown on the site." : "Content hidden.",
+        {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              setVisibility(updated, previous.is_active),
+          },
+          durationMs: UNDO_TOAST_DURATION_MS,
+        },
       );
     } catch (toggleError) {
+      setBlocks((current) => restoreItemSnapshot(current, previous));
       showToast(
         "error",
         toggleError instanceof Error
@@ -205,6 +225,10 @@ export function ContentClient() {
       inFlight.end();
       setBusyId(null);
     }
+  }
+
+  function toggleVisibility(block: AdminContentBlock) {
+    void setVisibility(block, !block.is_active);
   }
 
   async function move(block: AdminContentBlock, direction: -1 | 1) {

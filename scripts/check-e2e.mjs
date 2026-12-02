@@ -84,6 +84,12 @@ const checks = [
     requiresToken: true,
   },
   {
+    name: "perceived speed",
+    cwd: REPO_ROOT,
+    script: path.join(REPO_ROOT, "scripts", "check-perceived-speed.mjs"),
+    requiresToken: true,
+  },
+  {
     name: "layout",
     cwd: WEB_ROOT,
     script: path.join(WEB_ROOT, "scripts", "check-layout.mjs"),

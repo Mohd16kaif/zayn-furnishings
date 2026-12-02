@@ -4696,7 +4696,8 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   animation: zf-toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.zf-toast__link {
+.zf-toast__link,
+.zf-toast__action {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -4708,6 +4709,13 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
+}
+
+.zf-toast__action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .zf-toast__close {
@@ -6274,6 +6282,22 @@ html[data-zf-theme="dark"] .zf .zf-form__error {
 .zf-order__confirming-title {
   margin-bottom: 4px;
   font-weight: 500;
+}
+
+.zf-order__confirming-skeleton {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.zf-order__skeleton-line {
+  width: min(100%, 360px);
+  height: 10px;
+}
+
+.zf-order__skeleton-line--short {
+  width: min(65%, 230px);
 }
 
 .zf-order__pending {

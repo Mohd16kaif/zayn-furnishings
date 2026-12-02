@@ -17,6 +17,8 @@ import {
   orderStatusLabel,
 } from "@/lib/adminOrderLabels";
 import { subscribeToOrdersChanged } from "@/lib/adminOrderEvents";
+import { AdminTableSkeleton } from "@/components/admin/admin-list-skeleton";
+import { SkeletonRegion } from "@/components/design/skeleton";
 import { formatCents } from "@/lib/money";
 
 const PAGE_SIZE = 25;
@@ -337,9 +339,9 @@ export function OrdersClient() {
 
         <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
           {loadStatus === "loading" ? (
-            <p className="px-4 py-10 text-center text-sm text-stone-500">
-              Loading orders...
-            </p>
+            <SkeletonRegion active label="Loading orders">
+              <AdminTableSkeleton columns={7} minWidth={900} />
+            </SkeletonRegion>
           ) : null}
 
           {loadStatus === "error" ? (
