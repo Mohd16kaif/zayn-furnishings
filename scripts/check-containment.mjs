@@ -1271,6 +1271,150 @@ async function checkDesignBatch2({ context, width, routes }) {
   }
 }
 
+async function checkDesignBatch3({ browser, routes }) {
+  const cases = [
+    { key: "home", route: "/" },
+    { key: "category", route: routes.category },
+    { key: "product", route: routes.product },
+  ];
+
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({
+      viewport: { width, height: HEIGHT },
+      reducedMotion: "reduce",
+    });
+
+    try {
+      for (const entry of cases) {
+        const page = await context.newPage();
+        const messages = [];
+        page.on("console", (message) => {
+          if (message.type() === "error" || message.type() === "warning") {
+            messages.push(message.text());
+          }
+        });
+        page.on("pageerror", (error) => messages.push(error.message));
+
+        try {
+          await page.setViewportSize({ width, height: HEIGHT });
+          await gotoWithRetry(page, entry.route);
+          await page
+            .locator("header.zf-nav, main")
+            .first()
+            .waitFor({ timeout: 15000 })
+            .catch(() => undefined);
+          await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+          await page.waitForTimeout(1600);
+
+          const hidden = await page.evaluate(() => {
+            const selectors =
+              "[data-reveal], [data-reveal-item], [data-text-reveal] span";
+            return Array.from(document.querySelectorAll(selectors)).filter(
+              (element) => {
+                const style = getComputedStyle(element);
+                const rect = element.getBoundingClientRect();
+                if (rect.width <= 1 || rect.height <= 1) {
+                  return false;
+                }
+                return Number(style.opacity) < 0.05;
+              },
+            ).length;
+          });
+          const warnings = messages.filter((message) =>
+            /hydrat|did not match|server rendered html|server html/i.test(
+              message,
+            ),
+          );
+
+          if (warnings.length > 0) {
+            fail(
+              `design batch3 ${entry.key} at ${width}: ${warnings.length} hydration warning(s)`,
+            );
+          } else {
+            pass(
+              `design batch3 ${entry.key} at ${width}: no hydration warnings`,
+            );
+          }
+
+          if (hidden > 0) {
+            fail(
+              `design batch3 ${entry.key} at ${width}: ${hidden} hidden reveal text element(s)`,
+            );
+          } else {
+            pass(
+              `design batch3 ${entry.key} at ${width}: no hidden reveal text`,
+            );
+          }
+        } catch (error) {
+          fail(
+            `design batch3 ${entry.key} at ${width}: ${
+              error instanceof Error ? error.message : error
+            }`,
+          );
+        } finally {
+          await page.close().catch(() => undefined);
+        }
+      }
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+
+    const noJsContext = await browser.newContext({
+      viewport: { width, height: HEIGHT },
+      javaScriptEnabled: false,
+    });
+
+    try {
+      const page = await noJsContext.newPage();
+
+      try {
+        await gotoWithRetry(page, "/");
+        await page
+          .locator("header.zf-nav, main")
+          .first()
+          .waitFor({ timeout: 15000 })
+          .catch(() => undefined);
+        await page.waitForTimeout(400);
+
+        const hidden = await page.evaluate(() => {
+          const selectors =
+            "[data-reveal], [data-reveal-item], [data-text-reveal] span";
+          return Array.from(document.querySelectorAll(selectors)).filter(
+            (element) => {
+              const style = getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+              if (rect.width <= 1 || rect.height <= 1) {
+                return false;
+              }
+              return Number(style.opacity) < 0.05;
+            },
+          ).length;
+        });
+
+        if (hidden > 0) {
+          fail(
+            `design batch3 home no-JS at ${width}: ${hidden} hidden reveal text element(s)`,
+          );
+        } else {
+          pass(
+            `design batch3 home no-JS at ${width}: reveal content visible`,
+          );
+        }
+      } catch (error) {
+        fail(
+          `design batch3 home no-JS at ${width}: ${
+            error instanceof Error ? error.message : error
+          }`,
+        );
+      } finally {
+        await page.close().catch(() => undefined);
+      }
+    } finally {
+      await noJsContext.close().catch(() => undefined);
+    }
+  }
+}
+
 async function main() {
   const token = process.env.ADMIN_SESSION_TOKEN || mintDevSession();
 
@@ -1511,6 +1655,11 @@ async function main() {
           await adminContext.close();
         }
       }
+
+      await checkDesignBatch3({
+        browser,
+        routes: { category: categoryRoute, product: productRoute },
+      });
     } finally {
       await browser.close().catch(() => undefined);
     }

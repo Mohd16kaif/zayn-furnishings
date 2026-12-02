@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useReducedMotion } from "motion/react";
+import { usePrefersReducedMotion } from "@/components/motion/use-prefers-reduced-motion";
 import { Parallax } from "@/components/motion/parallax";
 import { TextReveal } from "@/components/motion/text-reveal";
 import { ArrowLeftIcon, ArrowRightIcon } from "@/components/design/icons";
@@ -59,7 +59,7 @@ function HeroCopy({ slide, index }: { slide: HeroSlide; index: number }) {
 export function Hero({ slides }: { slides: HeroSlide[] }) {
   const items = slides;
   const count = items.length;
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
 

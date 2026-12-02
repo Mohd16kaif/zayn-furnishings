@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion, type Variants } from "motion/react";
+import { motion, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 
 type RevealVariant = "fade" | "rise" | "scaleIn";
@@ -26,15 +26,10 @@ export function Reveal({
   delay?: number;
   className?: string;
 }) {
-  const reduceMotion = useReducedMotion();
-
-  if (reduceMotion) {
-    return <div className={className}>{children}</div>;
-  }
-
   return (
     <motion.div
       className={className}
+      data-reveal=""
       initial={hiddenStates[variant]}
       whileInView={visibleState}
       viewport={{ once: true, margin: "-10%" }}
@@ -56,12 +51,6 @@ export function RevealGroup({
   stagger?: number;
   delayChildren?: number;
 }) {
-  const reduceMotion = useReducedMotion();
-
-  if (reduceMotion) {
-    return <div className={className}>{children}</div>;
-  }
-
   const container: Variants = {
     hidden: {},
     visible: {
@@ -98,14 +87,8 @@ export function RevealItem({
   children: ReactNode;
   className?: string;
 }) {
-  const reduceMotion = useReducedMotion();
-
-  if (reduceMotion) {
-    return <div className={className}>{children}</div>;
-  }
-
   return (
-    <motion.div className={className} variants={itemVariants}>
+    <motion.div className={className} data-reveal-item="" variants={itemVariants}>
       {children}
     </motion.div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion, type Variants } from "motion/react";
+import { motion, type Variants } from "motion/react";
 
 const easing = [0.22, 1, 0.36, 1] as const;
 
@@ -33,21 +33,13 @@ export function TextReveal({
   text: string;
   className?: string;
 }) {
-  const reduceMotion = useReducedMotion();
   const words = text.split(/\s+/).filter(Boolean);
-
-  if (reduceMotion) {
-    return (
-      <span className={className} aria-hidden="true">
-        {text}
-      </span>
-    );
-  }
 
   return (
     <motion.span
       className={className}
       aria-hidden="true"
+      data-text-reveal=""
       variants={container}
       initial="hidden"
       whileInView="visible"

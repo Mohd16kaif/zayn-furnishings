@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useInView, useReducedMotion } from "motion/react";
+import { useInView } from "motion/react";
 import { Reveal } from "@/components/motion/reveal";
+import { usePrefersReducedMotion } from "@/components/motion/use-prefers-reduced-motion";
 import { SmartImage } from "@/components/design/smart-image";
 
 export type CraftStat = {
@@ -14,7 +15,7 @@ export type CraftStat = {
 function CountUp({ value, suffix = "", label }: CraftStat) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "-10%" });
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   const [count, setCount] = useState(0);
 
   useEffect(() => {

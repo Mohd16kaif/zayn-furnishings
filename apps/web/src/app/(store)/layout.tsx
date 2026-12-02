@@ -4,7 +4,7 @@ import { CartProvider } from "@/components/design/cart-provider";
 import { CustomerProvider } from "@/components/design/customer-provider";
 import { SiteFooter } from "@/components/design/site-footer";
 import { SiteHeader } from "@/components/design/site-header";
-import { themeFontClass, themeSeedScript } from "@/components/design/fonts";
+import { themeFontClass, themeSeedScript, motionFallbackScript } from "@/components/design/fonts";
 import { ScrollProgress } from "@/components/motion/scroll-progress";
 import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { ThemeProvider } from "@/components/design/theme-provider";
@@ -23,6 +23,9 @@ import "@/styles/theme.css";
 // segment is allowed to block (opts out of instant-navigation validation).
 export const instant = false;
 
+const NOSCRIPT_REVEAL_CSS =
+  ".zf [data-reveal], .zf [data-reveal-item], .zf [data-text-reveal], .zf [data-text-reveal] span { opacity: 1 !important; transform: none !important; } .zf [data-parallax] { transform: none !important; }";
+
 export default async function StoreLayout({
   children,
 }: {
@@ -40,11 +43,14 @@ export default async function StoreLayout({
     return (
       <div id="top">
         {IS_STAGING ? <StagingBanner /> : null}
-        <ComingSoon
-          storeName={settings.store_name}
-          email={settings.email}
-          phone={settings.phone}
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeSeedScript }} />
+        <ThemeProvider fontClassName={themeFontClass}>
+          <ComingSoon
+            storeName={settings.store_name}
+            email={settings.email}
+            phone={settings.phone}
+          />
+        </ThemeProvider>
       </div>
     );
   }
@@ -52,9 +58,13 @@ export default async function StoreLayout({
   return (
     <div id="top">
       <script dangerouslySetInnerHTML={{ __html: themeSeedScript }} />
+      <script dangerouslySetInnerHTML={{ __html: motionFallbackScript }} />
       <CartProvider>
         <CustomerProvider initialCustomer={customer}>
           <ThemeProvider fontClassName={themeFontClass}>
+            <noscript>
+              <style>{NOSCRIPT_REVEAL_CSS}</style>
+            </noscript>
             <SmoothScroll />
             <ScrollProgress />
             <a className="zf-skip" href="#main">

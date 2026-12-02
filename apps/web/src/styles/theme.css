@@ -2781,6 +2781,30 @@ html[data-zf-theme="dark"] .zf {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+
+  .zf [data-reveal],
+  .zf [data-reveal-item],
+  .zf [data-text-reveal],
+  .zf [data-text-reveal] span {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .zf [data-parallax] {
+    transform: none !important;
+  }
+}
+
+html.zf-motion-fallback .zf [data-reveal],
+html.zf-motion-fallback .zf [data-reveal-item],
+html.zf-motion-fallback .zf [data-text-reveal],
+html.zf-motion-fallback .zf [data-text-reveal] span {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+html.zf-motion-fallback .zf [data-parallax] {
+  transform: none !important;
 }
 
 /* Lenis */
@@ -6545,4 +6569,65 @@ html[data-zf-theme="dark"] .zf .zf-form__error {
 
 .zf-nav__actions .zf-nav__account {
   display: inline-flex;
+}
+
+.zf-coming-soon {
+  position: relative;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: center;
+  justify-items: center;
+  padding: clamp(32px, 8vw, 96px) 24px;
+  background: var(--bg);
+  color: var(--ink);
+  text-align: center;
+}
+
+.zf-coming-soon__toggle {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+}
+
+.zf-coming-soon__inner {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.zf-coming-soon__title {
+  font-size: clamp(2.4rem, 6vw, 3.6rem);
+  line-height: 1.05;
+}
+
+.zf-coming-soon__body {
+  max-width: 46ch;
+}
+
+.zf-coming-soon__contact {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.zf-coming-soon__contact-title {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.zf-coming-soon__contact a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.zf-coming-soon__contact a:hover {
+  color: var(--ink);
 }

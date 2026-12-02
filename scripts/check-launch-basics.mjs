@@ -543,6 +543,259 @@ async function checkClosedStore(browser) {
   }
 }
 
+async function checkComingSoon(browser) {
+  for (const width of [320, 390, 1280]) {
+    for (const theme of ["light", "dark"]) {
+      const context = await browser.newContext({
+        viewport: { width, height: HEIGHT },
+      });
+      await context.addInitScript(
+        (themeName) => {
+          try {
+            window.localStorage.setItem("zf-theme", themeName);
+          } catch {
+            // Ignore unavailable storage.
+          }
+        },
+        theme,
+      );
+      const page = await context.newPage();
+
+      try {
+        await page.goto(`${BASE_URL}/`, {
+          waitUntil: "domcontentloaded",
+          timeout: 45000,
+        });
+        await page
+          .locator(".zf-coming-soon")
+          .first()
+          .waitFor({ timeout: 20000 })
+          .catch(() => undefined);
+        await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+        await page.waitForTimeout(400);
+
+        const info = await page.evaluate(() => {
+          const parse = (value) => {
+            if (!value) {
+              return null;
+            }
+            const rgb = value.match(/rgba?\(([^)]+)\)/);
+            if (rgb) {
+              const parts = rgb[1].split(/[, /]+/).map(Number);
+              return {
+                r: parts[0] ?? 0,
+                g: parts[1] ?? 0,
+                b: parts[2] ?? 0,
+                a: parts.length > 3 ? parts[3] : 1,
+              };
+            }
+            let hex = value.trim().replace("#", "");
+            if (hex.length === 3) {
+              hex = hex
+                .split("")
+                .map((part) => part + part)
+                .join("");
+            }
+            if (/^[0-9a-f]{6}$/i.test(hex)) {
+              return {
+                r: parseInt(hex.slice(0, 2), 16),
+                g: parseInt(hex.slice(2, 4), 16),
+                b: parseInt(hex.slice(4, 6), 16),
+                a: 1,
+              };
+            }
+            return null;
+          };
+          const over = (foreground, background) => {
+            const alpha = foreground.a + background.a * (1 - foreground.a);
+            if (alpha === 0) {
+              return { r: 0, g: 0, b: 0, a: 0 };
+            }
+            return {
+              r:
+                (foreground.r * foreground.a +
+                  background.r * background.a * (1 - foreground.a)) /
+                alpha,
+              g:
+                (foreground.g * foreground.a +
+                  background.g * background.a * (1 - foreground.a)) /
+                alpha,
+              b:
+                (foreground.b * foreground.a +
+                  background.b * background.a * (1 - foreground.a)) /
+                alpha,
+              a: alpha,
+            };
+          };
+          const luminance = (color) => {
+            const channel = (value) => {
+              const normalized = value / 255;
+              return normalized <= 0.03928
+                ? normalized / 12.92
+                : Math.pow((normalized + 0.055) / 1.055, 2.4);
+            };
+            return (
+              0.2126 * channel(color.r) +
+              0.7152 * channel(color.g) +
+              0.0722 * channel(color.b)
+            );
+          };
+          const contrast = (foreground, background) => {
+            const first = luminance(foreground);
+            const second = luminance(background);
+            const lighter = Math.max(first, second);
+            const darker = Math.min(first, second);
+            return (
+              Math.round(((lighter + 0.05) / (darker + 0.05)) * 100) / 100
+            );
+          };
+          const backgroundOf = (element) => {
+            let node = element;
+            const layers = [];
+            while (node && node !== document.documentElement) {
+              const style = getComputedStyle(node);
+              const color = parse(style.backgroundColor);
+              if (color && color.a > 0) {
+                layers.push(color);
+              }
+              node = node.parentElement;
+            }
+            let result = { r: 255, g: 255, b: 255, a: 1 };
+            for (let index = layers.length - 1; index >= 0; index -= 1) {
+              result = over(layers[index], result);
+            }
+            return result;
+          };
+
+          const root = document.querySelector(".zf-coming-soon");
+          const h1 = root ? root.querySelector("h1") : null;
+          const body = root ? root.querySelector(".zf-coming-soon__body") : null;
+          const h1Style = h1 ? getComputedStyle(h1) : null;
+          const bodyStyle = body ? getComputedStyle(body) : null;
+          const background = body ? backgroundOf(body) : null;
+          const foreground =
+            bodyStyle && background
+              ? over(parse(bodyStyle.color), background)
+              : null;
+          const themeToggle = root
+            ? root.querySelector('button[aria-label^="Switch to"]')
+            : null;
+
+          return {
+            hasRoot: Boolean(root),
+            hasZf: Boolean(document.querySelector(".zf")),
+            h1Count: document.querySelectorAll(".zf-coming-soon h1").length,
+            h1Text: h1 ? h1.textContent.trim() : null,
+            h1Font: h1Style ? h1Style.fontFamily : null,
+            bodyFont: bodyStyle ? bodyStyle.fontFamily : null,
+            contrast:
+              foreground && background
+                ? contrast(foreground, background)
+                : null,
+            themeToggle: Boolean(themeToggle),
+            tailwindStone: root
+              ? Array.from(root.querySelectorAll("[class]")).some((element) =>
+                  /(?:^|\s)(?:bg|text|border)-stone-/.test(
+                    String(element.className),
+                  ),
+                )
+              : false,
+            overflow:
+              document.documentElement.scrollWidth > window.innerWidth + 1,
+            theme: document.documentElement.getAttribute("data-zf-theme"),
+          };
+        });
+
+        if (!info.hasRoot || !info.hasZf) {
+          fail(`coming soon ${width} ${theme}: brand theme wrapper missing`);
+        } else if (info.h1Count !== 1) {
+          fail(`coming soon ${width} ${theme}: h1 count ${info.h1Count}`);
+        } else if (!info.h1Text || !info.h1Text.includes("Coming soon")) {
+          fail(`coming soon ${width} ${theme}: h1 text "${info.h1Text}"`);
+        } else {
+          pass(`coming soon ${width} ${theme}: single h1`);
+        }
+
+        if (!/cormorant/i.test(info.h1Font || "")) {
+          fail(
+            `coming soon ${width} ${theme}: heading font ${info.h1Font}`,
+          );
+        } else {
+          pass(`coming soon ${width} ${theme}: heading uses Cormorant`);
+        }
+
+        if (!/jost/i.test(info.bodyFont || "")) {
+          fail(`coming soon ${width} ${theme}: body font ${info.bodyFont}`);
+        } else {
+          pass(`coming soon ${width} ${theme}: body uses Jost`);
+        }
+
+        if (info.contrast === null || info.contrast < 4.5) {
+          fail(
+            `coming soon ${width} ${theme}: body contrast ${info.contrast}`,
+          );
+        } else {
+          pass(
+            `coming soon ${width} ${theme}: body contrast ${info.contrast}`,
+          );
+        }
+
+        if (!info.themeToggle) {
+          fail(`coming soon ${width} ${theme}: theme toggle missing`);
+        } else {
+          pass(`coming soon ${width} ${theme}: theme toggle present`);
+        }
+
+        if (info.tailwindStone) {
+          fail(`coming soon ${width} ${theme}: Tailwind stone classes remain`);
+        } else {
+          pass(`coming soon ${width} ${theme}: no Tailwind stone classes`);
+        }
+
+        if (info.overflow) {
+          fail(`coming soon ${width} ${theme}: horizontal overflow`);
+        } else {
+          pass(`coming soon ${width} ${theme}: no horizontal overflow`);
+        }
+
+        if (theme === "dark" && info.theme !== "dark") {
+          fail(`coming soon ${width} dark: dark theme not applied`);
+        } else if (theme === "light" && info.theme === "dark") {
+          fail(`coming soon ${width} light: dark theme unexpectedly applied`);
+        } else {
+          pass(`coming soon ${width} ${theme}: theme applied`);
+        }
+
+        if (theme === "light") {
+          const toggle = page
+            .locator('.zf-coming-soon button[aria-label^="Switch to"]')
+            .first();
+          if ((await toggle.count()) > 0) {
+            await toggle.click();
+            await page.waitForTimeout(200);
+            const nextTheme = await page.evaluate(() =>
+              document.documentElement.getAttribute("data-zf-theme"),
+            );
+            if (nextTheme !== "dark") {
+              fail(`coming soon ${width}: toggle did not switch to dark`);
+            } else {
+              pass(`coming soon ${width}: toggle switches to dark`);
+            }
+          }
+        }
+      } catch (error) {
+        fail(
+          `coming soon ${width} ${theme}: ${
+            error instanceof Error ? error.message : error
+          }`,
+        );
+      } finally {
+        await context.close().catch(() => undefined);
+      }
+    }
+  }
+}
+
 function sourceBlockHas(css, selector, needle) {
   const index = css.indexOf(selector);
 
@@ -1622,6 +1875,7 @@ async function main() {
 
     if (CLOSED_STORE) {
       await checkClosedStore(browser);
+      await checkComingSoon(browser);
     } else {
       await checkOpenStore(browser);
     }
