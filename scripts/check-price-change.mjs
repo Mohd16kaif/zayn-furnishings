@@ -191,7 +191,7 @@ async function main() {
     await adminPage
       .getByRole("button", { name: "Preview changes" })
       .click();
-    await panel
+    await adminPage
       .getByRole("alert")
       .filter({ hasText: "Enter a percentage from 0.01 to 90." })
       .waitFor({ timeout: 10_000 });
@@ -336,8 +336,9 @@ async function main() {
       .getByRole("button", { name: "Undo price change" })
       .click();
 
-    await panel
-      .getByText(/Restored 2 prices/)
+    await adminPage
+      .getByRole("status")
+      .filter({ hasText: /Restored 2 prices/ })
       .first()
       .waitFor({ timeout: 20_000 });
     await historyItem.getByText(/Undone/).waitFor({ timeout: 20_000 });

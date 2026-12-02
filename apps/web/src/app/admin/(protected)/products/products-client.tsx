@@ -66,15 +66,13 @@ export function ProductsClient() {
     "loading",
   );
   const [error, setError] = useState("");
-  const [actionError, setActionError] = useState("");
-  const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmProduct, setConfirmProduct] =
     useState<AdminProduct | null>(null);
   const [role, setRole] = useState<AdminMe["role"] | null>(null);
   const [pricePanelOpen, setPricePanelOpen] = useState(false);
   const inFlight = useInFlightGuard();
-  const { toast, showToast, dismissToast } = useAdminToast();
+  const { toasts, showToast, dismissToast } = useAdminToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -213,20 +211,24 @@ export function ProductsClient() {
     }
 
     setBusyId(product.id);
-    setActionError("");
-    setNotice("");
 
     try {
       await adminFetch(`/admin/products/${product.id}/duplicate`, {
         method: "POST",
       });
       await loadProducts();
-      setNotice(`Created a draft copy of "${product.name}".`);
+      showToast(
+        "success",
+        `Created a draft copy of "${product.name}".`,
+      );
     } catch (duplicateError) {
-      setActionError(
-        duplicateError instanceof Error
-          ? duplicateError.message
-          : "Unable to duplicate the product.",
+      showToast(
+        "error",
+        `Could not duplicate the product: ${
+          duplicateError instanceof Error
+            ? duplicateError.message
+            : "please try again."
+        }`,
       );
     } finally {
       inFlight.end();
@@ -241,21 +243,22 @@ export function ProductsClient() {
 
     setConfirmProduct(null);
     setBusyId(product.id);
-    setActionError("");
-    setNotice("");
 
     try {
       await adminFetch(`/admin/products/${product.id}`, {
         method: "DELETE",
       });
       await loadProducts();
-      setNotice("Product deleted.");
+      showToast("success", "Product deleted.");
     } catch (deleteError) {
-      const message =
-        deleteError instanceof AdminApiError
-          ? deleteError.message
-          : "Unable to delete the product.";
-      setActionError(message);
+      showToast(
+        "error",
+        `Could not delete the product: ${
+          deleteError instanceof AdminApiError
+            ? deleteError.message
+            : "please try again."
+        }`,
+      );
     } finally {
       inFlight.end();
       setBusyId(null);
@@ -276,8 +279,6 @@ export function ProductsClient() {
 
     const previous = product;
     setBusyId(product.id);
-    setActionError("");
-    setNotice("");
     setItems((previousItems) =>
       applyItemPatch(previousItems, product.id, { status: nextStatus }),
     );
@@ -347,7 +348,7 @@ export function ProductsClient() {
 
   return (
     <div>
-      <AdminToast toast={toast} onDismiss={dismissToast} />
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
@@ -379,22 +380,6 @@ export function ProductsClient() {
             Add product
           </Link>
         </div>
-      </div>
-
-      <div aria-live="polite" className="mt-4 space-y-2">
-        {notice ? (
-          <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {notice}
-          </p>
-        ) : null}
-        {actionError ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {actionError}
-          </p>
-        ) : null}
       </div>
 
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">

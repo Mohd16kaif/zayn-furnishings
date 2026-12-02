@@ -24,6 +24,11 @@ import {
   type DeliveryResult,
 } from "@/lib/deliveryClient";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import {
+  AdminToast,
+  useAdminToast,
+  type ToastKind,
+} from "@/components/admin/admin-toast";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const inputClass =
@@ -56,9 +61,8 @@ export function DeliveryClient() {
     "loading",
   );
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
+  const { toasts, showToast, dismissToast } = useAdminToast();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AdminDeliveryZone | null>(null);
   const [confirmZone, setConfirmZone] =
@@ -132,13 +136,11 @@ export function DeliveryClient() {
   function openCreate() {
     setEditing(null);
     setFormOpen(true);
-    setNotice("");
   }
 
   function openEdit(zone: AdminDeliveryZone) {
     setEditing(zone);
     setFormOpen(true);
-    setNotice("");
   }
 
   async function toggleActive(zone: AdminDeliveryZone) {
@@ -147,8 +149,6 @@ export function DeliveryClient() {
     }
 
     setBusy(true);
-    setActionError("");
-    setNotice("");
 
     try {
       await adminFetch(`/admin/delivery-zones/${zone.id}`, {
@@ -156,16 +156,20 @@ export function DeliveryClient() {
         json: { is_active: !zone.is_active },
       });
       await load();
-      setNotice(
+      showToast(
+        "success",
         zone.is_active
           ? "Delivery zone deactivated."
           : "Delivery zone activated.",
       );
     } catch (toggleError) {
-      setActionError(
-        toggleError instanceof Error
-          ? toggleError.message
-          : "Unable to update the delivery zone.",
+      showToast(
+        "error",
+        `Could not update the delivery zone: ${
+          toggleError instanceof Error
+            ? toggleError.message
+            : "please try again."
+        }`,
       );
     } finally {
       inFlight.end();
@@ -180,20 +184,21 @@ export function DeliveryClient() {
 
     setConfirmZone(null);
     setBusy(true);
-    setActionError("");
-    setNotice("");
 
     try {
       await adminFetch(`/admin/delivery-zones/${zone.id}`, {
         method: "DELETE",
       });
       await load();
-      setNotice("Delivery zone deleted.");
+      showToast("success", "Delivery zone deleted.");
     } catch (deleteError) {
-      setActionError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : "Unable to delete the delivery zone.",
+      showToast(
+        "error",
+        `Could not delete the delivery zone: ${
+          deleteError instanceof Error
+            ? deleteError.message
+            : "please try again."
+        }`,
       );
     } finally {
       inFlight.end();
@@ -265,21 +270,7 @@ export function DeliveryClient() {
         </p>
       ) : null}
 
-      <div aria-live="polite" className="mt-4 space-y-2">
-        {notice ? (
-          <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {notice}
-          </p>
-        ) : null}
-        {actionError ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {actionError}
-          </p>
-        ) : null}
-      </div>
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       {status === "loading" ? (
         <p className="mt-6 rounded-2xl border border-stone-200 bg-white px-4 py-10 text-center text-sm text-stone-500">
@@ -561,12 +552,14 @@ export function DeliveryClient() {
           onSaved={async () => {
             setFormOpen(false);
             await load();
-            setNotice(
+            showToast(
+              "success",
               editing
                 ? "Delivery zone updated."
                 : "Delivery zone created.",
             );
           }}
+          onToast={showToast}
         />
       ) : null}
 
@@ -598,11 +591,13 @@ function ZoneForm({
   storeDefault,
   onClose,
   onSaved,
+  onToast,
 }: {
   zone: AdminDeliveryZone | null;
   storeDefault: number | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  onToast: (kind: ToastKind, message: string) => void;
 }) {
   const [name, setName] = useState(zone?.name ?? "");
   const [zipStart, setZipStart] = useState(zone?.zip_start ?? "");
@@ -618,7 +613,6 @@ function ZoneForm({
   );
   const [isActive, setIsActive] = useState(zone?.is_active ?? true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>(
     {},
   );
@@ -632,17 +626,18 @@ function ZoneForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
     setFieldErrors({});
 
     if (!/^\d{5}$/.test(zipStart.trim())) {
       setFieldErrors({ zip_start: "Enter a 5-digit ZIP code." });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
 
     if (!/^\d{5}$/.test(zipEnd.trim())) {
       setFieldErrors({ zip_end: "Enter a 5-digit ZIP code." });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -651,6 +646,7 @@ function ZoneForm({
       setFieldErrors({
         zip_end: "ZIP start must be less than or equal to ZIP end.",
       });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -659,6 +655,7 @@ function ZoneForm({
 
     if (feeCents === null) {
       setFieldErrors({ fee_cents: "Enter a delivery fee." });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -671,6 +668,7 @@ function ZoneForm({
       setFieldErrors({
         free_over_cents: "Enter a free-delivery amount.",
       });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -705,13 +703,23 @@ function ZoneForm({
 
       await onSaved();
     } catch (saveError) {
+      const hasFieldErrors =
+        saveError instanceof AdminApiError &&
+        Object.keys(saveError.fields ?? {}).length > 0;
+
       if (saveError instanceof AdminApiError) {
         setFieldErrors(saveError.fields ?? {});
       }
-      setError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Unable to save the delivery zone.",
+
+      onToast(
+        "error",
+        hasFieldErrors
+          ? "Please fix the highlighted fields."
+          : `Could not save: ${
+              saveError instanceof Error
+                ? saveError.message
+                : "please try again."
+            }`,
       );
     } finally {
       inFlight.end();
@@ -925,15 +933,6 @@ function ZoneForm({
             />
             Active
           </label>
-
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-            >
-              {error}
-            </p>
-          ) : null}
 
           <div className="flex justify-end gap-3">
             <button

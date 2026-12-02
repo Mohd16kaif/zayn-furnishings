@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -21,6 +22,10 @@ import {
   formatCents,
 } from "@/lib/money";
 import { ProductImages } from "./product-images";
+import {
+  AdminToast,
+  useAdminToast,
+} from "@/components/admin/admin-toast";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const inputClass =
@@ -144,18 +149,22 @@ export function ProductForm({
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState("");
-  const [notice, setNotice] = useState(
-    initialSaved ? "Product saved successfully." : "",
-  );
-
   const [stockMode, setStockMode] = useState<StockMode>("add");
   const [stockQuantity, setStockQuantity] = useState("1");
   const [stockReason, setStockReason] = useState<StockReason>("restock");
   const [stockNote, setStockNote] = useState("");
   const [stockSaving, setStockSaving] = useState(false);
-  const [stockError, setStockError] = useState("");
-  const [stockNotice, setStockNotice] = useState("");
+  const { toasts, showToast, dismissToast } = useAdminToast();
+  const showedInitialToast = useRef(false);
+
+  useEffect(() => {
+    if (!initialSaved || showedInitialToast.current) {
+      return;
+    }
+
+    showedInitialToast.current = true;
+    showToast("success", "Product saved.");
+  }, [initialSaved, showToast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -248,9 +257,7 @@ export function ProductForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setFormError("");
     setFieldErrors({});
-    setNotice("");
 
     const errors: Record<string, string> = {};
 
@@ -306,7 +313,7 @@ export function ProductForm({
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      setFormError("Please check the highlighted fields.");
+      showToast("error", "Please fix the highlighted fields.");
       return;
     }
 
@@ -345,7 +352,7 @@ export function ProductForm({
         );
         setProduct(updated);
         setForm(formFromProduct(updated));
-        setNotice("Product saved successfully.");
+        showToast("success", "Product saved.");
       } else {
         const created = await adminFetch<AdminProduct>("/admin/products", {
           method: "POST",
@@ -354,13 +361,23 @@ export function ProductForm({
         router.replace(`/admin/products/${created.id}?saved=1`);
       }
     } catch (error) {
+      const hasFieldErrors =
+        error instanceof AdminApiError &&
+        Object.keys(error.fields ?? {}).length > 0;
+
       if (error instanceof AdminApiError) {
         setFieldErrors(error.fields ?? {});
       }
-      setFormError(
-        error instanceof Error
-          ? error.message
-          : "Unable to save the product.",
+
+      showToast(
+        "error",
+        hasFieldErrors
+          ? "Please fix the highlighted fields."
+          : `Could not save: ${
+              error instanceof Error
+                ? error.message
+                : "please try again."
+            }`,
       );
     } finally {
       inFlight.end();
@@ -375,12 +392,9 @@ export function ProductForm({
       return;
     }
 
-    setStockError("");
-    setStockNotice("");
-
     const quantity = parseWhole(stockQuantity);
     if (quantity === null) {
-      setStockError("Enter a whole number of 0 or more.");
+      showToast("error", "Enter a whole number of 0 or more.");
       return;
     }
 
@@ -411,13 +425,16 @@ export function ProductForm({
         ...previous,
         stockQty: String(result.stock_qty),
       }));
-      setStockNotice(`Stock is now ${result.stock_qty}.`);
+      showToast("success", `Stock updated. Stock is now ${result.stock_qty}.`);
       setStockNote("");
     } catch (error) {
-      setStockError(
-        error instanceof Error
-          ? error.message
-          : "Unable to update stock.",
+      showToast(
+        "error",
+        `Could not update stock: ${
+          error instanceof Error
+            ? error.message
+            : "please try again."
+        }`,
       );
     } finally {
       inFlight.end();
@@ -472,13 +489,7 @@ export function ProductForm({
         </Link>
       </div>
 
-      <div aria-live="polite" className="mt-4 space-y-2">
-        {notice ? (
-          <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {notice}
-          </p>
-        ) : null}
-      </div>
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       {!productId ? (
         <p className="mt-4 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-600">
@@ -571,6 +582,7 @@ export function ProductForm({
           <ProductImages
             productId={productId}
             initialImages={product.images ?? []}
+            onToast={showToast}
           />
         ) : null}
 
@@ -762,16 +774,6 @@ export function ProductForm({
                 </Field>
               </div>
 
-              {stockError ? (
-                <p role="alert" className="text-sm text-red-700">
-                  {stockError}
-                </p>
-              ) : null}
-
-              {stockNotice ? (
-                <p className="text-sm text-green-700">{stockNotice}</p>
-              ) : null}
-
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -922,15 +924,6 @@ export function ProductForm({
             promotions.
           </p>
         </section>
-
-        {formError ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {formError}
-          </p>
-        ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link

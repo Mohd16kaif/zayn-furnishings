@@ -106,7 +106,7 @@ export function ContentClient() {
   const [confirmBlock, setConfirmBlock] =
     useState<AdminContentBlock | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const { toast, showToast, dismissToast } = useAdminToast();
+  const { toasts, showToast, dismissToast } = useAdminToast();
   const inFlight = useInFlightGuard();
 
   const load = useCallback(async () => {
@@ -387,7 +387,7 @@ export function ContentClient() {
         </button>
       </div>
 
-      <AdminToast toast={toast} onDismiss={dismissToast} />
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       <div className="mt-6 border-b border-stone-200">
         <div

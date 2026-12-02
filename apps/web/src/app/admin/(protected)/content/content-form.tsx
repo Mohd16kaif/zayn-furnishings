@@ -116,7 +116,6 @@ export function ContentForm({
     block?.image_url ?? null,
   );
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>(
     {},
   );
@@ -132,13 +131,13 @@ export function ContentForm({
     }
 
     setSaving(true);
-    setError("");
     setFieldErrors({});
 
     const nextTitle = title.trim();
 
     if (!nextTitle) {
       setFieldErrors({ title: `${titleFor(type)} is required.` });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -147,6 +146,7 @@ export function ContentForm({
       setFieldErrors({
         body: isFaq ? "Answer is required." : "Text is required.",
       });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -155,6 +155,7 @@ export function ContentForm({
 
     if (linkError) {
       setFieldErrors({ link_url: linkError });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -167,6 +168,7 @@ export function ContentForm({
 
     if (dateError) {
       setFieldErrors({ ends_at: dateError });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -175,6 +177,7 @@ export function ContentForm({
       setFieldErrors({
         image_url: "Add a photo before making this banner visible.",
       });
+      onToast("error", "Please fix the highlighted fields.");
       setSaving(false);
       return;
     }
@@ -217,16 +220,24 @@ export function ContentForm({
 
       await onSaved(result, !block);
     } catch (saveError) {
+      const hasFieldErrors =
+        saveError instanceof AdminApiError &&
+        Object.keys(saveError.fields ?? {}).length > 0;
+
       if (saveError instanceof AdminApiError) {
         setFieldErrors(saveError.fields ?? {});
       }
 
-      const message =
-        saveError instanceof Error
-          ? saveError.message
-          : "Unable to save. Please try again.";
-      setError(message);
-      onToast("error", message);
+      onToast(
+        "error",
+        hasFieldErrors
+          ? "Please fix the highlighted fields."
+          : `Could not save: ${
+              saveError instanceof Error
+                ? saveError.message
+                : "please try again."
+            }`,
+      );
     } finally {
       inFlight.end();
       setSaving(false);
@@ -496,15 +507,6 @@ export function ContentForm({
                 </p>
               ) : null}
             </div>
-          ) : null}
-
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-            >
-              {error}
-            </p>
           ) : null}
 
           <div className="flex flex-wrap justify-end gap-3 pt-2">

@@ -367,7 +367,7 @@ export function OrderDetailClient({
   orderNumber: string;
 }) {
   const router = useRouter();
-  const { toast, showToast, dismissToast } = useAdminToast();
+  const { toasts, showToast, dismissToast } = useAdminToast();
   const [order, setOrder] = useState<AdminOrderDetail | null>(null);
   const [role, setRole] = useState<AdminMe["role"] | null>(null);
   const [loadStatus, setLoadStatus] = useState<
@@ -507,9 +507,10 @@ export function OrderDetailClient({
     setDeliveryError("");
 
     if (!deliveryForm.method) {
-      setDeliveryError(
-        "Choose a delivery method before saving the delivery.",
-      );
+      const message =
+        "Choose a delivery method before saving the delivery.";
+      setDeliveryError(message);
+      showToast("error", message);
       return;
     }
 
@@ -788,7 +789,7 @@ export function OrderDetailClient({
 
   return (
     <div>
-      <AdminToast toast={toast} onDismiss={dismissToast} />
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
@@ -1713,6 +1714,7 @@ export function OrderDetailClient({
           remainingCents={order.refundable_remaining_cents}
           onClose={() => setRefundOpen(false)}
           onRefunded={handleRefunded}
+          onToast={showToast}
         />
       ) : null}
     </div>

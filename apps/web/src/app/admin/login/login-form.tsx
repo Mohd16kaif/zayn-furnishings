@@ -2,6 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import {
+  AdminToast,
+  useAdminToast,
+} from "@/components/admin/admin-toast";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const RESEND_SECONDS = 30;
@@ -21,10 +25,9 @@ export function LoginForm({
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendIn, setResendIn] = useState(0);
+  const { toasts, showToast, dismissToast } = useAdminToast();
   const inFlight = useInFlightGuard();
 
   useEffect(() => {
@@ -45,8 +48,6 @@ export function LoginForm({
     }
 
     setLoading(true);
-    setError("");
-    setStatus("");
 
     try {
       const response = await fetch("/api/admin-auth/code-request", {
@@ -68,13 +69,15 @@ export function LoginForm({
       setStep("code");
       setCode("");
       setResendIn(RESEND_SECONDS);
-      setStatus(
+      showToast(
+        "info",
         isResend
           ? "A new code has been sent."
           : "If this email is registered, a code has been sent.",
       );
     } catch (requestError) {
-      setError(
+      showToast(
+        "error",
         requestError instanceof Error
           ? requestError.message
           : "We could not send a code. Please try again.",
@@ -90,7 +93,7 @@ export function LoginForm({
     const address = email.trim().toLowerCase();
 
     if (!address) {
-      setError("Enter your email address.");
+      showToast("error", "Enter your email address.");
       return;
     }
 
@@ -104,11 +107,8 @@ export function LoginForm({
       return;
     }
 
-    setError("");
-    setStatus("");
-
     if (!/^\d{6}$/.test(code)) {
-      setError("Enter the six-digit code from your email.");
+      showToast("error", "Enter the six-digit code from your email.");
       return;
     }
 
@@ -137,7 +137,8 @@ export function LoginForm({
 
       router.replace("/admin");
     } catch (verifyFailure) {
-      setError(
+      showToast(
+        "error",
         verifyFailure instanceof Error
           ? verifyFailure.message
           : "We could not sign you in. Please try again.",
@@ -149,6 +150,8 @@ export function LoginForm({
 
   return (
     <div>
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
+
       {unauthorized ? (
         <p
           role="alert"
@@ -251,8 +254,6 @@ export function LoginForm({
               onClick={() => {
                 setStep("email");
                 setCode("");
-                setError("");
-                setStatus("");
                 setResendIn(0);
               }}
               className="text-stone-500 underline-offset-4 hover:underline"
@@ -263,21 +264,6 @@ export function LoginForm({
         </form>
       )}
 
-      <div aria-live="polite" className="mt-4 space-y-2">
-        {error ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {error}
-          </p>
-        ) : null}
-        {!error && status ? (
-          <p className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-600">
-            {status}
-          </p>
-        ) : null}
-      </div>
     </div>
   );
 }

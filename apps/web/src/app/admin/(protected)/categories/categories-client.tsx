@@ -38,7 +38,7 @@ export function CategoriesClient() {
   const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [confirmCategory, setConfirmCategory] =
     useState<AdminCategory | null>(null);
-  const { toast, showToast, dismissToast } = useAdminToast();
+  const { toasts, showToast, dismissToast } = useAdminToast();
   const inFlight = useInFlightGuard();
 
   const load = useCallback(async () => {
@@ -369,7 +369,7 @@ export function CategoriesClient() {
         </button>
       </div>
 
-      <AdminToast toast={toast} onDismiss={dismissToast} />
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       <div className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
         {status === "loading" ? (
@@ -476,7 +476,6 @@ function CategoryForm({
   );
   const [slug, setSlug] = useState(editing?.slug ?? "");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const inFlight = useInFlightGuard();
 
@@ -496,7 +495,6 @@ function CategoryForm({
     }
 
     setSaving(true);
-    setError("");
     setFieldErrors({});
 
     const payload = {
@@ -524,13 +522,23 @@ function CategoryForm({
 
       await onSaved();
     } catch (saveError) {
+      const hasFieldErrors =
+        saveError instanceof AdminApiError &&
+        Object.keys(saveError.fields ?? {}).length > 0;
+
       if (saveError instanceof AdminApiError) {
         setFieldErrors(saveError.fields ?? {});
       }
-      setError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Unable to save the category.",
+
+      onToast(
+        "error",
+        hasFieldErrors
+          ? "Please fix the highlighted fields."
+          : `Could not save: ${
+              saveError instanceof Error
+                ? saveError.message
+                : "please try again."
+            }`,
       );
     } finally {
       inFlight.end();
@@ -735,15 +743,6 @@ function CategoryForm({
               Optional. The summary search engines show for this category.
             </p>
           </div>
-
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-            >
-              {error}
-            </p>
-          ) : null}
 
           <div className="flex flex-wrap justify-end gap-3 pt-2">
             <button

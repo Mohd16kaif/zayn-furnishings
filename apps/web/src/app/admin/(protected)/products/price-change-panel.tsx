@@ -198,8 +198,6 @@ export function PriceChangePanel({
     null,
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [confirmApplyOpen, setConfirmApplyOpen] = useState(false);
   const [confirmUndoBatch, setConfirmUndoBatch] =
     useState<AdminPriceChangeSummary | null>(null);
@@ -208,7 +206,7 @@ export function PriceChangePanel({
     "loading" | "ready" | "error"
   >("loading");
   const [historyError, setHistoryError] = useState("");
-  const { toast, showToast, dismissToast } = useAdminToast();
+  const { toasts, showToast, dismissToast } = useAdminToast();
   const inFlight = useInFlightGuard();
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -389,7 +387,7 @@ export function PriceChangePanel({
       : buildParams();
 
     if (!result.params) {
-      setError(result.error);
+      showToast("error", result.error);
       return;
     }
 
@@ -398,8 +396,6 @@ export function PriceChangePanel({
     }
 
     setBusy(true);
-    setError("");
-    setNotice("");
 
     try {
       const data = await adminFetch<AdminPriceChangePreview>(
@@ -411,12 +407,16 @@ export function PriceChangePanel({
       setStep(3);
 
       if (data.counts.ok === 0) {
-        setNotice(
+        showToast(
+          "info",
           "No products would change with these settings. Review the skipped rows or go back and adjust.",
         );
       }
     } catch (previewError) {
-      setError(errorMessage(previewError));
+      showToast(
+        "error",
+        `Could not preview prices: ${errorMessage(previewError)}`,
+      );
     } finally {
       inFlight.end();
       setBusy(false);
@@ -434,7 +434,6 @@ export function PriceChangePanel({
 
     setConfirmApplyOpen(false);
     setBusy(true);
-    setError("");
 
     try {
       const data = await adminFetch<AdminPriceChangeApplied>(
@@ -463,17 +462,17 @@ export function PriceChangePanel({
         applyError instanceof AdminApiError &&
         applyError.status === 409
       ) {
-        setError(
-          "Prices changed since you previewed. The preview was refreshed with the latest prices. Check the new numbers and apply again.",
-        );
         showToast(
-          "info",
-          "Prices changed since your preview. The preview was refreshed.",
+          "error",
+          "Prices changed since you previewed. The preview was refreshed with the latest prices. Check the new numbers and apply again.",
         );
         inFlight.end();
         await runPreview(previewParams);
       } else {
-        setError(errorMessage(applyError));
+        showToast(
+          "error",
+          `Could not apply prices: ${errorMessage(applyError)}`,
+        );
       }
     } finally {
       inFlight.end();
@@ -493,7 +492,6 @@ export function PriceChangePanel({
     const batch = confirmUndoBatch;
     setConfirmUndoBatch(null);
     setBusy(true);
-    setError("");
 
     try {
       const result = await adminFetch<AdminPriceChangeUndoResult>(
@@ -508,7 +506,6 @@ export function PriceChangePanel({
         "product",
       )} changed since and ${result.skipped_count === 1 ? "was" : "were"} skipped.`;
 
-      setNotice(summary);
       showToast("success", summary);
       await revalidateStorefront();
       onChanged();
@@ -518,12 +515,16 @@ export function PriceChangePanel({
         undoError instanceof AdminApiError &&
         undoError.status === 409
       ) {
-        setError(
+        showToast(
+          "error",
           "This price change was already undone. The history has been refreshed.",
         );
         await loadHistory();
       } else {
-        setError(errorMessage(undoError));
+        showToast(
+          "error",
+          `Could not undo the price change: ${errorMessage(undoError)}`,
+        );
       }
     } finally {
       inFlight.end();
@@ -602,25 +603,6 @@ export function PriceChangePanel({
               );
             })}
           </ol>
-
-          <div aria-live="polite" className="mt-4 space-y-2">
-            {error ? (
-              <p
-                role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-              >
-                {error}
-              </p>
-            ) : null}
-            {notice ? (
-              <p
-                role="status"
-                className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800"
-              >
-                {notice}
-              </p>
-            ) : null}
-          </div>
 
           {step === 1 ? (
             <div className="mt-5 space-y-4">
@@ -1085,7 +1067,7 @@ export function PriceChangePanel({
         </div>
       </div>
 
-      <AdminToast toast={toast} onDismiss={dismissToast} />
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       <ConfirmDialog
         open={confirmApplyOpen}

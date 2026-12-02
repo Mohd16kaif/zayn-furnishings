@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ADMIN_TOAST_DURATION_MS } from "@/lib/toastTiming";
+import {
+  ADMIN_ERROR_TOAST_DURATION_MS,
+  ADMIN_TOAST_DURATION_MS,
+} from "@/lib/toastTiming";
 
 export type ToastKind = "success" | "error" | "info";
 
@@ -11,9 +14,11 @@ export type ToastAction = {
 };
 
 export type ToastMessage = {
+  id: number;
   kind: ToastKind;
   message: string;
   action?: ToastAction;
+  durationMs: number;
 };
 
 type ToastOptions = {
@@ -21,17 +26,14 @@ type ToastOptions = {
   durationMs?: number;
 };
 
+const MAX_VISIBLE_TOASTS = 5;
+
 export function useAdminToast() {
-  const [toast, setToast] = useState<ToastMessage | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const nextIdRef = useRef(0);
 
-  const dismissToast = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-
-    setToast(null);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id));
   }, []);
 
   const showToast = useCallback(
@@ -40,78 +42,165 @@ export function useAdminToast() {
       message: string,
       options: ToastOptions = {},
     ) => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
+      const id = nextIdRef.current;
+      nextIdRef.current += 1;
 
-      setToast({ kind, message, action: options.action });
-      timerRef.current = window.setTimeout(() => {
-        setToast(null);
-        timerRef.current = null;
-      }, options.durationMs ?? ADMIN_TOAST_DURATION_MS);
+      setToasts((current) =>
+        [
+          ...current,
+          {
+            id,
+            kind,
+            message,
+            action: options.action,
+            durationMs:
+              options.durationMs ??
+              (kind === "error"
+                ? ADMIN_ERROR_TOAST_DURATION_MS
+                : ADMIN_TOAST_DURATION_MS),
+          },
+        ].slice(-MAX_VISIBLE_TOASTS),
+      );
+
+      return id;
     },
     [],
   );
 
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    },
-    [],
-  );
-
-  return { toast, showToast, dismissToast };
+  return { toasts, showToast, dismissToast };
 }
 
 export function AdminToast({
-  toast,
+  toasts,
   onDismiss,
 }: {
-  toast: ToastMessage | null;
-  onDismiss: () => void;
+  toasts: ToastMessage[];
+  onDismiss: (id: number) => void;
 }) {
-  const action = toast?.action ?? null;
-
-  if (!toast) {
+  if (toasts.length === 0) {
     return null;
   }
 
   return (
     <div
-      role={toast.kind === "error" ? "alert" : "status"}
-      aria-live="polite"
-      className={`fixed right-4 top-4 z-[60] flex max-w-sm items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${
-        toast.kind === "error"
-          ? "border-red-200 bg-red-50 text-red-800"
-          : toast.kind === "info"
-            ? "border-blue-200 bg-blue-50 text-blue-800"
-            : "border-green-200 bg-green-50 text-green-800"
-      }`}
+      className="zf-admin-toast-stack"
+      aria-label="Admin notifications"
     >
-      <p className="min-w-0 flex-1 leading-5">{toast.message}</p>
-      {action ? (
+      {toasts.map((toast) => (
+        <AdminToastItem
+          key={toast.id}
+          toast={toast}
+          onDismiss={onDismiss}
+        />
+      ))}
+    </div>
+  );
+}
+
+function AdminToastItem({
+  toast,
+  onDismiss,
+}: {
+  toast: ToastMessage;
+  onDismiss: (id: number) => void;
+}) {
+  const [paused, setPaused] = useState(false);
+  const remainingRef = useRef(toast.durationMs);
+  const startedAtRef = useRef(0);
+
+  useEffect(() => {
+    if (paused) {
+      return;
+    }
+
+    startedAtRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      onDismiss(toast.id);
+    }, remainingRef.current);
+
+    return () => {
+      window.clearTimeout(timer);
+      remainingRef.current = Math.max(
+        0,
+        remainingRef.current - (Date.now() - startedAtRef.current),
+      );
+    };
+  }, [paused, onDismiss, toast.id]);
+
+  const action = toast.action;
+
+  return (
+    <div
+      role={toast.kind === "error" ? "alert" : "status"}
+      aria-live={toast.kind === "error" ? "assertive" : "polite"}
+      className={`zf-admin-toast zf-admin-toast--${toast.kind}`}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setPaused(false);
+        }
+      }}
+    >
+      <span className="zf-admin-toast__icon" aria-hidden="true">
+        {toast.kind === "error" ? (
+          <svg viewBox="0 0 20 20" fill="none" width="20" height="20">
+            <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.5" />
+            <path
+              d="M10 6v4.5M10 13.5v.5"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : toast.kind === "info" ? (
+          <svg viewBox="0 0 20 20" fill="none" width="20" height="20">
+            <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.5" />
+            <path
+              d="M10 9v5M10 6.5v.5"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 20 20" fill="none" width="20" height="20">
+            <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.5" />
+            <path
+              d="m6.5 10.2 2.2 2.2 4.8-4.8"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+      </span>
+      <p className="zf-admin-toast__message">{toast.message}</p>
+      <div className="zf-admin-toast__actions">
+        {action ? (
+          <button
+            type="button"
+            onClick={() => {
+              onDismiss(toast.id);
+              void action.onClick();
+            }}
+            aria-label={`${action.label}: ${toast.message}`}
+            className="zf-admin-toast__action"
+          >
+            {action.label}
+          </button>
+        ) : null}
         <button
           type="button"
-          onClick={() => {
-            onDismiss();
-            void action.onClick();
-          }}
-          aria-label={`${action.label}: ${toast.message}`}
-          className="rounded p-1 text-xs font-semibold underline decoration-1 underline-offset-2 opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+          onClick={() => onDismiss(toast.id)}
+          aria-label="Dismiss message"
+          className="zf-admin-toast__close"
         >
-          {action.label}
+          Close
         </button>
-      ) : null}
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="Dismiss message"
-        className="rounded p-1 text-xs font-semibold opacity-70 hover:opacity-100"
-      >
-        Close
-      </button>
+      </div>
     </div>
   );
 }

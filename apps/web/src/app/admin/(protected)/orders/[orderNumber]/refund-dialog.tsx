@@ -9,6 +9,7 @@ import {
 } from "react";
 import { AdminApiError, adminFetch } from "@/lib/adminApi";
 import { REFUND_REASON_OPTIONS } from "@/lib/adminOrderLabels";
+import type { ToastKind } from "@/components/admin/admin-toast";
 import { formatCents } from "@/lib/money";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
@@ -74,11 +75,13 @@ export function RefundDialog({
   remainingCents,
   onClose,
   onRefunded,
+  onToast,
 }: {
   orderNumber: string;
   remainingCents: number;
   onClose: () => void;
   onRefunded: (amountCents: number) => void | Promise<void>;
+  onToast: (kind: ToastKind, message: string) => void;
 }) {
   const titleId = useId();
   const noteId = useId();
@@ -158,7 +161,9 @@ export function RefundDialog({
 
       await onRefunded(amountCents);
     } catch (refundError) {
-      setError(friendlyRefundError(refundError));
+      const message = friendlyRefundError(refundError);
+      setError(message);
+      onToast("error", `Could not refund: ${message}`);
     } finally {
       inFlight.end();
       setSaving(false);

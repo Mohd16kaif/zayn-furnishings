@@ -16,6 +16,10 @@ import {
   orderStatusLabel,
 } from "@/lib/adminOrderLabels";
 import { formatCents } from "@/lib/money";
+import {
+  AdminToast,
+  useAdminToast,
+} from "@/components/admin/admin-toast";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -215,6 +219,7 @@ export function DashboardClient() {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
+  const { toasts, showToast, dismissToast } = useAdminToast();
 
   const loadDashboard = useCallback(async (initial: boolean) => {
     if (initial) {
@@ -234,21 +239,23 @@ export function DashboardClient() {
       setRefreshedAt(new Date());
       setStatus("ready");
     } catch (loadError) {
-      setError(
+      const message =
         loadError instanceof AdminApiError && loadError.status === 403
           ? "You do not have permission to view the dashboard."
           : loadError instanceof Error
             ? loadError.message
-            : "Unable to load the dashboard.",
-      );
+            : "Unable to load the dashboard.";
 
       if (initial) {
+        setError(message);
         setStatus("error");
+      } else {
+        showToast("error", `Could not refresh: ${message}`);
       }
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -350,25 +357,9 @@ export function DashboardClient() {
 
   return (
     <div>
-      {header}
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
-      {error ? (
-        <div
-          className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-          role="alert"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p>{error}</p>
-            <button
-              type="button"
-              onClick={() => void loadDashboard(false)}
-              className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      ) : null}
+      {header}
 
       {owner ? (
         <section className="mt-8" aria-label="Sales summary">

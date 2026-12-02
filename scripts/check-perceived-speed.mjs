@@ -72,6 +72,207 @@ function cartItem(product, quantity) {
   };
 }
 
+function isInsideViewport(box, viewport) {
+  if (!box || !viewport) {
+    return false;
+  }
+
+  return (
+    box.x >= -0.5 &&
+    box.y >= -0.5 &&
+    box.x + box.width <= viewport.width + 0.5 &&
+    box.y + box.height <= viewport.height + 0.5
+  );
+}
+
+async function checkSettingsToasts(browser, settings) {
+  const baseCookie = {
+    name: "zf_admin_session",
+    value: TOKEN,
+    url: BASE_URL,
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: BASE_URL.startsWith("https://"),
+  };
+
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+    });
+    await context.addCookies([baseCookie]);
+    const page = await context.newPage();
+    let failNext = false;
+
+    await page.route(
+      "**/api/admin-proxy/admin/settings",
+      async (route) => {
+        if (route.request().method() !== "PATCH") {
+          await route.continue();
+          return;
+        }
+
+        if (failNext) {
+          failNext = false;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Simulated settings failure" }),
+          });
+          return;
+        }
+
+        const payload = JSON.parse(route.request().postData() || "{}");
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ...settings, ...payload }),
+        });
+      },
+    );
+
+    try {
+      await page.goto(`${BASE_URL}/admin/settings`, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+
+      const save = page.getByRole("button", { name: "Save settings" });
+      await save.waitFor({ timeout: 30000 });
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+      await page.waitForTimeout(250);
+
+      const scrolled = await page.evaluate(() => window.scrollY > 0);
+      assertCheck(scrolled, `settings page is scrolled at ${width}px`);
+
+      await save.click();
+      const successToast = page
+        .locator(".zf-admin-toast--success")
+        .filter({ hasText: "Settings saved." });
+      await successToast.waitFor({ timeout: 10000 });
+
+      const stackPosition = await page
+        .locator(".zf-admin-toast-stack")
+        .evaluate((element) => getComputedStyle(element).position);
+      const messageSize = await successToast
+        .locator(".zf-admin-toast__message")
+        .evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).fontSize),
+        );
+      const successInView = isInsideViewport(
+        await successToast.boundingBox(),
+        page.viewportSize(),
+      );
+
+      assertCheck(
+        stackPosition === "fixed",
+        `admin toast stack is fixed at ${width}px`,
+      );
+      assertCheck(
+        messageSize >= 14,
+        `admin toast text is at least 14px at ${width}px`,
+      );
+      assertCheck(
+        successInView && (await successToast.isVisible()),
+        `settings success toast is visible inside the viewport at ${width}px`,
+      );
+      assertCheck(
+        (await successToast.getAttribute("role")) === "status",
+        `settings success toast uses role=status at ${width}px`,
+      );
+
+      await successToast
+        .getByRole("button", { name: "Dismiss message" })
+        .click();
+
+      const inlineSuccess = await page
+        .locator(".bg-green-50")
+        .filter({ hasText: "Settings saved." })
+        .count();
+      assertCheck(
+        inlineSuccess === 0,
+        `settings has no inline success banner at ${width}px`,
+      );
+
+      failNext = true;
+      await waitFor(async () => await save.isEnabled(), 10000);
+      await save.click();
+
+      const errorToast = page
+        .locator(".zf-admin-toast--error")
+        .filter({ hasText: "Could not save" });
+      await errorToast.waitFor({ timeout: 10000 });
+
+      assertCheck(
+        (await errorToast.getAttribute("role")) === "alert",
+        `settings error toast uses role=alert at ${width}px`,
+      );
+
+      await page.waitForTimeout(1200);
+      assertCheck(
+        await errorToast.isVisible(),
+        `settings error toast stays visible at ${width}px`,
+      );
+
+      await errorToast
+        .getByRole("button", { name: "Dismiss message" })
+        .click();
+
+      await waitFor(async () => await save.isEnabled(), 10000);
+      await save.click();
+      await waitFor(
+        async () => (await page.locator(".zf-admin-toast").count()) >= 1,
+        10000,
+      );
+      await waitFor(async () => await save.isEnabled(), 10000);
+      await save.click();
+
+      const stacked = await waitFor(
+        async () => (await page.locator(".zf-admin-toast").count()) >= 2,
+        10000,
+      );
+      assertCheck(
+        stacked,
+        `two quick settings actions show two toasts at ${width}px`,
+      );
+
+      const boxes = await page.locator(".zf-admin-toast").evaluateAll(
+        (nodes) =>
+          nodes.map((node) => {
+            const rect = node.getBoundingClientRect();
+
+            return {
+              top: rect.top,
+              right: rect.right,
+              bottom: rect.bottom,
+              left: rect.left,
+            };
+          }),
+      );
+      const overlapping = boxes.some((first, firstIndex) =>
+        boxes.some(
+          (second, secondIndex) =>
+            secondIndex > firstIndex &&
+            first.left < second.right &&
+            second.left < first.right &&
+            first.top < second.bottom &&
+            second.top < first.bottom,
+        ),
+      );
+
+      assertCheck(
+        boxes.length >= 2 && !overlapping,
+        `stacked settings toasts do not overlap at ${width}px`,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function checkCartUndo(browser, first, second) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 900 },
@@ -410,6 +611,14 @@ async function main() {
       catalog.category,
       contentBlock,
     );
+
+    const settings = await adminRequest(
+      BASE_URL,
+      TOKEN,
+      "GET",
+      "/api/admin-proxy/admin/settings",
+    );
+    await checkSettingsToasts(browser, settings);
   } catch (error) {
     fail(
       `perceived-speed checks could not finish: ${

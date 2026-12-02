@@ -10,6 +10,7 @@ import {
   type AdminProductImage,
 } from "@/lib/adminApi";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
+import type { ToastKind } from "@/components/admin/admin-toast";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -35,9 +36,11 @@ function errorMessage(error: unknown, fallback: string): string {
 export function ProductImages({
   productId,
   initialImages,
+  onToast,
 }: {
   productId: string;
   initialImages: AdminProductImage[];
+  onToast: (kind: ToastKind, message: string) => void;
 }) {
   const [images, setImages] = useState<AdminProductImage[]>(initialImages);
   const [altDrafts, setAltDrafts] = useState<Record<string, string>>(() =>
@@ -55,8 +58,6 @@ export function ProductImages({
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [fileIssues, setFileIssues] = useState<FileIssue[]>([]);
-  const [uploadError, setUploadError] = useState("");
-  const [notice, setNotice] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const inFlight = useInFlightGuard();
 
@@ -91,11 +92,10 @@ export function ProductImages({
     }
 
     setFileIssues(issues);
-    setUploadError("");
-    setNotice("");
 
     if (remaining <= 0) {
-      setUploadError(
+      onToast(
+        "error",
         `This product already has ${MAX_IMAGES} photos. Delete one before adding another.`,
       );
       if (inputRef.current) {
@@ -151,12 +151,17 @@ export function ProductImages({
         }
         return next;
       });
-      setNotice(
+      onToast(
+        "success",
         `${uploaded.length} photo${uploaded.length === 1 ? "" : "s"} added.`,
       );
     } catch (error) {
-      setUploadError(
-        errorMessage(error, "Unable to upload the photos. Please try again."),
+      onToast(
+        "error",
+        `Could not upload the photos: ${errorMessage(
+          error,
+          "please try again.",
+        )}`,
       );
     } finally {
       inFlight.end();
@@ -174,8 +179,6 @@ export function ProductImages({
     }
 
     setReordering(true);
-    setUploadError("");
-    setNotice("");
 
     try {
       const updated = await adminFetch<AdminProductImage[]>(
@@ -189,10 +192,14 @@ export function ProductImages({
         },
       );
       setImages(updated);
-      setNotice("Photo order updated.");
+      onToast("success", "Photo order updated.");
     } catch (error) {
-      setUploadError(
-        errorMessage(error, "Unable to reorder the photos. Please try again."),
+      onToast(
+        "error",
+        `Could not reorder the photos: ${errorMessage(
+          error,
+          "please try again.",
+        )}`,
       );
     } finally {
       inFlight.end();
@@ -263,15 +270,18 @@ export function ProductImages({
         ...previous,
         [image.id]: updated.alt_text ?? "",
       }));
-      setNotice("Photo description saved.");
+      onToast("success", "Photo description saved.");
     } catch (error) {
+      const message = errorMessage(
+        error,
+        "Unable to save the description. Please try again.",
+      );
+
       setAltErrors((previous) => ({
         ...previous,
-        [image.id]: errorMessage(
-          error,
-          "Unable to save the description. Please try again.",
-        ),
+        [image.id]: message,
       }));
+      onToast("error", `Could not save the description: ${message}`);
     } finally {
       inFlight.end();
       setSavingAltId(null);
@@ -285,8 +295,6 @@ export function ProductImages({
 
     setConfirmImage(null);
     setBusyImageId(image.id);
-    setUploadError("");
-    setNotice("");
 
     try {
       await adminFetch(`/admin/products/${productId}/images/${image.id}`, {
@@ -300,10 +308,14 @@ export function ProductImages({
         delete next[image.id];
         return next;
       });
-      setNotice("Photo deleted.");
+      onToast("success", "Photo deleted.");
     } catch (error) {
-      setUploadError(
-        errorMessage(error, "Unable to delete the photo. Please try again."),
+      onToast(
+        "error",
+        `Could not delete the photo: ${errorMessage(
+          error,
+          "please try again.",
+        )}`,
       );
     } finally {
       inFlight.end();
@@ -401,21 +413,6 @@ export function ProductImages({
             </li>
           ))}
         </ul>
-      ) : null}
-
-      {uploadError ? (
-        <p
-          role="alert"
-          className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-        >
-          {uploadError}
-        </p>
-      ) : null}
-
-      {notice ? (
-        <p className="mt-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
-          {notice}
-        </p>
       ) : null}
 
       {images.length === 0 ? (

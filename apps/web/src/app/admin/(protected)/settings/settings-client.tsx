@@ -18,6 +18,10 @@ import {
 } from "@/lib/adminMoney";
 import { revalidateStorefront } from "@/lib/actions/revalidateStorefront";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import {
+  AdminToast,
+  useAdminToast,
+} from "@/components/admin/admin-toast";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const inputClass =
@@ -32,10 +36,9 @@ export function SettingsClient() {
     "loading",
   );
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [actionError, setActionError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const { toasts, showToast, dismissToast } = useAdminToast();
 
   const [storeName, setStoreName] = useState("");
   const [phone, setPhone] = useState("");
@@ -116,8 +119,6 @@ export function SettingsClient() {
     }
 
     setSaving(true);
-    setNotice("");
-    setActionError("");
     setFieldErrors({});
 
     let thresholdCents: number | null = null;
@@ -130,6 +131,7 @@ export function SettingsClient() {
           free_delivery_threshold_cents:
             "Enter a dollar amount, or choose No free delivery.",
         });
+        showToast("error", "Please fix the highlighted fields.");
         inFlight.end();
         setSaving(false);
         return;
@@ -154,15 +156,25 @@ export function SettingsClient() {
 
       applySettings(updated);
       await revalidateStorefront();
-      setNotice("Settings saved.");
+      showToast("success", "Settings saved.");
     } catch (saveError) {
+      const hasFieldErrors =
+        saveError instanceof AdminApiError &&
+        Object.keys(saveError.fields ?? {}).length > 0;
+
       if (saveError instanceof AdminApiError) {
         setFieldErrors(saveError.fields ?? {});
       }
-      setActionError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Unable to save settings.",
+
+      showToast(
+        "error",
+        hasFieldErrors
+          ? "Please fix the highlighted fields."
+          : `Could not save: ${
+              saveError instanceof Error
+                ? saveError.message
+                : "please try again."
+            }`,
       );
     } finally {
       inFlight.end();
@@ -176,8 +188,6 @@ export function SettingsClient() {
     }
 
     setStoreOpenSaving(true);
-    setNotice("");
-    setActionError("");
 
     try {
       const updated = await adminFetch<AdminStoreSettings>(
@@ -191,16 +201,20 @@ export function SettingsClient() {
       setSettings(updated);
       setStoreOpen(updated.store_open);
       await revalidateStorefront();
-      setNotice(
+      showToast(
+        "success",
         updated.store_open
           ? "The store is open to customers."
           : "The store is now closed.",
       );
     } catch (saveError) {
-      setActionError(
-        saveError instanceof Error
-          ? saveError.message
-          : "Unable to change the store status.",
+      showToast(
+        "error",
+        `Could not change the store status: ${
+          saveError instanceof Error
+            ? saveError.message
+            : "please try again."
+        }`,
       );
     } finally {
       inFlight.end();
@@ -228,21 +242,7 @@ export function SettingsClient() {
         </p>
       ) : null}
 
-      <div aria-live="polite" className="mt-4 space-y-2">
-        {notice ? (
-          <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {notice}
-          </p>
-        ) : null}
-        {actionError ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {actionError}
-          </p>
-        ) : null}
-      </div>
+      <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
       {status === "loading" ? (
         <p className="mt-6 rounded-2xl border border-stone-200 bg-white px-4 py-10 text-center text-sm text-stone-500">
