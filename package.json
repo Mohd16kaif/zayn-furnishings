@@ -17,6 +17,7 @@
     "check:e2e": "node scripts/check-e2e.mjs",
     "check:launch-basics": "node scripts/check-launch-basics.mjs",
     "audit:site": "node scripts/audit-site.mjs",
+    "review:design": "node scripts/design-review.mjs",
     "icons:generate": "node scripts/generate-icons.mjs",
     "docker:build:api": "node scripts/docker-build.mjs api",
     "docker:build:web": "node scripts/docker-build.mjs web",
