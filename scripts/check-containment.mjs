@@ -11,6 +11,10 @@ const requireWeb = createRequire(
   path.join(REPO_ROOT, "apps", "web", "package.json"),
 );
 const { chromium } = requireWeb("@playwright/test");
+const requireApi = createRequire(
+  path.join(REPO_ROOT, "apps", "api", "package.json"),
+);
+const sharp = requireApi("sharp");
 
 const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
   /\/+$/,
@@ -779,6 +783,494 @@ async function checkDesignBatch1({ context, width, routes }) {
   }
 }
 
+function designContrast(first, second) {
+  const luminance = (color) => {
+    const channel = (value) => {
+      const normalized = value / 255;
+      return normalized <= 0.03928
+        ? normalized / 12.92
+        : Math.pow((normalized + 0.055) / 1.055, 2.4);
+    };
+    return (
+      0.2126 * channel(color[0]) +
+      0.7152 * channel(color[1]) +
+      0.0722 * channel(color[2])
+    );
+  };
+
+  const light = luminance(first);
+  const dark = luminance(second);
+  const lighter = Math.max(light, dark);
+  const darker = Math.min(light, dark);
+  return Math.round(((lighter + 0.05) / (darker + 0.05)) * 100) / 100;
+}
+
+function dedupeRects(rects) {
+  const seen = new Set();
+  return rects.filter((rect) => {
+    const key = `${rect.x},${rect.y},${rect.w},${rect.h}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
+async function measureHeroContrast(context, width) {
+  const page = await context.newPage();
+
+  try {
+    await page.setViewportSize({ width, height: HEIGHT });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await gotoWithRetry(page, "/");
+    await page
+      .locator(".zf-hero__title")
+      .first()
+      .waitFor({ timeout: 20000 })
+      .catch(() => undefined);
+    await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+    await page
+      .waitForFunction(
+        () =>
+          Array.from(document.querySelectorAll(".zf-hero__media img")).every(
+            (image) => image.complete && image.naturalWidth > 0,
+          ),
+        null,
+        { timeout: 20000 },
+      )
+      .catch(() => undefined);
+    await page.waitForTimeout(600);
+    await page.addStyleTag({
+      content: [
+        ".zf-text-reveal__word > span { opacity: 1 !important; transform: none !important; }",
+        '.zf [style*="opacity: 0"], .zf [style*="opacity:0"] { opacity: 1 !important; transform: none !important; }',
+      ].join("\n"),
+    });
+
+    const dots = await page.locator(".zf-hero__dot").count();
+    const slides = Math.max(1, Math.min(2, dots));
+    let titleMin = Number.POSITIVE_INFINITY;
+    let subMin = Number.POSITIVE_INFINITY;
+
+    for (let index = 0; index < slides; index += 1) {
+      if (index > 0) {
+        await page.evaluate((slideIndex) => {
+          document.querySelectorAll(".zf-hero__dot")[slideIndex]?.click();
+        }, index);
+        await page.waitForTimeout(700);
+      }
+
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(150);
+
+      const rects = await page.evaluate(() => {
+        const lines = (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) {
+            return [];
+          }
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return Array.from(range.getClientRects()).map((box) => ({
+            x: Math.round(box.x),
+            y: Math.round(box.y),
+            w: Math.round(box.width),
+            h: Math.round(box.height),
+          }));
+        };
+        return {
+          title: lines(".zf-hero__title"),
+          sub: lines(".zf-hero__sub"),
+        };
+      });
+
+      const titleRects = dedupeRects(rects.title);
+      const subRects = dedupeRects(rects.sub);
+
+      await page.addStyleTag({
+        content:
+          ".zf-hero__copy, .zf-hero__controls, .zf-scroll-cue { visibility: hidden !important; } nextjs-portal { display: none !important; }",
+      });
+      await page.waitForTimeout(100);
+
+      const buffer = await page.screenshot({ type: "png", fullPage: false });
+      const { data, info } = await sharp(buffer)
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const channels = info.channels;
+
+      const sample = (lineRects, alpha) => {
+        let minimum = Number.POSITIVE_INFINITY;
+
+        for (const rect of lineRects) {
+          const x0 = Math.max(0, rect.x);
+          const y0 = Math.max(0, rect.y);
+          const x1 = Math.min(info.width, rect.x + rect.w);
+          const y1 = Math.min(info.height, rect.y + rect.h);
+
+          for (let y = y0; y < y1; y += 1) {
+            for (let x = x0; x < x1; x += 1) {
+              const offset = (y * info.width + x) * channels;
+              const background = [
+                data[offset],
+                data[offset + 1],
+                data[offset + 2],
+              ];
+              const foreground =
+                alpha === 1
+                  ? [251, 246, 237]
+                  : [
+                      0.78 * 251 + 0.22 * background[0],
+                      0.78 * 246 + 0.22 * background[1],
+                      0.78 * 237 + 0.22 * background[2],
+                    ];
+              const ratio = designContrast(foreground, background);
+              if (ratio < minimum) {
+                minimum = ratio;
+              }
+            }
+          }
+        }
+
+        return Number.isFinite(minimum) ? minimum : null;
+      };
+
+      const title = sample(titleRects, 1);
+      const sub = sample(subRects, 0.78);
+
+      if (title !== null) {
+        titleMin = Math.min(titleMin, title);
+      }
+      if (sub !== null) {
+        subMin = Math.min(subMin, sub);
+      }
+    }
+
+    return {
+      titleMin: Number.isFinite(titleMin) ? titleMin : null,
+      subMin: Number.isFinite(subMin) ? subMin : null,
+    };
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+}
+
+async function checkDesignBatch2({ context, width, routes }) {
+  if (width !== 390 && width !== 1280) {
+    return;
+  }
+
+  const home = await context.newPage();
+
+  try {
+    await home.setViewportSize({ width, height: HEIGHT });
+    await home.emulateMedia({ reducedMotion: "reduce" });
+    await gotoWithRetry(home, "/");
+    await home
+      .locator("header.zf-nav")
+      .first()
+      .waitFor({ timeout: 15000 })
+      .catch(() => undefined);
+    await home.evaluate(() => document.fonts?.ready).catch(() => undefined);
+    await home.waitForTimeout(600);
+
+    const homeState = await home.evaluate(() => {
+      const rooms = Array.from(document.querySelectorAll(".zf-room"));
+      const craft = document.querySelector(".zf-craft");
+      return {
+        roomCount: rooms.length,
+        roomsSection: Boolean(document.querySelector(".zf-rooms")),
+        roomPlaceholders: document.querySelectorAll(
+          ".zf-rooms .zf-photo__placeholder",
+        ).length,
+        roomsWithoutImage: rooms.filter((room) => !room.querySelector("img"))
+          .length,
+        craftPresent: Boolean(craft),
+        craftPlaceholders: document.querySelectorAll(
+          ".zf-craft .zf-photo__placeholder",
+        ).length,
+        craftWithoutImage: craft ? !craft.querySelector("img") : false,
+      };
+    });
+
+    if (homeState.roomPlaceholders > 0 || homeState.roomsWithoutImage > 0) {
+      fail(
+        `design batch2 home at ${width}: room tile placeholders ${JSON.stringify(homeState)}`,
+      );
+    } else {
+      pass(`design batch2 home at ${width}: no room tile placeholders`);
+    }
+
+    if (homeState.roomCount === 0 && homeState.roomsSection) {
+      fail(
+        `design batch2 home at ${width}: empty room list still renders a section`,
+      );
+    } else {
+      pass(
+        `design batch2 home at ${width}: empty room list hides the section`,
+      );
+    }
+
+    if (homeState.craftPlaceholders > 0 || homeState.craftWithoutImage) {
+      fail(
+        `design batch2 home at ${width}: Craft rendered without a real image ${JSON.stringify(homeState)}`,
+      );
+    } else {
+      pass(
+        `design batch2 home at ${width}: Craft hidden or backed by an image`,
+      );
+    }
+
+    try {
+      const hero = await measureHeroContrast(context, width);
+      if (
+        hero.titleMin === null ||
+        hero.subMin === null ||
+        hero.titleMin < 4.5 ||
+        hero.subMin < 4.5
+      ) {
+        fail(
+          `design batch2 home at ${width}: hero text contrast ${JSON.stringify(hero)} is below 4.5`,
+        );
+      } else {
+        pass(
+          `design batch2 home at ${width}: hero text contrast ${JSON.stringify(hero)}`,
+        );
+      }
+    } catch (error) {
+      fail(
+        `design batch2 home at ${width}: hero contrast check failed: ${
+          error instanceof Error ? error.message : error
+        }`,
+      );
+    }
+  } finally {
+    await home.close().catch(() => undefined);
+  }
+
+  const headingRoutes = [
+    {
+      key: "category",
+      route: routes.category,
+      waitFor: ".zf-product-grid .zf-product",
+    },
+    {
+      key: "search",
+      route: routes.search,
+      waitFor: ".zf-product-grid .zf-product",
+    },
+    { key: "product", route: routes.product, waitFor: ".zf-pdp__info" },
+    { key: "cart", route: "/cart", waitFor: ".zf-cart-item" },
+    { key: "checkout", route: "/checkout", waitFor: ".zf-checkout__title" },
+  ];
+
+  for (const entry of headingRoutes) {
+    const page = await context.newPage();
+
+    try {
+      await page.setViewportSize({ width, height: HEIGHT });
+      await gotoWithRetry(page, entry.route);
+      await page
+        .locator(entry.waitFor)
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => undefined);
+      await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+      await page.waitForTimeout(400);
+
+      const order = await page.evaluate(() => {
+        const visible = (element) => {
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return (
+            style.display !== "none" &&
+            style.visibility !== "hidden" &&
+            Number(style.opacity) !== 0 &&
+            rect.width > 1 &&
+            rect.height > 1
+          );
+        };
+        return Array.from(
+          document.querySelectorAll("h1, h2, h3, h4, h5, h6"),
+        )
+          .filter(visible)
+          .map((element) => ({
+            level: Number(element.tagName.slice(1)),
+            text: (element.textContent || "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 60),
+          }));
+      });
+
+      let previous = 0;
+      let skipped = false;
+      for (const heading of order) {
+        if (previous > 0 && heading.level > previous + 1) {
+          skipped = true;
+        }
+        previous = heading.level;
+      }
+
+      if (order.length === 0 || order[0].level !== 1) {
+        fail(
+          `design batch2 ${entry.key} at ${width}: first heading is not h1 ${JSON.stringify(order.slice(0, 3))}`,
+        );
+      } else if (skipped) {
+        fail(
+          `design batch2 ${entry.key} at ${width}: heading skip ${JSON.stringify(order)}`,
+        );
+      } else {
+        pass(`design batch2 ${entry.key} at ${width}: heading order`);
+      }
+
+      if (entry.key === "product") {
+        const labels = await page.evaluate(() => {
+          const root = document.querySelector(".zf");
+          const pick = (element) => {
+            if (!element) {
+              return null;
+            }
+            const style = getComputedStyle(element);
+            return {
+              fontFamily: style.fontFamily,
+              fontSize: style.fontSize,
+              fontWeight: style.fontWeight,
+            };
+          };
+          let delivery = document.querySelector(".zf-delivery__title");
+          let specs = document.querySelector(".zf-specs__title");
+          const created = [];
+
+          if (!delivery && root) {
+            delivery = document.createElement("h2");
+            delivery.className = "zf-delivery__title";
+            delivery.textContent = "Delivery";
+            root.appendChild(delivery);
+            created.push(delivery);
+          }
+
+          if (!specs && root) {
+            specs = document.createElement("h3");
+            specs.className = "zf-specs__title";
+            specs.textContent = "Specifications";
+            root.appendChild(specs);
+            created.push(specs);
+          }
+
+          const result = {
+            delivery: pick(delivery),
+            specs: pick(specs),
+          };
+
+          for (const element of created) {
+            element.remove();
+          }
+
+          return result;
+        });
+
+        if (!labels.delivery || !labels.specs) {
+          warn(
+            `design batch2 product at ${width}: details labels not found, D6 skipped`,
+          );
+        } else if (
+          !/jost/i.test(labels.delivery.fontFamily) ||
+          !/jost/i.test(labels.specs.fontFamily) ||
+          labels.delivery.fontSize !== "10px" ||
+          labels.specs.fontSize !== "10px" ||
+          labels.delivery.fontWeight !== "600" ||
+          labels.specs.fontWeight !== "600"
+        ) {
+          fail(
+            `design batch2 product at ${width}: details labels use the wrong font ${JSON.stringify(labels)}`,
+          );
+        } else {
+          pass(
+            `design batch2 product at ${width}: details labels use the label font`,
+          );
+        }
+      }
+
+      if (entry.key === "checkout") {
+        const checkout = await page.evaluate(() => {
+          const visible = (element) => {
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            return (
+              style.display !== "none" &&
+              style.visibility !== "hidden" &&
+              Number(style.opacity) !== 0 &&
+              rect.width > 1 &&
+              rect.height > 1
+            );
+          };
+          const count = Array.from(document.querySelectorAll("body *")).filter(
+            (element) =>
+              visible(element) &&
+              element.children.length === 0 &&
+              (element.textContent || "").trim() === "Checkout",
+          ).length;
+
+          const root = document.querySelector(".zf");
+          let consent = null;
+          if (root) {
+            const wrapper = document.createElement("div");
+            wrapper.className = "zf-checkbox";
+            const label = document.createElement("label");
+            label.textContent = "consent";
+            wrapper.appendChild(label);
+            root.appendChild(wrapper);
+            const style = getComputedStyle(label);
+            consent = {
+              fontSize: Number.parseFloat(style.fontSize),
+              lineHeight:
+                Number.parseFloat(style.lineHeight) /
+                Number.parseFloat(style.fontSize),
+            };
+            wrapper.remove();
+          }
+
+          return { count, consent };
+        });
+
+        if (checkout.count < 1 || checkout.count > 2) {
+          fail(
+            `design batch2 checkout at ${width}: "Checkout" appears ${checkout.count} times (expected 1-2)`,
+          );
+        } else {
+          pass(
+            `design batch2 checkout at ${width}: "Checkout" appears ${checkout.count} times`,
+          );
+        }
+
+        if (
+          !checkout.consent ||
+          checkout.consent.fontSize < 13 ||
+          checkout.consent.lineHeight < 1.5
+        ) {
+          fail(
+            `design batch2 checkout at ${width}: consent label size ${JSON.stringify(checkout.consent)} is below 13px/1.5`,
+          );
+        } else {
+          pass(
+            `design batch2 checkout at ${width}: consent label ${JSON.stringify(checkout.consent)}`,
+          );
+        }
+      }
+    } catch (error) {
+      fail(
+        `design batch2 ${entry.key} ${entry.route} at ${width}: ${
+          error instanceof Error ? error.message : error
+        }`,
+      );
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  }
+}
+
 async function main() {
   const token = process.env.ADMIN_SESSION_TOKEN || mintDevSession();
 
@@ -957,6 +1449,16 @@ async function main() {
           }
 
           await checkDesignBatch1({
+            context: publicContext,
+            width,
+            routes: {
+              category: categoryRoute,
+              product: productRoute,
+              search: searchRoute,
+            },
+          });
+
+          await checkDesignBatch2({
             context: publicContext,
             width,
             routes: {

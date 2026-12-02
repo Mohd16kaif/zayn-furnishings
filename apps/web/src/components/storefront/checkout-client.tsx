@@ -836,7 +836,6 @@ export function CheckoutClient() {
         </nav>
 
         <div className="zf-checkout__head">
-          <p className="zf-eyebrow">Checkout</p>
           <h1 className="zf-checkout__title">Checkout</h1>
         </div>
 

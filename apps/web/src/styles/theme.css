@@ -1599,8 +1599,8 @@ html[data-zf-theme="dark"] .zf {
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(90deg, rgba(20, 13, 8, 0.72) 0%, rgba(20, 13, 8, 0.22) 58%, rgba(20, 13, 8, 0.1) 100%),
-    linear-gradient(180deg, rgba(20, 13, 8, 0.18) 0%, rgba(20, 13, 8, 0.05) 45%, rgba(20, 13, 8, 0.7) 100%);
+    linear-gradient(90deg, rgba(20, 13, 8, 0.76) 0%, rgba(20, 13, 8, 0.5) 60%, rgba(20, 13, 8, 0.26) 100%),
+    linear-gradient(180deg, rgba(20, 13, 8, 0.22) 0%, rgba(20, 13, 8, 0.32) 50%, rgba(20, 13, 8, 0.82) 100%);
 }
 
 .zf-hero__inner {
@@ -1630,6 +1630,9 @@ html[data-zf-theme="dark"] .zf {
   line-height: 0.94;
   letter-spacing: -0.02em;
   text-wrap: balance;
+  text-shadow:
+    0 1px 2px rgba(20, 13, 8, 0.6),
+    0 0 16px rgba(20, 13, 8, 0.35);
 }
 
 .zf-hero__sub {
@@ -1637,6 +1640,7 @@ html[data-zf-theme="dark"] .zf {
   color: rgba(251, 246, 237, 0.78);
   font-size: clamp(0.95rem, 1.2vw, 1.08rem);
   line-height: 1.75;
+  text-shadow: 0 1px 2px rgba(20, 13, 8, 0.6);
 }
 
 .zf-hero__actions {
@@ -5660,7 +5664,7 @@ html[data-zf-theme="dark"] .zf .zf-form__error {
 
 .zf-checkbox label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 

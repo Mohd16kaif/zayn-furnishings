@@ -20,7 +20,13 @@ export type ProductCardData = {
   tone?: ProductTone;
 };
 
-export function ProductCard({ product }: { product: ProductCardData }) {
+export function ProductCard({
+  product,
+  headingLevel = 3,
+}: {
+  product: ProductCardData;
+  headingLevel?: 2 | 3;
+}) {
   const {
     name,
     slug,
@@ -58,7 +64,11 @@ export function ProductCard({ product }: { product: ProductCardData }) {
       </div>
       <div className="zf-product__body">
         {category ? <span className="zf-product__meta">{category}</span> : null}
-        <h3 className="zf-product__name">{name}</h3>
+        {headingLevel === 2 ? (
+          <h2 className="zf-product__name">{name}</h2>
+        ) : (
+          <h3 className="zf-product__name">{name}</h3>
+        )}
         <div
           className={`zf-product__price${
             onSale ? " zf-product__price--sale" : ""

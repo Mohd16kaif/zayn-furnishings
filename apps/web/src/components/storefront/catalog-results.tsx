@@ -41,6 +41,7 @@ export function CatalogResults({
         {products.map((product, index) => (
           <ProductCard
             key={product.id}
+            headingLevel={2}
             product={{
               id: product.id,
               name: product.name,

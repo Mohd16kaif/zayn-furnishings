@@ -201,7 +201,7 @@ export default async function HomePage() {
   }
 
   const roomTiles: RoomTile[] = blocksOf(content, "room_tile")
-    .filter((block) => Boolean(block.title))
+    .filter((block) => Boolean(block.title && block.image_url))
     .map((block, index) => {
       const slug = slugFromLink(block.link_url);
       const count = slug ? counts.get(slug) : undefined;
@@ -217,6 +217,8 @@ export default async function HomePage() {
         image: block.image_url,
       };
     });
+
+  const craftImage = availableHomeImage("/images/home/craft.jpg");
 
   const promoBlock = blocksOf(content, "promo_card")[0];
   const promoCard: PromoCard | null =
@@ -327,11 +329,8 @@ export default async function HomePage() {
         heading="Pieces with presence, made for everyday living."
         lede={null}
       />
-      {craftStats.length === 2 ? (
-        <Craft
-          stats={craftStats}
-          image={availableHomeImage("/images/home/craft.jpg")}
-        />
+      {craftStats.length === 2 && craftImage ? (
+        <Craft stats={craftStats} image={craftImage} />
       ) : null}
       {promoCard ? <Promo card={promoCard} /> : null}
       <InfoCards cards={infoCards} />
