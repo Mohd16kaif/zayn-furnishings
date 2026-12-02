@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function AdminRootLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="zf-admin-shell">
+    <div className="zf-admin-shell zf-nums">
       {IS_STAGING ? <StagingBanner /> : null}
       {children}
     </div>

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
@@ -285,6 +285,105 @@ async function checkViewportAndSafeArea(browser) {
   }
 
   checkSafeAreaSource();
+}
+
+function checkPublicImageSizes() {
+  const imagesRoot = path.join(
+    REPO_ROOT,
+    "apps",
+    "web",
+    "public",
+    "images",
+  );
+  const oversized = [];
+  let count = 0;
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+
+      if (entry.isDirectory()) {
+        walk(full);
+      } else {
+        count += 1;
+        const bytes = statSync(full).size;
+
+        if (bytes > 300 * 1024) {
+          const relative = path
+            .relative(REPO_ROOT, full)
+            .replace(/\\/g, "/");
+          oversized.push(`${relative} (${Math.round(bytes / 1024)} KB)`);
+        }
+      }
+    }
+  };
+  walk(imagesRoot);
+  const before = failures.length;
+
+  for (const item of oversized) {
+    fail(`public image over 300 KB: ${item}`);
+  }
+
+  if (failures.length === before) {
+    pass(`all ${count} public images are at most 300 KB`);
+  }
+}
+
+async function collectServedCss(route) {
+  const page = await fetchText(`${BASE_URL}${route}`);
+  const chunks = [page.body];
+
+  for (const match of page.body.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+    chunks.push(match[1]);
+  }
+
+  const hrefs = new Set();
+
+  for (const tag of page.body.match(/<link[^>]*>/g) ?? []) {
+    if (!/rel="stylesheet"/.test(tag)) {
+      continue;
+    }
+
+    const href = tag.match(/href="([^"]+)"/)?.[1];
+
+    if (href) {
+      hrefs.add(new URL(href, BASE_URL).toString());
+    }
+  }
+
+  for (const href of hrefs) {
+    const css = await fetchText(href);
+
+    if (css.status === 200) {
+      chunks.push(css.body);
+    }
+  }
+
+  return chunks.join("\n");
+}
+
+async function checkDesignBasics() {
+  const storefrontCss = await collectServedCss("/");
+  const adminCss = await collectServedCss("/admin/login");
+  const css = `${storefrontCss}\n${adminCss}`;
+  const before = failures.length;
+
+  if (!/font-variant-numeric\s*:\s*tabular-nums/.test(css)) {
+    fail("served CSS is missing font-variant-numeric: tabular-nums");
+  }
+
+  if (!/text-wrap\s*:\s*balance/.test(css)) {
+    fail("served CSS is missing text-wrap: balance");
+  }
+
+  if (!/text-wrap\s*:\s*pretty/.test(css)) {
+    fail("served CSS is missing text-wrap: pretty");
+  }
+
+  if (failures.length === before) {
+    pass("served CSS has tabular numbers and balanced/pretty text wrapping");
+  }
+
+  checkPublicImageSizes();
 }
 
 function robotsHeaderPass(value) {
@@ -1519,6 +1618,7 @@ async function main() {
 
   try {
     await checkViewportAndSafeArea(browser);
+    await checkDesignBasics();
 
     if (CLOSED_STORE) {
       await checkClosedStore(browser);

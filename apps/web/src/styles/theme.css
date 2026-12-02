@@ -89,8 +89,40 @@ html[data-zf-theme="dark"] .zf {
   line-height: 1.1;
 }
 
+.zf h1,
+.zf h2,
+.zf h3 {
+  text-wrap: balance;
+}
+
 .zf p {
   margin: 0;
+  text-wrap: pretty;
+}
+
+.zf-product__price,
+.zf-pdp__price,
+.zf-pdp__save,
+.zf-pdp__stock-row,
+.zf-search-suggest__price,
+.zf-filter-price,
+.zf-cart-item__price,
+.zf-cart-item__line,
+.zf-cart-summary__rows,
+.zf-cart-summary__total,
+.zf-cart-summary__tax,
+.zf-qty select,
+.zf-qty-stepper__value,
+.zf-cart-page__count,
+.zf-icon-btn__badge,
+.zf-checkout__summary,
+.zf-order__number,
+.zf-order__items,
+.zf-order__summary,
+.zf-account__order-number,
+.zf-account__order-total,
+.zf-account__order-date {
+  font-variant-numeric: tabular-nums;
 }
 
 .zf a {
