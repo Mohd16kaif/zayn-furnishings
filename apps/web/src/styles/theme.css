@@ -23,6 +23,7 @@ html[data-zf-theme="dark"] {
   --brand: #5a3a22;
   --brand-deep: #3b2414;
   --gold: #b8893b;
+  --gold-text: #86601d;
   --gold-soft: #d9b66f;
   --gold-grad: linear-gradient(135deg, #8e6a2a 0%, #d9b66f 45%, #b8893b 100%);
   --nav-bg: rgba(255, 255, 255, 0.82);
@@ -62,6 +63,7 @@ html[data-zf-theme="dark"] .zf {
   --brand: #d9b66f;
   --brand-deep: #f3ebdd;
   --gold: #d4af6a;
+  --gold-text: var(--gold);
   --gold-soft: #e8ce8f;
   --gold-grad: linear-gradient(135deg, #8e6a2a 0%, #d9b66f 45%, #b8893b 100%);
   --nav-bg: rgba(20, 16, 12, 0.78);
@@ -209,7 +211,7 @@ html[data-zf-theme="dark"] .zf {
 }
 
 .zf #main {
-  padding-top: var(--zf-header-height);
+  padding-top: 0;
 }
 
 .zf-section {
@@ -459,7 +461,7 @@ html[data-zf-theme="dark"] .zf {
   margin-top: 2px;
   color: inherit;
   font: inherit;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   line-height: 1.4;
   text-decoration: underline;
@@ -579,7 +581,7 @@ html[data-zf-theme="dark"] .zf {
 .zf-nav__utility .zf-zip__trigger {
   min-width: 44px;
   padding: 0;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .zf-nav__left {
@@ -744,13 +746,13 @@ html[data-zf-theme="dark"] .zf {
 }
 
 .zf-search-suggest__price--sale strong {
-  color: var(--gold);
+  color: var(--gold-text);
 }
 
 .zf-search-suggest__kind {
   flex: none;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -898,12 +900,12 @@ html[data-zf-theme="dark"] .zf {
 
 .zf-wordmark__bottom {
   margin-top: 6px;
-  font-size: 7px;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.56em;
+  letter-spacing: 0.14em;
   line-height: 1;
   text-transform: uppercase;
-  padding-left: 0.56em;
+  padding-left: 0.14em;
   color: var(--muted);
 }
 
@@ -1200,9 +1202,9 @@ html[data-zf-theme="dark"] .zf {
   align-items: center;
   gap: 6px;
   color: var(--brand);
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   transition: color 180ms ease;
 }
@@ -1462,12 +1464,12 @@ html[data-zf-theme="dark"] .zf {
 }
 
 .zf-drawer__row--sale {
-  color: var(--gold);
+  color: var(--gold-text);
 }
 
 .zf-drawer__links a.zf-drawer__row--sale,
 .zf-drawer__links button.zf-drawer__row--sale {
-  color: var(--gold);
+  color: var(--gold-text);
 }
 
 .zf-drawer__secondary {
@@ -1571,7 +1573,7 @@ html[data-zf-theme="dark"] .zf {
   display: flex;
   align-items: flex-end;
   min-height: 92vh;
-  margin-top: calc(-1 * var(--zf-header-height));
+  margin-top: 0;
   overflow: hidden;
   background: #2b1a0f;
   color: #fbf6ed;
@@ -1669,8 +1671,8 @@ html[data-zf-theme="dark"] .zf {
   gap: 10px;
   transform: translateX(-50%);
   color: rgba(251, 246, 237, 0.72);
-  font-size: 9px;
-  letter-spacing: 0.3em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -1920,18 +1922,21 @@ html[data-zf-theme="dark"] .zf {
   display: block;
   margin-top: 7px;
   color: rgba(251, 246, 237, 0.66);
-  font-size: 9px;
-  letter-spacing: 0.24em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .zf-room__explore {
+  position: absolute;
+  right: 0;
+  bottom: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--gold-soft);
-  font-size: 9px;
-  letter-spacing: 0.22em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   opacity: 0;
   transform: translateX(-10px);
@@ -2108,8 +2113,8 @@ html[data-zf-theme="dark"] .zf {
   padding: 6px 10px;
   background: rgba(42, 29, 20, 0.82);
   color: #f7efe2;
-  font-size: 9px;
-  letter-spacing: 0.18em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -2554,8 +2559,8 @@ html[data-zf-theme="dark"] .zf {
 .zf-footer__logo span:last-child {
   margin-top: 7px;
   color: var(--footer-muted);
-  font-size: 7px;
-  letter-spacing: 0.5em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -2574,8 +2579,8 @@ html[data-zf-theme="dark"] .zf {
 
 .zf-footer__social a {
   color: var(--footer-muted);
-  font-size: 9px;
-  letter-spacing: 0.18em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   transition: color 180ms ease;
 }
@@ -2669,8 +2674,8 @@ html[data-zf-theme="dark"] .zf {
   background: transparent;
   color: var(--gold-soft);
   cursor: pointer;
-  font-size: 9px;
-  letter-spacing: 0.18em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   transition:
     background-color 200ms ease,
@@ -2718,8 +2723,8 @@ html[data-zf-theme="dark"] .zf {
   padding: 5px 9px;
   border: 1px solid var(--footer-line);
   color: var(--footer-muted);
-  font-size: 8px;
-  letter-spacing: 0.16em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -2947,7 +2952,8 @@ html.lenis body {
   }
 
   .zf-stat__label {
-    font-size: 9px;
+    font-size: 10px;
+    letter-spacing: 0.14em;
   }
 
   .zf-carousel-head {
@@ -3086,7 +3092,7 @@ html.lenis body {
 
 @media (max-width: 400px) {
   .zf-announce {
-    font-size: 9px;
+    font-size: 10px;
     letter-spacing: 0.14em;
     padding-inline: 14px;
   }
@@ -3206,7 +3212,7 @@ html.lenis body {
   background: transparent;
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -3341,7 +3347,7 @@ html.lenis body {
 }
 
 .zf-drawer__sale {
-  color: var(--gold);
+  color: var(--gold-text);
   font-weight: 500;
 }
 
@@ -3660,7 +3666,7 @@ a.zf-product {
 
 .zf-subcategory-chip span {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .zf-subcategory-chip:hover {
@@ -3772,7 +3778,7 @@ a.zf-product {
 
 .zf-filter-price__field span {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -4286,7 +4292,7 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   }
 
   .zf-breadcrumb ol {
-    font-size: 9px;
+    font-size: 10px;
     letter-spacing: 0.1em;
   }
 
@@ -4299,7 +4305,8 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   }
 
   .zf-product__meta {
-    font-size: 9px;
+    font-size: 10px;
+    letter-spacing: 0.14em;
   }
 
   .zf-product__price {
@@ -4395,7 +4402,7 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 }
 
 .zf-pdp__price--sale strong {
-  color: var(--gold);
+  color: var(--gold-text);
 }
 
 .zf-pdp__price s {
@@ -4418,9 +4425,9 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   gap: 6px;
   padding: 5px 10px;
   border: 1px solid var(--line);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -4485,8 +4492,8 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 
 .zf-qty__label {
   color: var(--muted);
-  font-size: 9px;
-  letter-spacing: 0.16em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -4757,11 +4764,11 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   background: var(--bg-soft);
 }
 
-.zf-delivery__title {
+.zf h2.zf-delivery__title {
   font-family: var(--font-sans);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -4894,12 +4901,12 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   gap: 22px;
 }
 
-.zf-specs__title {
+.zf h3.zf-specs__title {
   margin-bottom: 12px;
   font-family: var(--font-sans);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -5212,7 +5219,7 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   border: 1px solid var(--line);
   background: var(--bg-tint);
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -5237,7 +5244,7 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 
 .zf-cart-item__each {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }

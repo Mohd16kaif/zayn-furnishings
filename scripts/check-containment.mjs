@@ -344,6 +344,441 @@ async function checkRoute({
   }
 }
 
+async function checkDesignBatch1({ context, width, routes }) {
+  if (width !== 390 && width !== 1280) {
+    return;
+  }
+
+  const pagesToCheck = [
+    {
+      key: "home",
+      route: "/",
+      waitFor: ".zf-room, .zf-product",
+      assertHero: true,
+      assertLabels: true,
+    },
+    {
+      key: "category",
+      route: routes.category,
+      waitFor: ".zf-product-grid .zf-product",
+      assertGap: true,
+    },
+    {
+      key: "product",
+      route: routes.product,
+      waitFor: ".zf-pdp__info",
+      assertGap: true,
+      assertLabels: true,
+      assertGold: true,
+    },
+    {
+      key: "search",
+      route: routes.search,
+      waitFor: ".zf-product-grid .zf-product",
+      assertGap: true,
+    },
+    {
+      key: "cart",
+      route: "/cart",
+      waitFor: ".zf-cart-item",
+      assertGap: true,
+      assertLabels: true,
+    },
+    {
+      key: "checkout",
+      route: "/checkout",
+      waitFor: ".zf-checkout",
+      assertGap: true,
+    },
+    {
+      key: "account",
+      route: "/account",
+      waitFor: ".zf-account",
+      assertGap: true,
+    },
+  ];
+
+  for (const entry of pagesToCheck) {
+    const page = await context.newPage();
+
+    try {
+      await page.setViewportSize({ width, height: HEIGHT });
+      await gotoWithRetry(page, entry.route);
+      await page
+        .locator("header.zf-nav")
+        .first()
+        .waitFor({ timeout: 20000 })
+        .catch(() => undefined);
+
+      if (entry.waitFor) {
+        await page
+          .locator(entry.waitFor)
+          .first()
+          .waitFor({ timeout: 20000 })
+          .catch(() => undefined);
+      }
+
+      await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+      await page.waitForTimeout(400);
+
+      const result = await page.evaluate(() => {
+        const parseColor = (value) => {
+          if (!value) {
+            return null;
+          }
+
+          const rgb = value.match(/rgba?\(([^)]+)\)/);
+          if (rgb) {
+            const parts = rgb[1].split(/[, /]+/).map(Number);
+            return {
+              r: parts[0] ?? 0,
+              g: parts[1] ?? 0,
+              b: parts[2] ?? 0,
+              a: parts.length > 3 ? parts[3] : 1,
+            };
+          }
+
+          const hex = value.trim().replace("#", "");
+          const expanded =
+            hex.length === 3
+              ? hex
+                  .split("")
+                  .map((part) => part + part)
+                  .join("")
+              : hex;
+          if (/^[0-9a-f]{6}$/i.test(expanded)) {
+            return {
+              r: parseInt(expanded.slice(0, 2), 16),
+              g: parseInt(expanded.slice(2, 4), 16),
+              b: parseInt(expanded.slice(4, 6), 16),
+              a: 1,
+            };
+          }
+
+          return null;
+        };
+
+        const over = (foreground, background) => {
+          const alpha = foreground.a + background.a * (1 - foreground.a);
+          if (alpha === 0) {
+            return { r: 0, g: 0, b: 0, a: 0 };
+          }
+          return {
+            r:
+              (foreground.r * foreground.a +
+                background.r * background.a * (1 - foreground.a)) /
+              alpha,
+            g:
+              (foreground.g * foreground.a +
+                background.g * background.a * (1 - foreground.a)) /
+              alpha,
+            b:
+              (foreground.b * foreground.a +
+                background.b * background.a * (1 - foreground.a)) /
+              alpha,
+            a: alpha,
+          };
+        };
+
+        const luminance = (color) => {
+          const channel = (value) => {
+            const normalized = value / 255;
+            return normalized <= 0.03928
+              ? normalized / 12.92
+              : Math.pow((normalized + 0.055) / 1.055, 2.4);
+          };
+          return (
+            0.2126 * channel(color.r) +
+            0.7152 * channel(color.g) +
+            0.0722 * channel(color.b)
+          );
+        };
+
+        const contrast = (foreground, background) => {
+          const first = luminance(foreground);
+          const second = luminance(background);
+          const lighter = Math.max(first, second);
+          const darker = Math.min(first, second);
+          return Math.round(((lighter + 0.05) / (darker + 0.05)) * 100) / 100;
+        };
+
+        const backgroundOf = (element) => {
+          let node = element;
+          const layers = [];
+          while (node && node !== document.documentElement) {
+            const style = getComputedStyle(node);
+            const color = parseColor(style.backgroundColor);
+            if (color && color.a > 0) {
+              layers.push(color);
+            }
+            node = node.parentElement;
+          }
+          let result = { r: 255, g: 255, b: 255, a: 1 };
+          for (let index = layers.length - 1; index >= 0; index -= 1) {
+            result = over(layers[index], result);
+          }
+          return result;
+        };
+
+        const visible = (element) => {
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return (
+            style.display !== "none" &&
+            style.visibility !== "hidden" &&
+            Number(style.opacity) !== 0 &&
+            rect.width > 1 &&
+            rect.height > 1
+          );
+        };
+
+        const header = document.querySelector("header.zf-nav");
+        const headerBottom = header
+          ? header.getBoundingClientRect().bottom
+          : 0;
+        const section = document.querySelector("main#main > section");
+        const hero = document.querySelector(".zf-hero");
+        const root = document.querySelector(".zf");
+        const rootStyle = root ? getComputedStyle(root) : null;
+        const goldTextValue = rootStyle
+          ? rootStyle.getPropertyValue("--gold-text").trim()
+          : "";
+        const goldValue = rootStyle
+          ? rootStyle.getPropertyValue("--gold").trim()
+          : "";
+        const goldText = parseColor(goldTextValue) ?? parseColor(goldValue);
+        const bg = rootStyle
+          ? parseColor(rootStyle.getPropertyValue("--bg").trim())
+          : null;
+        const bgSoft = rootStyle
+          ? parseColor(rootStyle.getPropertyValue("--bg-soft").trim())
+          : null;
+        const bgTint = rootStyle
+          ? parseColor(rootStyle.getPropertyValue("--bg-tint").trim())
+          : null;
+
+        const saleElement = document.querySelector(
+          ".zf-pdp__price--sale strong",
+        );
+        let sale = null;
+        if (saleElement) {
+          const style = getComputedStyle(saleElement);
+          const background = backgroundOf(saleElement);
+          const foreground = over(parseColor(style.color), background);
+          sale = {
+            text: (saleElement.textContent || "").trim(),
+            ratio: contrast(foreground, background),
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+          };
+        }
+
+        const rooms = Array.from(
+          document.querySelectorAll(".zf-room__name"),
+        )
+          .filter(visible)
+          .map((name) => {
+            const style = getComputedStyle(name);
+            const rect = name.getBoundingClientRect();
+            const lineHeight = parseFloat(style.lineHeight) || 0;
+            return {
+              text: (name.textContent || "").replace(/\s+/g, " ").trim(),
+              lines: lineHeight ? Math.round(rect.height / lineHeight) : null,
+              clipped: name.scrollWidth > name.clientWidth + 1,
+            };
+          });
+        const dining =
+          rooms.find((room) =>
+            room.text.toLowerCase().startsWith("dining"),
+          ) ?? null;
+
+        const smallLabels = [];
+        for (const element of Array.from(
+          document.querySelectorAll("body *"),
+        )) {
+          if (!visible(element)) {
+            continue;
+          }
+          const style = getComputedStyle(element);
+          if (style.textTransform !== "uppercase") {
+            continue;
+          }
+          const fontSize = parseFloat(style.fontSize) || 0;
+          if (fontSize >= 10) {
+            continue;
+          }
+          const text = (element.textContent || "")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (!text) {
+            continue;
+          }
+          smallLabels.push({
+            selector: String(element.className || element.tagName).slice(
+              0,
+              80,
+            ),
+            fontSize,
+            letterSpacing: style.letterSpacing,
+            text: text.slice(0, 40),
+          });
+          if (smallLabels.length >= 10) {
+            break;
+          }
+        }
+
+        return {
+          headerHeight: Math.round(headerBottom),
+          gap: section
+            ? Math.round(section.getBoundingClientRect().top - headerBottom)
+            : null,
+          heroGap: hero
+            ? Math.round(hero.getBoundingClientRect().top - headerBottom)
+            : null,
+          scrollPaddingTop: getComputedStyle(document.documentElement)
+            .scrollPaddingTop,
+          goldTextRatio: goldText
+            ? {
+                onBg: bg ? contrast(goldText, bg) : null,
+                onSoft: bgSoft ? contrast(goldText, bgSoft) : null,
+                onTint: bgTint ? contrast(goldText, bgTint) : null,
+              }
+            : null,
+          sale,
+          dining,
+          clippedRooms: rooms.filter((room) => room.clipped).length,
+          smallLabels,
+        };
+      });
+
+      if (entry.assertGap) {
+        if (result.gap === null) {
+          warn(
+            `design batch1 ${entry.key} ${entry.route} at ${width}: no section found for gap check`,
+          );
+        } else if (result.gap > 8) {
+          fail(
+            `design batch1 ${entry.key} ${entry.route} at ${width}: ${result.gap}px dead gap under the header`,
+          );
+        } else {
+          pass(
+            `design batch1 ${entry.key} ${entry.route} at ${width}: header gap ${result.gap}px`,
+          );
+        }
+      }
+
+      if (entry.assertHero) {
+        if (result.heroGap === null) {
+          warn(
+            `design batch1 home at ${width}: no hero found for gap check`,
+          );
+        } else if (Math.abs(result.heroGap) > 2) {
+          fail(
+            `design batch1 home at ${width}: hero is ${result.heroGap}px from the header (expected 0)`,
+          );
+        } else {
+          pass(
+            `design batch1 home at ${width}: hero gap ${result.heroGap}px`,
+          );
+        }
+
+        const padding = Number.parseFloat(result.scrollPaddingTop) || 0;
+        if (padding + 2 < result.headerHeight) {
+          fail(
+            `design batch1 home at ${width}: scroll-padding-top ${result.scrollPaddingTop} is smaller than header ${result.headerHeight}px`,
+          );
+        } else {
+          pass(
+            `design batch1 home at ${width}: scroll-padding-top ${result.scrollPaddingTop}`,
+          );
+        }
+      }
+
+      if (entry.key === "home") {
+        if (!result.dining) {
+          warn(
+            `design batch1 home at ${width}: no Dining Room tile found, line check skipped`,
+          );
+        } else if (result.dining.lines !== 1) {
+          fail(
+            `design batch1 home at ${width}: Dining Room is ${result.dining.lines} lines`,
+          );
+        } else {
+          pass(`design batch1 home at ${width}: Dining Room is one line`);
+        }
+
+        if (result.clippedRooms > 0) {
+          fail(
+            `design batch1 home at ${width}: ${result.clippedRooms} room name(s) clipped`,
+          );
+        } else {
+          pass(`design batch1 home at ${width}: room names not clipped`);
+        }
+      }
+
+      if (entry.assertLabels) {
+        if (result.smallLabels.length > 0) {
+          fail(
+            `design batch1 ${entry.key} at ${width}: uppercase labels under 10px ${JSON.stringify(result.smallLabels)}`,
+          );
+        } else {
+          pass(
+            `design batch1 ${entry.key} at ${width}: no uppercase labels under 10px`,
+          );
+        }
+      }
+
+      if (entry.assertGold) {
+        const ratios = result.goldTextRatio;
+        if (!ratios) {
+          fail(
+            `design batch1 product at ${width}: --gold-text token is missing`,
+          );
+        } else {
+          const minimum = Math.min(
+            ratios.onBg ?? 0,
+            ratios.onSoft ?? 0,
+            ratios.onTint ?? 0,
+          );
+          if (minimum < 4.5) {
+            fail(
+              `design batch1 product at ${width}: gold text contrast ${JSON.stringify(ratios)} is below 4.5`,
+            );
+          } else {
+            pass(
+              `design batch1 product at ${width}: gold text contrast ${JSON.stringify(ratios)}`,
+            );
+          }
+        }
+
+        if (result.sale) {
+          if (result.sale.ratio < 4.5) {
+            fail(
+              `design batch1 product at ${width}: sale price contrast ${result.sale.ratio} (${result.sale.fontSize}/${result.sale.fontWeight})`,
+            );
+          } else {
+            pass(
+              `design batch1 product at ${width}: sale price contrast ${result.sale.ratio} (${result.sale.fontSize}/${result.sale.fontWeight})`,
+            );
+          }
+        } else {
+          warn(
+            `design batch1 product at ${width}: no sale price element found`,
+          );
+        }
+      }
+    } catch (error) {
+      fail(
+        `design batch1 ${entry.key} ${entry.route} at ${width}: ${
+          error instanceof Error ? error.message : error
+        }`,
+      );
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  }
+}
+
 async function main() {
   const token = process.env.ADMIN_SESSION_TOKEN || mintDevSession();
 
@@ -520,6 +955,16 @@ async function main() {
               waitForSelectorTimeout: item.waitForTimeout ?? 20000,
             });
           }
+
+          await checkDesignBatch1({
+            context: publicContext,
+            width,
+            routes: {
+              category: categoryRoute,
+              product: productRoute,
+              search: searchRoute,
+            },
+          });
         } finally {
           await publicContext.close();
         }
