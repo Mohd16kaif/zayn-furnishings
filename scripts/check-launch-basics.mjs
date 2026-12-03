@@ -442,20 +442,32 @@ async function checkClosedStore(browser) {
       fail("closed-store header checks need an admin session");
     }
 
-    const headerPaths = [
+    const productPath = catalog?.product?.slug
+      ? `/p/${catalog.product.slug}`
+      : null;
+    const requiredPaths = unique([
       "/",
+      "/search",
       "/cart",
+      "/checkout",
+      "/account",
+      "/sale",
+      "/new",
+      "/about",
       ...(category ? [`/c/${category.slug}`] : []),
-      ...(catalog?.product?.slug
-        ? [`/p/${catalog.product.slug}`]
-        : []),
-    ];
+      ...(productPath ? [productPath] : []),
+    ]);
+    const notFoundPath = "/launch-basics-missing-page";
+    const headerPaths = [...requiredPaths, notFoundPath];
 
     for (const route of headerPaths) {
       const result = await fetchText(`${BASE_URL}${route}`);
+      const expectedStatus = route === notFoundPath ? 404 : 200;
 
-      if (result.status !== 200) {
-        fail(`closed ${route} returned ${result.status}`);
+      if (result.status !== expectedStatus) {
+        fail(
+          `closed ${route} returned ${result.status}, expected ${expectedStatus}`,
+        );
       }
 
       if (!robotsHeaderPass(result.xRobotsTag)) {
@@ -464,6 +476,16 @@ async function checkClosedStore(browser) {
         );
       } else {
         pass(`closed ${route} carries the noindex X-Robots-Tag`);
+      }
+    }
+
+    for (const route of headerPaths) {
+      const routeMeta = await readMetadata(page, route);
+
+      if (!routeMeta.robots.includes("noindex")) {
+        fail(`closed ${route} page metadata is missing noindex`);
+      } else {
+        pass(`closed ${route} page metadata is noindex`);
       }
     }
 

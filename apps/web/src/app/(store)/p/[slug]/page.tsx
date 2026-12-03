@@ -160,7 +160,10 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const result = await getProduct(slug);
+  const [result, { data: settings }] = await Promise.all([
+    getProduct(slug),
+    getSettings(),
+  ]);
 
   if (!result.ok) {
     const missing = result.error === "HTTP 404";
@@ -189,6 +192,7 @@ export async function generateMetadata({
     path: `/p/${product.slug}`,
     image: firstImage,
     imageAlt: product.name,
+    noindex: !settings.store_open,
   });
 }
 

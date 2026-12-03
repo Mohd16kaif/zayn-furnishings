@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { IS_STAGING } from "@/lib/appEnv";
 import { isPagePublished, type PublishedPageKey } from "@/config/pages";
 
 export const SITE_NAME = "Zayn Furnishings";
@@ -93,12 +94,13 @@ export function buildPageMetadata({
     ? title
     : `${title} | ${SITE_NAME}`;
   const finalDescription = descriptionText(description);
+  const shouldNoindex = noindex || IS_STAGING;
 
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description: finalDescription,
     alternates: { canonical: path },
-    ...(noindex
+    ...(shouldNoindex
       ? {
           robots: {
             index: false,

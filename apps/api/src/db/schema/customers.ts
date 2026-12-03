@@ -16,7 +16,6 @@ export const customers = pgTable(
   "customers",
   {
     ...baseColumns(),
-    authUserId: uuid("auth_user_id").unique(),
     email: text("email"),
     name: text("name"),
     phone: text("phone").notNull(),

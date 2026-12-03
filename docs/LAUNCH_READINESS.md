@@ -727,3 +727,66 @@ Reasons: each needs a new dependency or an unverified Next capability, a backfil
 - `pnpm check:encoding`: passed, 399 UTF-8 text files.
 - `pnpm -r lint`: passed for shared, API and web.
 - Dev servers were stopped before the build. Throwaway databases were dropped. The dev Postgres container remains running; no zayn stack volume was touched.
+
+## 12. How to run the full green check
+
+This is the clean-database route used for the W2 launch-basics proof. It uses a
+random throwaway database on the local dev Postgres (`127.0.0.1:5433`) and does
+not touch `zayn_dev`. It seeds categories only, never the demo seed.
+
+1. Confirm no dev server is listening on ports 3000 or 4000. Start the dev
+   Postgres container if it is not running.
+
+2. Create a throwaway database (use any random suffix):
+
+```powershell
+$db = "zayn_check_" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
+docker exec zayn-furnishings-postgres-dev-postgres-1 psql -U zayn_dev -d postgres -c "CREATE DATABASE `"$db`""
+$env:DATABASE_URL = "postgres://zayn_dev:zayn_dev_local@127.0.0.1:5433/$db"
+$env:OWNER_EMAIL = "owner-check@example.com"
+```
+
+3. Apply migrations and the category seed only. Do **not** run `db:seed`, so no
+   `SAMPLE` rows or demo copy exist:
+
+```powershell
+pnpm --filter @zayn/api db:migrate
+pnpm --filter @zayn/api db:seed-categories
+pnpm --filter @zayn/api admin:create-owner
+```
+
+4. Add the minimum catalog: one active category with one active, in-stock
+   product. The category seed already supplies categories, so creating one
+   product from the admin UI (or the admin API) is enough. The check also
+   creates and removes its own temporary catalog rows for the deeper SEO and
+   checkout checks.
+
+5. Start the dev servers in the same shell so they inherit `DATABASE_URL` and
+   `OWNER_EMAIL`:
+
+```powershell
+pnpm dev
+```
+
+6. In a second shell, with the same `DATABASE_URL` and `OWNER_EMAIL`, run the
+   full server checks. `pnpm check:e2e` mints a short-lived dev admin session in
+   memory and runs launch-basics in open and closed modes, including the
+   closed-store `X-Robots-Tag`, page-level robots, `Disallow: /` robots and
+   empty sitemap checks:
+
+```powershell
+pnpm check:e2e
+```
+
+Expected result: every check prints `PASS`, including `price change`, `admin
+login`, `admin BFF`, `perceived speed`, `layout`, `checkout`, `idempotency`,
+`launch basics`, `containment`, and `launch basics (closed store)`.
+
+7. Stop the dev servers, then drop the throwaway database:
+
+```powershell
+docker exec zayn-furnishings-postgres-dev-postgres-1 psql -U zayn_dev -d postgres -c "DROP DATABASE IF EXISTS `"$db`" WITH (FORCE)"
+Remove-Item Env:DATABASE_URL, Env:OWNER_EMAIL
+```
+
+

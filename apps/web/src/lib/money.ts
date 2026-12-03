@@ -1,3 +1,32 @@
+export const SKIPPED_PRICE_DISPLAY = "—";
+
+type PriceChangeDisplayRow = {
+  status: string;
+  new_price_cents: number;
+  new_sale_price_cents: number | null;
+};
+
+/**
+ * A preview row is only "new price" when it will actually change. Blocked and
+ * unchanged rows may carry a negative or otherwise meaningless computed amount,
+ * so the table must never show that number.
+ */
+export function newPriceDisplay(row: PriceChangeDisplayRow): string {
+  return row.status === "ok"
+    ? formatCents(row.new_price_cents)
+    : SKIPPED_PRICE_DISPLAY;
+}
+
+export function newSalePriceDisplay(
+  row: PriceChangeDisplayRow,
+): string | null {
+  if (row.status !== "ok" || row.new_sale_price_cents === null) {
+    return null;
+  }
+
+  return formatCents(row.new_sale_price_cents);
+}
+
 export function formatCents(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) {
     return "";

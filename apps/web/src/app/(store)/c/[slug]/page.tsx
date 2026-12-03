@@ -10,7 +10,7 @@ import {
   parseCatalogFilters,
   pieceCountLabel,
 } from "@/lib/catalogFilters";
-import { getCategories, getProducts } from "@/lib/publicApi";
+import { getCategories, getProducts, getSettings } from "@/lib/publicApi";
 import {
   buildPageMetadata,
   fallbackDescription,
@@ -109,7 +109,10 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const { data } = await getCategories();
+  const [{ data }, { data: settings }] = await Promise.all([
+    getCategories(),
+    getSettings(),
+  ]);
   const match = findCategory(data, slug);
 
   if (!match) {
@@ -134,7 +137,7 @@ export async function generateMetadata({
     title,
     description,
     path: `/c/${category.slug}`,
-    noindex: category.product_count === 0,
+    noindex: !settings.store_open || category.product_count === 0,
     follow: true,
   });
 }

@@ -18,7 +18,11 @@ import {
   type AdminPriceChangeUndoResult,
 } from "@/lib/adminApi";
 import { dollarsToCents } from "@/lib/adminMoney";
-import { formatCents } from "@/lib/money";
+import {
+  formatCents,
+  newPriceDisplay,
+  newSalePriceDisplay,
+} from "@/lib/money";
 import { revalidateStorefront } from "@/lib/actions/revalidateStorefront";
 import {
   AdminToast,
@@ -872,6 +876,8 @@ export function PriceChangePanel({
                           ? (row.new_sale_price_cents ?? 0) -
                             (row.old_sale_price_cents ?? 0)
                           : 0;
+                      const newPrice = newPriceDisplay(row);
+                      const newSalePrice = newSalePriceDisplay(row);
 
                       return (
                         <tr
@@ -892,12 +898,18 @@ export function PriceChangePanel({
                             ) : null}
                           </td>
                           <td className="px-3 py-3 text-stone-900">
-                            <p className="font-medium">
-                              {formatCents(row.new_price_cents)}
+                            <p
+                              className={
+                                row.status === "ok"
+                                  ? "font-medium"
+                                  : "font-medium text-stone-400"
+                              }
+                            >
+                              {newPrice}
                             </p>
-                            {row.new_sale_price_cents !== null ? (
+                            {newSalePrice !== null ? (
                               <p className="mt-1 text-xs font-medium text-red-700">
-                                Sale {formatCents(row.new_sale_price_cents)}
+                                Sale {newSalePrice}
                               </p>
                             ) : null}
                           </td>

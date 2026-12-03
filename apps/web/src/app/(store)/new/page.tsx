@@ -8,7 +8,7 @@ import {
   parseCatalogFilters,
   pieceCountLabel,
 } from "@/lib/catalogFilters";
-import { getCategories, getProducts } from "@/lib/publicApi";
+import { getCategories, getProducts, getSettings } from "@/lib/publicApi";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { ActiveFilters } from "@/components/storefront/active-filters";
 import { CatalogFilterPanel } from "@/components/storefront/catalog-filters";
@@ -18,11 +18,16 @@ import { EmptyState } from "@/components/storefront/empty-state";
 
 export const instant = false;
 
-export const metadata: Metadata = buildPageMetadata({
-  title: "New Arrivals",
-  description: "Browse the newest furniture arrivals at Zayn Furnishings.",
-  path: "/new",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const { data: settings } = await getSettings();
+
+  return buildPageMetadata({
+    title: "New Arrivals",
+    description: "Browse the newest furniture arrivals at Zayn Furnishings.",
+    path: "/new",
+    noindex: !settings.store_open,
+  });
+}
 
 type NewArrivalsPageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
