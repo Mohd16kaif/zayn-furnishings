@@ -135,6 +135,30 @@ export function uniqueViolationField(error: unknown): "slug" | "sku" | null {
   return null;
 }
 
+export const PUBLISH_MIN_PRICE_CENTS = 100;
+export const PUBLISH_PRICE_GUARD_MESSAGE =
+  "Set a price of at least $1.00 before publishing.";
+
+export function assertProductPublishable(input: {
+  status: Product["status"];
+  priceCents: number;
+  name: string;
+  sku: string | null;
+}): void {
+  if (input.status !== "active") {
+    return;
+  }
+
+  if (
+    input.priceCents < PUBLISH_MIN_PRICE_CENTS ||
+    input.name.trim() === "" ||
+    !input.sku ||
+    input.sku.trim() === ""
+  ) {
+    throw new HttpError(422, PUBLISH_PRICE_GUARD_MESSAGE);
+  }
+}
+
 export function slugify(input: string): string {
   const slug = input
     .normalize("NFKD")

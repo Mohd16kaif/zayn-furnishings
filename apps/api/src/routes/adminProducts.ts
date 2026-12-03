@@ -23,6 +23,7 @@ import {
 } from "../db/schema";
 import {
   HttpError,
+  assertProductPublishable,
   assertProductSlugAvailable,
   assertSkuAvailable,
   sendError,
@@ -365,6 +366,13 @@ adminProductsRouter.post(
           parsed.data.sale_price_cents,
         );
 
+        assertProductPublishable({
+          status: parsed.data.status ?? "draft",
+          priceCents: parsed.data.price_cents,
+          name: parsed.data.name,
+          sku: parsed.data.sku,
+        });
+
         const categoryName = await getCategoryName(
           tx,
           parsed.data.category_id,
@@ -502,6 +510,13 @@ adminProductsRouter.patch(
             : existing.salePriceCents;
 
         validateSalePrice(nextPrice, nextSalePrice);
+
+        assertProductPublishable({
+          status: data.status ?? existing.status,
+          priceCents: nextPrice,
+          name: data.name ?? existing.name,
+          sku: data.sku !== undefined ? data.sku : existing.sku,
+        });
 
         const categoryName =
           data.category_id !== undefined

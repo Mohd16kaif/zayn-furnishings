@@ -1,0 +1,621 @@
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
+import {
+  categories,
+  products,
+} from "../db/schema";
+import {
+  HttpError,
+  slugify,
+  toNumericString,
+  uniqueProductSlug,
+  writeAudit,
+  type Database,
+  type Executor,
+} from "./adminCatalog";
+
+export const PRODUCT_IMPORT_MAX_ROWS = 1000;
+export const PRODUCT_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+
+export const PRODUCT_IMPORT_COLUMNS = [
+  "sku",
+  "name",
+  "category_slug",
+  "colour",
+  "material",
+  "width_in",
+  "depth_in",
+  "height_in",
+  "dimensions_text",
+] as const;
+
+export type ProductImportRowStatus =
+  | "create"
+  | "skip_existing_sku"
+  | "error";
+
+export type ProductImportValues = {
+  sku: string;
+  name: string;
+  categorySlug: string | null;
+  categoryId: string | null;
+  color: string | null;
+  material: string | null;
+  width: number | null;
+  depth: number | null;
+  height: number | null;
+  dimensionsText: string | null;
+};
+
+export type ProductImportRow = {
+  line: number;
+  sku: string;
+  name: string;
+  status: ProductImportRowStatus;
+  reason: string | null;
+  warnings: string[];
+  values: ProductImportValues | null;
+};
+
+export type ProductImportTotals = {
+  rows: number;
+  create: number;
+  skip_existing_sku: number;
+  error: number;
+  warnings: number;
+};
+
+export type ProductImportPreview = {
+  rows: ProductImportRow[];
+  totals: ProductImportTotals;
+  warnings: string[];
+  fileHash: string;
+};
+
+export class ProductImportRowError extends Error {
+  status = 422;
+  rows: ProductImportRow[];
+
+  constructor(rows: ProductImportRow[]) {
+    super("Fix the row errors before importing.");
+    this.name = "ProductImportRowError";
+    this.rows = rows;
+  }
+}
+
+type ParsedRecord = {
+  cells: string[];
+  line: number;
+};
+
+function hashBuffer(buffer: Buffer): string {
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+export function productImportFileHash(buffer: Buffer): string {
+  return hashBuffer(buffer);
+}
+
+function parseCsvRecords(text: string): ParsedRecord[] {
+  const records: ParsedRecord[] = [];
+  let cells: string[] = [];
+  let cell = "";
+  let cellStarted = false;
+  let inQuotes = false;
+  let line = 1;
+  let recordLine = 1;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+
+    if (inQuotes) {
+      if (character === '"') {
+        if (text[index + 1] === '"') {
+          cell += '"';
+          index += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        if (character === "\n") {
+          line += 1;
+        }
+
+        cell += character;
+      }
+
+      continue;
+    }
+
+    if (character === '"') {
+      inQuotes = true;
+      cellStarted = true;
+      continue;
+    }
+
+    if (character === ",") {
+      cells.push(cell);
+      cell = "";
+      cellStarted = false;
+      continue;
+    }
+
+    if (character === "\r" || character === "\n") {
+      if (character === "\r" && text[index + 1] === "\n") {
+        index += 1;
+      }
+
+      cells.push(cell);
+      records.push({ cells, line: recordLine });
+      cells = [];
+      cell = "";
+      cellStarted = false;
+      line += 1;
+      recordLine = line;
+      continue;
+    }
+
+    cell += character;
+    cellStarted = true;
+  }
+
+  if (inQuotes) {
+    throw new HttpError(400, "The CSV has an unclosed quote.");
+  }
+
+  if (cellStarted || cell.length > 0 || cells.length > 0) {
+    cells.push(cell);
+    records.push({ cells, line: recordLine });
+  }
+
+  return records;
+}
+
+function isBlankRecord(record: ParsedRecord): boolean {
+  return record.cells.every((cell) => cell.trim() === "");
+}
+
+export function parseProductImportCsv(buffer: Buffer): {
+  records: Array<{ line: number; values: Record<string, string> }>;
+  warnings: string[];
+} {
+  if (buffer.length > PRODUCT_IMPORT_MAX_BYTES) {
+    throw new HttpError(413, "The CSV must be 2 MB or smaller.");
+  }
+
+  let text: string;
+
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch {
+    throw new HttpError(400, "The CSV must be UTF-8 text.");
+  }
+
+  if (text.charCodeAt(0) === 0xfeff) {
+    text = text.slice(1);
+  }
+
+  const records = parseCsvRecords(text);
+  const headerIndex = records.findIndex(
+    (record) => !isBlankRecord(record),
+  );
+
+  if (headerIndex === -1) {
+    throw new HttpError(400, "The CSV is empty.");
+  }
+
+  const header = records[headerIndex].cells.map((cell) =>
+    cell.trim().toLowerCase(),
+  );
+
+  if (header.some((cell) => cell === "")) {
+    throw new HttpError(400, "The CSV header has an empty column name.");
+  }
+
+  const seenHeaders = new Set<string>();
+
+  for (const name of header) {
+    if (seenHeaders.has(name)) {
+      throw new HttpError(400, `The CSV header repeats "${name}".`);
+    }
+
+    seenHeaders.add(name);
+
+    if (!(PRODUCT_IMPORT_COLUMNS as readonly string[]).includes(name)) {
+      throw new HttpError(400, `Unknown CSV column: ${name}`);
+    }
+  }
+
+  if (!seenHeaders.has("sku")) {
+    throw new HttpError(400, 'The CSV needs a "sku" column.');
+  }
+
+  if (!seenHeaders.has("name")) {
+    throw new HttpError(400, 'The CSV needs a "name" column.');
+  }
+
+  const dataRecords = records
+    .slice(headerIndex + 1)
+    .filter((record) => !isBlankRecord(record));
+
+  if (dataRecords.length === 0) {
+    throw new HttpError(400, "The CSV has no product rows.");
+  }
+
+  if (dataRecords.length > PRODUCT_IMPORT_MAX_ROWS) {
+    throw new HttpError(
+      400,
+      `The CSV can have at most ${PRODUCT_IMPORT_MAX_ROWS} product rows.`,
+    );
+  }
+
+  const warnings: string[] = [];
+  let hasDimensionsText = false;
+
+  const parsed = dataRecords.map((record) => {
+    if (record.cells.length > header.length) {
+      const extra = record.cells.slice(header.length);
+
+      if (extra.some((cell) => cell.trim() !== "")) {
+        throw new HttpError(
+          400,
+          `Row ${record.line} has more cells than the header.`,
+        );
+      }
+    }
+
+    const values: Record<string, string> = {};
+
+    header.forEach((name, index) => {
+      values[name] = record.cells[index] ?? "";
+    });
+
+    if ((values.dimensions_text ?? "").trim() !== "") {
+      hasDimensionsText = true;
+    }
+
+    return { line: record.line, values };
+  });
+
+  if (hasDimensionsText) {
+    warnings.push(
+      "dimensions_text is not stored because there is no product specs field; that column was skipped.",
+    );
+  }
+
+  return { records: parsed, warnings };
+}
+
+function parseDimension(
+  value: string,
+  label: string,
+): { ok: true; value: number | null } | { ok: false; reason: string } {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return { ok: true, value: null };
+  }
+
+  const parsed = Number(trimmed);
+
+  if (!Number.isFinite(parsed)) {
+    return { ok: false, reason: `${label} must be a number.` };
+  }
+
+  if (parsed < 0) {
+    return { ok: false, reason: `${label} must be zero or more.` };
+  }
+
+  if (parsed > 9999.99) {
+    return { ok: false, reason: `${label} must be 9,999.99 or less.` };
+  }
+
+  return { ok: true, value: parsed };
+}
+
+export async function previewProductImport(
+  executor: Executor,
+  buffer: Buffer,
+): Promise<ProductImportPreview> {
+  const parsed = parseProductImportCsv(buffer);
+  const existingSkuRows = await executor
+    .select({ sku: products.sku })
+    .from(products);
+  const existingSkus = new Set(
+    existingSkuRows
+      .map((row) => row.sku)
+      .filter((sku): sku is string => Boolean(sku))
+      .map((sku) => sku.trim().toLowerCase()),
+  );
+  const categoryRows = await executor
+    .select({ id: categories.id, slug: categories.slug })
+    .from(categories);
+  const categoryBySlug = new Map(
+    categoryRows.map((row) => [row.slug.trim().toLowerCase(), row.id]),
+  );
+  const seenSkus = new Map<string, number>();
+  const rows: ProductImportRow[] = [];
+
+  for (const record of parsed.records) {
+    const values = record.values;
+    const rawSku = values.sku ?? "";
+    const rawName = values.name ?? "";
+    const sku = rawSku.trim();
+    const name = rawName.trim();
+    const warnings: string[] = [];
+    const errors: string[] = [];
+    const normalizedSku = sku.toLowerCase();
+
+    if (!sku) {
+      errors.push("SKU is required.");
+    } else if (sku.length > 100) {
+      errors.push("SKU must be 100 characters or fewer.");
+    }
+
+    if (!name) {
+      errors.push("Name is required.");
+    } else if (name.length > 200) {
+      errors.push("Name must be 200 characters or fewer.");
+    }
+
+    const rawColour = (values.colour ?? "").trim();
+    const rawMaterial = (values.material ?? "").trim();
+
+    if (rawColour.length > 200) {
+      errors.push("Colour must be 200 characters or fewer.");
+    }
+
+    if (rawMaterial.length > 200) {
+      errors.push("Material must be 200 characters or fewer.");
+    }
+
+    const width = parseDimension(values.width_in ?? "", "Width");
+    const depth = parseDimension(values.depth_in ?? "", "Depth");
+    const height = parseDimension(values.height_in ?? "", "Height");
+
+    if (!width.ok) {
+      errors.push(width.reason);
+    }
+    if (!depth.ok) {
+      errors.push(depth.reason);
+    }
+    if (!height.ok) {
+      errors.push(height.reason);
+    }
+
+    const rawCategorySlug = (values.category_slug ?? "").trim();
+    const categorySlug = rawCategorySlug
+      ? rawCategorySlug.toLowerCase()
+      : null;
+    let categoryId: string | null = null;
+
+    if (categorySlug) {
+      categoryId = categoryBySlug.get(categorySlug) ?? null;
+
+      if (!categoryId) {
+        warnings.push(
+          `Category "${rawCategorySlug}" was not found; product will be uncategorised.`,
+        );
+      }
+    }
+
+    const dimensionsText = (values.dimensions_text ?? "").trim() || null;
+
+    if (dimensionsText) {
+      warnings.push(
+        "dimensions_text is not stored because there is no product specs field.",
+      );
+    }
+
+    if (normalizedSku) {
+      const previousLine = seenSkus.get(normalizedSku);
+
+      if (previousLine !== undefined) {
+        errors.push(
+          `Duplicate SKU in this file (first used on row ${previousLine}).`,
+        );
+      } else {
+        seenSkus.set(normalizedSku, record.line);
+      }
+    }
+
+    let status: ProductImportRowStatus = "create";
+    let reason: string | null = errors.length
+      ? errors.join(" ")
+      : null;
+
+    if (reason) {
+      status = "error";
+    } else if (existingSkus.has(normalizedSku)) {
+      status = "skip_existing_sku";
+      reason = "SKU already exists.";
+    }
+
+    rows.push({
+      line: record.line,
+      sku,
+      name,
+      status,
+      reason,
+      warnings,
+      values:
+        status === "error"
+          ? null
+          : {
+              sku,
+              name,
+              categorySlug,
+              categoryId,
+              color: rawColour || null,
+              material: rawMaterial || null,
+              width: width.ok ? width.value : null,
+              depth: depth.ok ? depth.value : null,
+              height: height.ok ? height.value : null,
+              dimensionsText,
+            },
+    });
+  }
+
+  const totals: ProductImportTotals = {
+    rows: rows.length,
+    create: rows.filter((row) => row.status === "create").length,
+    skip_existing_sku: rows.filter(
+      (row) => row.status === "skip_existing_sku",
+    ).length,
+    error: rows.filter((row) => row.status === "error").length,
+    warnings: rows.reduce(
+      (total, row) => total + row.warnings.length,
+      0,
+    ),
+  };
+
+  return {
+    rows,
+    totals,
+    warnings: parsed.warnings,
+    fileHash: hashBuffer(buffer),
+  };
+}
+
+export type ApplyProductImportResult = {
+  created: number;
+  skipped: number;
+  errors: number;
+  rows: ProductImportRow[];
+  warnings: string[];
+  fileHash: string;
+};
+
+export async function applyProductImport(
+  database: Database,
+  options: {
+    adminId: string;
+    buffer: Buffer;
+    previewToken: string;
+    secret: string;
+    now?: Date;
+  },
+): Promise<ApplyProductImportResult> {
+  const fileHash = hashBuffer(options.buffer);
+  const { verifyProductImportPreview } = await import(
+    "./productImportToken"
+  );
+  const verification = verifyProductImportPreview({
+    token: options.previewToken,
+    fileHash,
+    secret: options.secret,
+    now: options.now,
+  });
+
+  if (!verification.ok) {
+    throw new HttpError(
+      409,
+      verification.reason === "expired"
+        ? "This preview has expired. Preview the file again before importing."
+        : "This preview is no longer valid. Preview the file again before importing.",
+    );
+  }
+
+  return database.transaction(async (tx) => {
+    const preview = await previewProductImport(tx, options.buffer);
+    const errorRows = preview.rows.filter(
+      (row) => row.status === "error",
+    );
+
+    if (errorRows.length > 0) {
+      throw new ProductImportRowError(errorRows);
+    }
+
+    const createRows = preview.rows.filter(
+      (row) => row.status === "create" && row.values,
+    );
+    const createdProducts: Array<{
+      id: string;
+      name: string;
+      sku: string | null;
+    }> = [];
+
+    for (const row of createRows) {
+      const values = row.values!;
+      const slug = await uniqueProductSlug(
+        tx,
+        `${values.name}-${values.sku}`,
+      );
+      const [product] = await tx
+        .insert(products)
+        .values({
+          name: values.name,
+          slug,
+          priceCents: 0,
+          salePriceCents: null,
+          sku: values.sku,
+          stockQty: 0,
+          widthIn: toNumericString(values.width),
+          depthIn: toNumericString(values.depth),
+          heightIn: toNumericString(values.height),
+          material: values.material,
+          color: values.color,
+          status: "draft",
+          categoryId: values.categoryId,
+          isFeatured: false,
+        })
+        .returning({
+          id: products.id,
+          name: products.name,
+          sku: products.sku,
+        });
+
+      createdProducts.push(product);
+
+      await writeAudit(tx, {
+        adminUserId: options.adminId,
+        action: "product.create",
+        entity: "product",
+        entityId: product.id,
+        details: {
+          source: "csv_import",
+          fields: [
+            "name",
+            "slug",
+            "price_cents",
+            "sku",
+            "stock_qty",
+            "width_in",
+            "depth_in",
+            "height_in",
+            "material",
+            "color",
+            "status",
+            "category_id",
+          ],
+        },
+      });
+    }
+
+    await writeAudit(tx, {
+      adminUserId: options.adminId,
+      action: "product.import",
+      entity: "product_import",
+      entityId: null,
+      details: {
+        counts: preview.totals,
+        created_count: createRows.length,
+        skipped_count: preview.totals.skip_existing_sku,
+        error_count: preview.totals.error,
+        first_50_skus: createRows
+          .slice(0, 50)
+          .map((row) => row.sku),
+        file_hash: fileHash,
+      },
+    });
+
+    return {
+      created: createRows.length,
+      skipped: preview.totals.skip_existing_sku,
+      errors: preview.totals.error,
+      rows: preview.rows,
+      warnings: preview.warnings,
+      fileHash,
+    };
+  });
+}

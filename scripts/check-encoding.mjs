@@ -79,7 +79,10 @@ function isBinary(buffer) {
 function isSupabaseScope(file) {
   const base = path.basename(file);
 
-  if (file === "scripts/check-encoding.mjs") {
+  if (
+    file === "scripts/check-encoding.mjs" ||
+    file === "scripts/brand-allow-list.mjs"
+  ) {
     return false;
   }
 

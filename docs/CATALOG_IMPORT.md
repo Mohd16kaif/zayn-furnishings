@@ -92,20 +92,106 @@ are listed in the summary for a human decision.
 - estimated date range and total incoming quantity, explicitly labelled
   "supplier incoming, NOT stock"
 
-## Import readiness (for the later import step)
+## Converter: parsed CSV to import CSV
 
-The parser does not import anything. The later import prompt should:
+`scripts/catalog/make-import-csv.py` reads `_originals/catalog/parsed-<date>.csv`
+and writes two git-ignored files:
 
-- create products as `draft`
-- use the reviewed display name and supplier SKU
-- generate a unique slug with the existing slug rules and collision handling
-- use `price_cents = 0` only when the price is missing, and keep the row
-  unpublished until a real price is set
-- leave stock at `0`; the supplier incoming quantity is not stock
-- import no images
-- match on SKU for re-imports so the same file does not create duplicates
-- report created, updated and skipped rows for review
+- `_originals/catalog/import-<date>.csv`
+- `_originals/catalog/import-<date>-review.md`
 
-The current publish path does not enforce a positive price, so a draft with
-`price_cents = 0` must not be activated until that guard is added or the price
-is set. This document does not change that behaviour.
+Run it with no arguments to use the latest parsed file, or name the date:
+
+```powershell
+python scripts/catalog/make-import-csv.py
+python scripts/catalog/make-import-csv.py --date 2026-12-03
+```
+
+Rules:
+
+- `name` is the I1 proposed display name. If the piece type still contains an
+  unexpanded abbreviation, it is kept as written in Title Case and the SKU is
+  listed in the review file.
+- `category_slug` comes from the I1 mapping. The combinations the parser left
+  unmapped use the closest existing top-level room category. No category is
+  created. Every such SKU is listed in the review file under
+  "category chosen by rule - owner to confirm".
+- Rows without a parsed height keep the original string in `dimensions_text`
+  and leave `height_in` empty.
+- The review file also lists rows per category, duplicate names (expected; the
+  SKU distinguishes them) and counts.
+- No images, descriptions, prices, stock, collection codes, incoming dates or
+  incoming quantities are written to the import CSV.
+
+## Import CSV format
+
+The API accepts UTF-8 (a BOM is allowed), comma separated text with a header
+row. The limits are 2 MB and 1000 product rows. Header names are case
+insensitive. Unknown columns are rejected, and both `sku` and `name` are
+required.
+
+| Column | Required | Stored as |
+| --- | --- | --- |
+| `sku` | yes | `products.sku`, trimmed; compared case-insensitively |
+| `name` | yes | `products.name` |
+| `category_slug` | no | `products.category_id` lookup by slug |
+| `colour` | no | `products.color` |
+| `material` | no | `products.material` |
+| `width_in` | no | `products.width_in` |
+| `depth_in` | no | `products.depth_in` |
+| `height_in` | no | `products.height_in` |
+| `dimensions_text` | no | Not stored; see below |
+
+There is no product specs or attributes field, so `dimensions_text` is not
+stored. If any row has a value, the preview and apply responses warn that the
+column was skipped. No migration is made for it in this task.
+
+Rows are validated with the existing product rules: required name and SKU,
+length limits, non-negative finite dimensions and the database numeric range.
+Unknown category slugs produce a warning and the product is imported
+uncategorised. Cells that look like spreadsheet formulas (`=`, `+`, `-`, `@`)
+are stored as plain text.
+
+## Admin import API
+
+Both routes are under `/admin`, require an admin session and are owner-only;
+staff receive `403`. The admin proxy already forwards multipart bodies.
+
+### `POST /admin/products/import/preview`
+
+Multipart form with one CSV file in the `file` field. Preview never writes to
+the database. Each row returns:
+
+- `create`
+- `skip_existing_sku` (the SKU already exists; it will never be modified)
+- `error` with a plain reason
+
+The response also includes totals, warnings, a file hash and `preview_token`.
+The token is an HMAC bound to the file hash and expires after 15 minutes.
+
+### `POST /admin/products/import/apply`
+
+Multipart form with the same CSV in `file` and the token in `preview_token`.
+The whole import runs in one transaction:
+
+- every created product is `draft`, `price_cents = 0`, `stock_qty = 0`
+- no images and no stock movements are written
+- `slug` is the existing `slugify(name + "-" + sku)` with the existing
+  collision suffixes
+- existing SKUs are skipped, so a re-import never overwrites owner edits
+- a stale or tampered token returns `409`
+- any failure rolls back every row
+- one `audit_log` entry records the batch counts and the first 50 created SKUs,
+  plus the existing per-product create entry
+
+## Publish price guard
+
+Creating or updating a product to status `active` (the create form, the edit
+form and the publish toggle all use the same routes) now requires
+`price_cents >= 100` and a non-empty name and SKU. Otherwise the API returns
+`422` with:
+
+> Set a price of at least $1.00 before publishing.
+
+Existing active products are not modified by this guard. Price math, sale
+prices, discounts, the bulk price tool and checkout are unchanged.

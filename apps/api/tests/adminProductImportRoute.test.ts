@@ -1,0 +1,463 @@
+import express from "express";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { eq, like } from "drizzle-orm";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+const state = vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "";
+
+  return {
+    role: "owner" as "owner" | "staff",
+    adminId: "",
+  };
+});
+
+vi.mock("../src/middleware/requireAdmin", () => ({
+  requireAdmin: (
+    req: { get: (name: string) => string | undefined; admin?: unknown },
+    res: { status: (code: number) => { json: (body: unknown) => void } },
+    next: () => void,
+  ) => {
+    if (!req.get("x-admin-session")) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    req.admin = {
+      id: state.adminId,
+      email: "owner@example.com",
+      name: "Owner",
+      role: state.role,
+    };
+    next();
+  },
+  requireRole: (role: string) => (
+    req: { admin?: { role: string } },
+    res: { status: (code: number) => { json: (body: unknown) => void } },
+    next: () => void,
+  ) => {
+    if (!req.admin) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    if (req.admin.role !== role) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    next();
+  },
+}));
+
+import { env } from "../src/config/env";
+import { connection, db } from "../src/db/client";
+import { adminUsers, auditLog, products } from "../src/db/schema";
+import { adminProductImportRouter } from "../src/routes/adminProductImport";
+import { adminProductsRouter } from "../src/routes/adminProducts";
+import { PRODUCT_IMPORT_PREVIEW_TTL_MS, signProductImportPreview } from "../src/lib/productImportToken";
+
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+const describeWithDatabase = TEST_DATABASE_URL
+  ? describe
+  : describe.skip;
+const PREFIX = `ROUTE-IMPORT-${Date.now()}`;
+const HEADER =
+  "sku,name,category_slug,colour,material,width_in,depth_in,height_in,dimensions_text";
+const GUARD_MESSAGE =
+  "Set a price of at least $1.00 before publishing.";
+
+let server: Server;
+let baseUrl: string;
+
+function csv(body: string): Buffer {
+  return Buffer.from(body, "utf8");
+}
+
+function headers(extra: Record<string, string> = {}): Record<string, string> {
+  return { "x-admin-session": "session-token", ...extra };
+}
+
+function formData(buffer: Buffer, token?: string): FormData {
+  const form = new FormData();
+
+  form.append(
+    "file",
+    new Blob([buffer], { type: "text/csv" }),
+    "import.csv",
+  );
+
+  if (token) {
+    form.append("preview_token", token);
+  }
+
+  return form;
+}
+
+async function postForm(
+  path: string,
+  form: FormData,
+  extraHeaders: Record<string, string> = headers(),
+): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: extraHeaders,
+    body: form,
+  });
+}
+
+async function postJson(
+  path: string,
+  body: unknown,
+  extraHeaders: Record<string, string> = headers(),
+): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...extraHeaders },
+    body: JSON.stringify(body),
+  });
+}
+
+async function patchJson(
+  path: string,
+  body: unknown,
+  extraHeaders: Record<string, string> = headers(),
+): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", ...extraHeaders },
+    body: JSON.stringify(body),
+  });
+}
+
+function productPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    name: "Route Import Product",
+    price_cents: 0,
+    sku: `${PREFIX}-CREATE`,
+    status: "draft",
+    ...overrides,
+  };
+}
+
+beforeAll(async () => {
+  if (!TEST_DATABASE_URL || !db) {
+    return;
+  }
+
+  const [admin] = await db
+    .insert(adminUsers)
+    .values({
+      email: `${PREFIX.toLowerCase()}@example.com`,
+      role: "owner",
+      isActive: true,
+    })
+    .returning();
+
+  state.adminId = admin.id;
+});
+
+beforeEach(async () => {
+  if (!TEST_DATABASE_URL || !db) {
+    return;
+  }
+
+  state.role = "owner";
+
+  const app = express();
+  app.use(express.json());
+  app.use("/admin", adminProductImportRouter);
+  app.use("/admin", adminProductsRouter);
+
+  server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => {
+    server.once("listening", () => resolve());
+  });
+  const address = server.address() as AddressInfo;
+  baseUrl = `http://127.0.0.1:${address.port}`;
+});
+
+afterEach(async () => {
+  if (!server) {
+    return;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    });
+  });
+});
+
+afterAll(async () => {
+  if (!TEST_DATABASE_URL || !db || !state.adminId) {
+    return;
+  }
+
+  await db
+    .delete(products)
+    .where(like(products.sku, `${PREFIX}%`));
+  await db.delete(auditLog).where(eq(auditLog.adminUserId, state.adminId));
+  await db.delete(adminUsers).where(eq(adminUsers.id, state.adminId));
+  await connection?.end();
+});
+
+describeWithDatabase("admin product import route authorization", () => {
+  it("returns 401 without an admin session", async () => {
+    const response = await postForm(
+      "/admin/products/import/preview",
+      formData(csv(`${HEADER}\nA,B\n`)),
+      {},
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns 403 for staff on preview and apply", async () => {
+    state.role = "staff";
+
+    const previewResponse = await postForm(
+      "/admin/products/import/preview",
+      formData(csv(`${HEADER}\nA,B\n`)),
+    );
+    const applyResponse = await postForm(
+      "/admin/products/import/apply",
+      formData(csv(`${HEADER}\nA,B\n`), "token"),
+    );
+
+    expect(previewResponse.status).toBe(403);
+    expect(applyResponse.status).toBe(403);
+  });
+
+  it("does not shadow staff access to the product list", async () => {
+    state.role = "staff";
+
+    const response = await fetch(
+      `${baseUrl}/admin/products?page_size=1`,
+      { headers: headers() },
+    );
+
+    expect(response.status).toBe(200);
+  });
+});
+
+describeWithDatabase("admin product import route", () => {
+  it("previews and applies multipart CSV, then rejects a tampered token", async () => {
+    const buffer = csv(
+      `${HEADER}\n${PREFIX}-1,Route Draft,,Black,,1,2,3,\n`,
+    );
+    const previewResponse = await postForm(
+      "/admin/products/import/preview",
+      formData(buffer),
+    );
+    const previewBody = (await previewResponse.json()) as {
+      totals: { create: number };
+      preview_token: string;
+    };
+
+    expect(previewResponse.status).toBe(200);
+    expect(previewBody.totals.create).toBe(1);
+
+    const tampered = `${previewBody.preview_token.slice(0, -1)}${
+      previewBody.preview_token.endsWith("0") ? "1" : "0"
+    }`;
+    const tamperedResponse = await postForm(
+      "/admin/products/import/apply",
+      formData(buffer, tampered),
+    );
+
+    expect(tamperedResponse.status).toBe(409);
+
+    const expiredToken = signProductImportPreview({
+      fileHash: (
+        await (
+          await postForm(
+            "/admin/products/import/preview",
+            formData(buffer),
+          )
+        ).json() as { file_hash: string }
+      ).file_hash,
+      secret: env.ADMIN_AUTH_SECRET,
+      now: new Date(
+        Date.now() - PRODUCT_IMPORT_PREVIEW_TTL_MS - 1000,
+      ),
+    });
+    const expiredResponse = await postForm(
+      "/admin/products/import/apply",
+      formData(buffer, expiredToken),
+    );
+
+    expect(expiredResponse.status).toBe(409);
+
+    const applyResponse = await postForm(
+      "/admin/products/import/apply",
+      formData(buffer, previewBody.preview_token),
+    );
+    const applyBody = (await applyResponse.json()) as {
+      created: number;
+      skipped: number;
+    };
+
+    expect(applyResponse.status).toBe(200);
+    expect(applyBody).toMatchObject({ created: 1, skipped: 0 });
+
+    const [created] = await db!
+      .select()
+      .from(products)
+      .where(eq(products.sku, `${PREFIX}-1`));
+
+    expect(created).toMatchObject({
+      status: "draft",
+      priceCents: 0,
+      stockQty: 0,
+    });
+  });
+
+  it("rejects malformed and oversize CSV uploads", async () => {
+    const malformed = await postForm(
+      "/admin/products/import/preview",
+      formData(csv("sku,name,price\nA,B,10\n")),
+    );
+
+    expect(malformed.status).toBe(400);
+
+    const missingFile = await postForm(
+      "/admin/products/import/preview",
+      new FormData(),
+    );
+
+    expect(missingFile.status).toBe(400);
+  });
+});
+
+describeWithDatabase("publish price guard on every status path", () => {
+  it("blocks creating an active product below $1.00", async () => {
+    const response = await postJson(
+      "/admin/products",
+      productPayload({
+        sku: `${PREFIX}-ACTIVE-LOW`,
+        price_cents: 99,
+        status: "active",
+      }),
+    );
+    const body = (await response.json()) as { error: string };
+
+    expect(response.status).toBe(422);
+    expect(body.error).toBe(GUARD_MESSAGE);
+
+    const [created] = await db!
+      .select()
+      .from(products)
+      .where(eq(products.sku, `${PREFIX}-ACTIVE-LOW`));
+
+    expect(created).toBeUndefined();
+  });
+
+  it("allows creating a draft with no price", async () => {
+    const response = await postJson(
+      "/admin/products",
+      productPayload({
+        sku: `${PREFIX}-DRAFT`,
+        price_cents: 0,
+        status: "draft",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+  });
+
+  it("blocks the publish toggle and keeps the draft, then allows a priced publish", async () => {
+    const createResponse = await postJson(
+      "/admin/products",
+      productPayload({
+        sku: `${PREFIX}-TOGGLE`,
+        price_cents: 0,
+        status: "draft",
+      }),
+    );
+    const created = (await createResponse.json()) as { id: string };
+
+    expect(createResponse.status).toBe(201);
+
+    const blocked = await patchJson(
+      `/admin/products/${created.id}`,
+      { status: "active" },
+    );
+    const blockedBody = (await blocked.json()) as { error: string };
+
+    expect(blocked.status).toBe(422);
+    expect(blockedBody.error).toBe(GUARD_MESSAGE);
+
+    const [stillDraft] = await db!
+      .select()
+      .from(products)
+      .where(eq(products.id, created.id));
+
+    expect(stillDraft.status).toBe("draft");
+
+    const priced = await patchJson(
+      `/admin/products/${created.id}`,
+      { price_cents: 100, status: "active" },
+    );
+
+    expect(priced.status).toBe(200);
+
+    const [active] = await db!
+      .select()
+      .from(products)
+      .where(eq(products.id, created.id));
+
+    expect(active).toMatchObject({ status: "active", priceCents: 100 });
+  });
+
+  it("blocks lowering an active product below $1.00 and allows other edits", async () => {
+    const createResponse = await postJson(
+      "/admin/products",
+      productPayload({
+        sku: `${PREFIX}-ACTIVE`,
+        price_cents: 100,
+        status: "active",
+      }),
+    );
+    const created = (await createResponse.json()) as { id: string };
+
+    expect(createResponse.status).toBe(201);
+
+    const blocked = await patchJson(
+      `/admin/products/${created.id}`,
+      { price_cents: 50 },
+    );
+    const blockedBody = (await blocked.json()) as { error: string };
+
+    expect(blocked.status).toBe(422);
+    expect(blockedBody.error).toBe(GUARD_MESSAGE);
+
+    const [unchangedPrice] = await db!
+      .select()
+      .from(products)
+      .where(eq(products.id, created.id));
+
+    expect(unchangedPrice.priceCents).toBe(100);
+
+    const renamed = await patchJson(
+      `/admin/products/${created.id}`,
+      { name: "Renamed Route Product" },
+    );
+
+    expect(renamed.status).toBe(200);
+  });
+});
