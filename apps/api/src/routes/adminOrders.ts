@@ -68,6 +68,7 @@ import {
   summarizeRefunds,
   validateRefundRequest,
 } from "../lib/refundLedger";
+import { recordTaxReversalForRefund } from "../lib/orderTax";
 import { restockRefundedOrder } from "../lib/refundRestock";
 import { STRIPE_API_VERSION, stripe } from "../lib/stripe";
 import { requireAdmin } from "../middleware/requireAdmin";
@@ -1665,6 +1666,41 @@ adminOrdersRouter.post(
           restocked,
         };
       });
+
+      const orderHadTax =
+        Boolean(order.stripeTaxCalculationId) ||
+        Boolean(order.stripeTaxTransactionId) ||
+        order.taxCents > 0;
+
+      if (orderHadTax) {
+        try {
+          // Full mode is only safe for the first refund that refunds the
+          // whole order. After earlier partial refunds, reverse the new
+          // amount only.
+          await recordTaxReversalForRefund({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            taxTransactionId: order.stripeTaxTransactionId ?? null,
+            refundId: refund.id,
+            refundAmountCents: refundedCents,
+            mode:
+              result.status === "refunded" &&
+              summary.totalRefundedCents === 0
+                ? "full"
+                : "partial",
+            adminUserId: admin.id,
+          });
+        } catch (taxError) {
+          console.error(
+            "Tax reversal step failed:",
+            truncateError(
+              taxError instanceof Error
+                ? taxError.message
+                : "Unknown tax error.",
+            ),
+          );
+        }
+      }
 
       try {
         scheduleRefundIssuedEmails(order.id, refundEmailRowKeys);

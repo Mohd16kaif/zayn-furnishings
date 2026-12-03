@@ -10,6 +10,7 @@ export type StoreSettingsValues = {
   free_delivery_threshold_cents: number | null;
   show_financing: boolean;
   store_open: boolean;
+  tax_enabled: boolean;
 };
 
 export function defaultStoreSettings(
@@ -22,6 +23,7 @@ export function defaultStoreSettings(
     free_delivery_threshold_cents: null,
     show_financing: false,
     store_open: defaultStoreOpen(appEnv),
+    tax_enabled: false,
   };
 }
 
@@ -46,6 +48,7 @@ export function coerceSettingValue(
         : undefined;
     case "show_financing":
     case "store_open":
+    case "tax_enabled":
       return typeof value === "boolean" ? value : undefined;
     default:
       return undefined;
@@ -86,6 +89,9 @@ export async function readStoreSettings(
         break;
       case "store_open":
         result.store_open = value as boolean;
+        break;
+      case "tax_enabled":
+        result.tax_enabled = value as boolean;
         break;
       default:
         break;

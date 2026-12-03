@@ -117,10 +117,14 @@ export function renderOrderConfirmation(
         <td style="padding:3px 0;color:${MUTED};">Delivery</td>
         <td align="right" style="padding:3px 0;color:${INK};">${escapeHtml(formatEmailMoney(data.deliveryFeeCents))}</td>
       </tr>
-      <tr>
+      ${
+        data.taxCents > 0
+          ? `<tr>
         <td style="padding:3px 0;color:${MUTED};">Tax</td>
         <td align="right" style="padding:3px 0;color:${INK};">${escapeHtml(formatEmailMoney(data.taxCents))}</td>
-      </tr>
+      </tr>`
+          : ""
+      }
       <tr>
         <td style="padding:10px 0 0 0;border-top:1px solid ${BORDER};color:${INK};font-weight:bold;">Total</td>
         <td align="right" style="padding:10px 0 0 0;border-top:1px solid ${BORDER};color:${INK};font-weight:bold;">${escapeHtml(formatEmailMoney(data.totalCents))}</td>
@@ -169,8 +173,11 @@ ${
     ? `Discount: ${formatEmailMoney(data.discountCents)}\n`
     : ""
 }Delivery: ${formatEmailMoney(data.deliveryFeeCents)}
-Tax: ${formatEmailMoney(data.taxCents)}
-Total: ${formatEmailMoney(data.totalCents)}
+${
+  data.taxCents > 0
+    ? `Tax: ${formatEmailMoney(data.taxCents)}\n`
+    : ""
+}Total: ${formatEmailMoney(data.totalCents)}
 
 Delivery address:
 ${addressText}

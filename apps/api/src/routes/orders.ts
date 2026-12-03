@@ -36,6 +36,10 @@ import {
 import { primaryImagesByProduct } from "../lib/productImages";
 import { reconcileOrderPayment } from "../lib/reconcileOrderPayment";
 import { STRIPE_API_VERSION, stripe } from "../lib/stripe";
+import {
+  buildDiscountedTaxLineItems,
+  getTaxClient,
+} from "../lib/stripeTax";
 import { readStoreSettings } from "../lib/storeSettings";
 
 const ORDER_RATE_LIMIT = 10;
@@ -514,10 +518,59 @@ ordersRouter.post(
         appliedDiscountCode = code.code;
       }
 
-      const taxCents = calculateTaxCents(subtotalCents, {
-        state: input.shipping_address.state,
-        zip: input.shipping_address.zip,
+      const address = input.shipping_address;
+      let taxCents = calculateTaxCents(subtotalCents, {
+        state: address.state,
+        zip: address.zip,
       });
+      let taxCalculationId: string | null = null;
+
+      if (storeSettings.tax_enabled) {
+        // The discount reduces each item's taxable amount in proportion to
+        // its share of the subtotal.
+        const taxLineItems = buildDiscountedTaxLineItems(
+          lines.map((line) => ({
+            reference: line.product.id,
+            lineTotalCents: line.lineTotalCents,
+            quantity: line.quantity,
+          })),
+          discountCents,
+        );
+
+        if (taxLineItems.length > 0 || computation.feeCents > 0) {
+          try {
+            const calculation = await getTaxClient().calculate({
+              currency: "usd",
+              lineItems: taxLineItems,
+              shippingCents: computation.feeCents,
+              address: {
+                line1: address.line1,
+                line2: address.line2 ?? null,
+                city: address.city,
+                state: address.state,
+                zip: address.zip,
+              },
+              idempotencyKey: `tax-calculation-${customerId}-${idempotencyKey}`,
+            });
+
+            taxCents = calculation.taxCents;
+            taxCalculationId = calculation.calculationId;
+          } catch (error) {
+            console.error(
+              "Stripe Tax calculation failed:",
+              error instanceof Error ? error.message : error,
+            );
+            // Fail closed. No order or payment is created, so the customer
+            // can retry with the same Idempotency-Key.
+            res.status(502).json({
+              error:
+                "We could not calculate sales tax for this order. Please try again or contact us.",
+            });
+            return;
+          }
+        }
+      }
+
       const totals = calculateOrderTotals({
         subtotalCents,
         discountCents,
@@ -525,7 +578,6 @@ ordersRouter.post(
         taxCents,
       });
 
-      const address = input.shipping_address;
       let created: { id: string; orderNumber: string };
 
       try {
@@ -579,6 +631,7 @@ ordersRouter.post(
               shippingState: address.state,
               shippingZip: address.zip,
               shippingPhone: customer.phone,
+              stripeTaxCalculationId: taxCalculationId,
               idempotencyKey,
               idempotencyFingerprint,
             })
@@ -649,6 +702,9 @@ ordersRouter.post(
           metadata: {
             order_id: created.id,
             order_number: created.orderNumber,
+            ...(taxCalculationId
+              ? { tax_calculation_id: taxCalculationId }
+              : {}),
           },
           receipt_email: input.email,
           description: `Order ${created.orderNumber}`,

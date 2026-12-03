@@ -16,6 +16,7 @@ export type FakeOrderState = {
   orders: FakeOrderRow[];
   orderItems: FakeOrderRow[];
   deliveries: FakeOrderRow[];
+  discountCodes: FakeOrderRow[];
   sequence: number;
   orderSequence: number;
   lastInsertedOrderId: string | null;
@@ -31,6 +32,7 @@ export function createFakeOrderState(
     orders: [],
     orderItems: [],
     deliveries: [],
+    discountCodes: [],
     sequence: 0,
     orderSequence: 0,
     lastInsertedOrderId: null,
@@ -56,7 +58,7 @@ export function createFakeOrderDb(state: FakeOrderState) {
       return state.deliveries;
     }
     if (table === discountCodes) {
-      return [];
+      return state.discountCodes;
     }
     return null;
   }

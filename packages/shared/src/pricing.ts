@@ -104,6 +104,71 @@ export function calculateDiscountCents(
   return clampInteger(toInteger(value), 0, subtotal);
 }
 
+/**
+ * Splits a discount across line totals so each line's taxable amount is
+ * reduced in proportion to its share of the subtotal. Returns integer cents
+ * that always add up to the discount (capped to the subtotal).
+ */
+export function allocateDiscountProportionally(
+  lineTotalCents: number[],
+  discountCents: number,
+): number[] {
+  const lines = lineTotalCents.map((value) => nonNegativeInteger(value));
+  const subtotal = lines.reduce((total, value) => total + value, 0);
+
+  if (subtotal <= 0) {
+    return lines.map(() => 0);
+  }
+
+  const discount = clampInteger(
+    nonNegativeInteger(discountCents),
+    0,
+    subtotal,
+  );
+
+  if (discount === 0) {
+    return lines.map(() => 0);
+  }
+
+  const shares = lines.map((line, index) => {
+    const exact = (line * discount) / subtotal;
+
+    return {
+      index,
+      amount: Math.floor(exact),
+      remainder: exact - Math.floor(exact),
+      capacity: line,
+    };
+  });
+  let assigned = shares.reduce((total, share) => total + share.amount, 0);
+  const byRemainder = [...shares].sort((left, right) => {
+    if (right.remainder !== left.remainder) {
+      return right.remainder - left.remainder;
+    }
+
+    return left.index - right.index;
+  });
+
+  for (const share of byRemainder) {
+    if (assigned >= discount) {
+      break;
+    }
+
+    if (share.amount < share.capacity) {
+      share.amount += 1;
+      assigned += 1;
+    }
+  }
+
+  const result = lines.map(() => 0);
+
+  for (const share of shares) {
+    result[share.index] = share.amount;
+  }
+
+  return result;
+}
+
 export function evaluateDiscountCode(
   code: DiscountRule | null | undefined,
   subtotalCents: number,

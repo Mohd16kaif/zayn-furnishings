@@ -15,6 +15,7 @@ import {
 } from "../db/schema";
 import { scheduleOrderPaidEmails } from "../emails/orderNotifications";
 import { truncateError } from "../emails/outbox";
+import { ensureOrderTaxTransaction } from "./orderTax";
 
 export const SUCCEEDED_PAYMENT_RAW_EVENT_PREFIX = "pi_succeeded:";
 
@@ -320,6 +321,27 @@ export async function markOrderPaid(
       shortages,
     };
   });
+
+  if (
+    result.orderId &&
+    (result.status === "paid" ||
+      result.status === "processing" ||
+      result.status === "already_processed")
+  ) {
+    try {
+      // Creating the tax transaction never fails the payment confirmation.
+      // A failure is recorded in the audit log and retried by
+      // `orders:reconcile` until it succeeds.
+      await ensureOrderTaxTransaction(result.orderId);
+    } catch (error) {
+      console.error(
+        "Order tax transaction step failed:",
+        truncateError(
+          error instanceof Error ? error.message : "Unknown tax error.",
+        ),
+      );
+    }
+  }
 
   if (
     (result.status === "paid" || result.status === "processing") &&

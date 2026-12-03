@@ -48,6 +48,7 @@ const settingsUpdateSchema = z
       .nullable(),
     show_financing: z.boolean(),
     store_open: z.boolean(),
+    tax_enabled: z.boolean(),
   })
   .partial()
   .refine(
@@ -127,6 +128,13 @@ adminSettingsRouter.patch(
           values.push({
             key: "store_open",
             value: settings.store_open,
+          });
+        }
+
+        if (settings.tax_enabled !== undefined) {
+          values.push({
+            key: "tax_enabled",
+            value: settings.tax_enabled,
           });
         }
 

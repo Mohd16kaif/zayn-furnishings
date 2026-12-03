@@ -17,6 +17,7 @@ import {
   dollarsToCents,
 } from "@/lib/adminMoney";
 import { revalidateStorefront } from "@/lib/actions/revalidateStorefront";
+import { APP_ENV } from "@/lib/appEnv";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import {
   AdminToast,
@@ -46,6 +47,7 @@ export function SettingsClient() {
   const [thresholdDollars, setThresholdDollars] = useState("");
   const [noFreeDelivery, setNoFreeDelivery] = useState(false);
   const [showFinancing, setShowFinancing] = useState(false);
+  const [taxEnabled, setTaxEnabled] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
   const [storeOpenSaving, setStoreOpenSaving] = useState(false);
   const [confirmOpenStore, setConfirmOpenStore] = useState(false);
@@ -61,6 +63,7 @@ export function SettingsClient() {
     );
     setNoFreeDelivery(data.free_delivery_threshold_cents === null);
     setShowFinancing(data.show_financing);
+    setTaxEnabled(data.tax_enabled);
     setStoreOpen(data.store_open);
   }, []);
 
@@ -150,6 +153,7 @@ export function SettingsClient() {
             free_delivery_threshold_cents: thresholdCents,
             show_financing: showFinancing,
             store_open: storeOpen,
+            tax_enabled: taxEnabled,
           },
         },
       );
@@ -477,6 +481,39 @@ export function SettingsClient() {
             </label>
           </div>
 
+          <div className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
+            <div>
+              <label
+                htmlFor="settings-tax-enabled"
+                className="text-sm font-medium text-stone-800"
+              >
+                Calculate sales tax with Stripe Tax
+              </label>
+              <p id="settings-tax-enabled-help" className={helpClass}>
+                Sales tax is calculated by Stripe Tax. Keep this off until
+                your Stripe account has Stripe Tax enabled and tax
+                registrations added.
+              </p>
+            </div>
+            <label className="relative mt-1 inline-flex cursor-pointer items-center">
+              <input
+                id="settings-tax-enabled"
+                type="checkbox"
+                role="switch"
+                checked={taxEnabled}
+                onChange={(event) => setTaxEnabled(event.target.checked)}
+                disabled={isStaff}
+                className="peer sr-only"
+                aria-label="Calculate sales tax with Stripe Tax"
+                aria-describedby="settings-tax-enabled-help"
+              />
+              <span
+                aria-hidden="true"
+                className="relative h-6 w-11 rounded-full bg-stone-300 transition peer-checked:bg-stone-900 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+              />
+            </label>
+          </div>
+
           {!isStaff ? (
             <div className="flex justify-end">
               <button
@@ -494,7 +531,11 @@ export function SettingsClient() {
       <ConfirmDialog
         open={confirmOpenStore}
         title="Open the store to customers"
-        description="Customers will be able to see the store and place orders. Is everything ready?"
+        description={
+          APP_ENV === "production" && !(settings?.tax_enabled ?? false)
+            ? "Warning: sales tax is off. Orders placed now will have no sales tax added. Customers will be able to see the store and place orders. You can still open the store."
+            : "Customers will be able to see the store and place orders. Is everything ready?"
+        }
         confirmLabel="Open store"
         busy={storeOpenSaving}
         onCancel={() => setConfirmOpenStore(false)}

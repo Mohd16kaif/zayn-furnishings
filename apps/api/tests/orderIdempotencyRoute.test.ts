@@ -19,6 +19,12 @@ const mock = vi.hoisted(() => ({
   db: null as unknown,
   createPaymentIntent: vi.fn(),
   retrievePaymentIntent: vi.fn(),
+  taxEnabled: false,
+  taxCalculate: vi.fn(),
+  computeDeliveryQuote: vi.fn(async () => ({
+    zone: { id: "zone-1" },
+    computation: { feeCents: 0 },
+  })),
 }));
 
 vi.mock("../src/db/client", () => ({
@@ -47,14 +53,12 @@ vi.mock("../src/lib/storeSettings", () => ({
     free_delivery_threshold_cents: null,
     show_financing: false,
     store_open: true,
+    tax_enabled: mock.taxEnabled,
   })),
 }));
 
 vi.mock("../src/lib/deliveryPricing", () => ({
-  computeDeliveryQuote: vi.fn(async () => ({
-    zone: { id: "zone-1" },
-    computation: { feeCents: 0 },
-  })),
+  computeDeliveryQuote: mock.computeDeliveryQuote,
 }));
 
 vi.mock("../src/lib/productImages", () => ({
@@ -72,6 +76,7 @@ vi.mock("../src/lib/stripe", () => ({
 }));
 
 import { ordersRouter } from "../src/routes/orders";
+import { setTaxClientForTests } from "../src/lib/stripeTax";
 
 const body = {
   items: [{ product_id: PRODUCT_ID, quantity: 1 }],
@@ -127,6 +132,18 @@ beforeEach(async () => {
   mock.customerId = CUSTOMER_A;
   mock.createPaymentIntent.mockReset();
   mock.retrievePaymentIntent.mockReset();
+  mock.taxEnabled = false;
+  mock.taxCalculate.mockReset();
+  mock.computeDeliveryQuote.mockReset();
+  mock.computeDeliveryQuote.mockResolvedValue({
+    zone: { id: "zone-1" },
+    computation: { feeCents: 0 },
+  });
+  setTaxClientForTests({
+    calculate: mock.taxCalculate,
+    createTransaction: vi.fn(),
+    createReversal: vi.fn(),
+  });
   mock.createPaymentIntent.mockResolvedValue({
     id: "pi_created",
     client_secret: "secret_created",
@@ -179,6 +196,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setTaxClientForTests(null);
   vi.restoreAllMocks();
   await new Promise<void>((resolve, reject) => {
     server.close((error) => {
@@ -381,5 +399,181 @@ describe("POST /api/orders idempotency", () => {
     expect(state.orders[1].customerId).toBe(CUSTOMER_B);
     expect(mock.createPaymentIntent).toHaveBeenCalledTimes(1);
     expect(mock.retrievePaymentIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/orders with Stripe Tax", () => {
+  it("keeps today's totals and never calls Stripe Tax when tax is off", async () => {
+    const response = await postOrder();
+    const responseBody = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(responseBody.total_cents).toBe(1000);
+    expect(responseBody.breakdown.tax_cents).toBe(0);
+    expect(mock.taxCalculate).not.toHaveBeenCalled();
+    expect(state.orders[0]).toMatchObject({
+      taxCents: 0,
+      stripeTaxCalculationId: null,
+    });
+    expect(mock.createPaymentIntent).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 1000 }),
+      expect.anything(),
+    );
+  });
+
+  it("adds tax, stores the calculation and includes it in the PaymentIntent", async () => {
+    mock.taxEnabled = true;
+    mock.taxCalculate.mockResolvedValue({
+      taxCents: 812,
+      calculationId: "calc_123",
+    });
+
+    const response = await postOrder();
+    const responseBody = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(responseBody.total_cents).toBe(1812);
+    expect(responseBody.breakdown).toMatchObject({
+      subtotal_cents: 1000,
+      tax_cents: 812,
+      total_cents: 1812,
+    });
+    expect(mock.taxCalculate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lineItems: [
+          { reference: PRODUCT_ID, amountCents: 1000, quantity: 1 },
+        ],
+        shippingCents: 0,
+        address: expect.objectContaining({ state: "NY", zip: "11201" }),
+      }),
+    );
+    expect(state.orders[0]).toMatchObject({
+      taxCents: 812,
+      totalCents: 1812,
+      stripeTaxCalculationId: "calc_123",
+    });
+    expect(mock.createPaymentIntent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 1812,
+        metadata: expect.objectContaining({
+          tax_calculation_id: "calc_123",
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("reduces the taxable item amount by the discount and adds delivery as shipping", async () => {
+    mock.taxEnabled = true;
+    mock.computeDeliveryQuote.mockResolvedValue({
+      zone: { id: "zone-ship" },
+      computation: { feeCents: 4900 },
+    });
+    state.discountCodes.push({
+      code: "SAVE10",
+      type: "percent",
+      value: 10,
+      minOrderCents: 0,
+      startsAt: null,
+      endsAt: null,
+      usageLimit: null,
+      usedCount: 0,
+      isActive: true,
+    });
+    mock.taxCalculate.mockResolvedValue({
+      taxCents: 400,
+      calculationId: "calc_ship",
+    });
+
+    const response = await postOrder({ ...body, discount_code: "SAVE10" });
+    const responseBody = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(mock.taxCalculate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lineItems: [
+          { reference: PRODUCT_ID, amountCents: 900, quantity: 1 },
+        ],
+        shippingCents: 4900,
+      }),
+    );
+    expect(responseBody.breakdown).toMatchObject({
+      discount_cents: 100,
+      tax_cents: 400,
+    });
+    expect(responseBody.total_cents).toBe(900 + 4900 + 400);
+  });
+
+  it("fails closed and frees the key when Stripe Tax fails", async () => {
+    mock.taxEnabled = true;
+    mock.taxCalculate
+      .mockRejectedValueOnce(new Error("Stripe Tax unavailable"))
+      .mockResolvedValueOnce({
+        taxCents: 812,
+        calculationId: "calc_retry",
+      });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const failed = await postOrder();
+
+    expect(failed.status).toBe(502);
+    expect(await failed.json()).toEqual({
+      error:
+        "We could not calculate sales tax for this order. Please try again or contact us.",
+    });
+    expect(state.orders).toHaveLength(0);
+    expect(mock.createPaymentIntent).not.toHaveBeenCalled();
+
+    const retry = await postOrder();
+
+    expect(retry.status).toBe(201);
+    expect(state.orders).toHaveLength(1);
+    expect(state.orders[0]).toMatchObject({
+      taxCents: 812,
+      stripeTaxCalculationId: "calc_retry",
+    });
+  });
+
+  it("reuses the stored tax on replay instead of recalculating", async () => {
+    mock.taxEnabled = true;
+    mock.taxCalculate.mockResolvedValueOnce({
+      taxCents: 812,
+      calculationId: "calc_first",
+    });
+
+    const first = await postOrder();
+    const firstBody = await first.json();
+    mock.taxCalculate.mockResolvedValueOnce({
+      taxCents: 9999,
+      calculationId: "calc_changed",
+    });
+    const second = await postOrder();
+    const secondBody = await second.json();
+
+    expect(second.status).toBe(200);
+    expect(second.headers.get("idempotent-replayed")).toBe("true");
+    expect(secondBody.total_cents).toBe(firstBody.total_cents);
+    expect(secondBody.breakdown.tax_cents).toBe(812);
+    expect(mock.taxCalculate).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores client-supplied tax and totals", async () => {
+    mock.taxEnabled = true;
+    mock.taxCalculate.mockResolvedValue({
+      taxCents: 812,
+      calculationId: "calc_123",
+    });
+
+    const response = await postOrder({
+      ...body,
+      tax_cents: 1,
+      total_cents: 1,
+      breakdown: { tax_cents: 1, total_cents: 1 },
+    });
+    const responseBody = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(responseBody.total_cents).toBe(1812);
+    expect(responseBody.breakdown.tax_cents).toBe(812);
   });
 });

@@ -306,6 +306,7 @@ export async function dispatchNotification(
         customerName: order.shippingName,
         itemCount,
         totalCents: order.totalCents,
+        taxCents: order.taxCents,
         webOrigin: env.WEB_ORIGIN,
         storeName: settings.store_name,
       });

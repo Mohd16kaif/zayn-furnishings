@@ -48,6 +48,8 @@ export const orders = pgTable(
     customerNotes: text("customer_notes"),
     internalNotes: text("internal_notes"),
     stripePaymentIntentId: text("stripe_payment_intent_id").unique(),
+    stripeTaxCalculationId: text("stripe_tax_calculation_id"),
+    stripeTaxTransactionId: text("stripe_tax_transaction_id"),
     idempotencyKey: text("idempotency_key"),
     idempotencyFingerprint: text("idempotency_fingerprint"),
     paidAt: timestamp("paid_at", { withTimezone: true }),

@@ -12,6 +12,7 @@ export type OwnerNewOrderData = {
   customerName: string | null;
   itemCount: number;
   totalCents: number;
+  taxCents?: number;
   webOrigin: string;
   storeName: string;
 };
@@ -49,6 +50,14 @@ export function renderOwnerNewOrder(
         <td style="padding:6px 0;border-bottom:1px solid ${BORDER};color:${MUTED};">Items</td>
         <td align="right" style="padding:6px 0;border-bottom:1px solid ${BORDER};color:${INK};">${escapeHtml(data.itemCount)}</td>
       </tr>
+      ${
+        (data.taxCents ?? 0) > 0
+          ? `<tr>
+        <td style="padding:6px 0;border-bottom:1px solid ${BORDER};color:${MUTED};">Tax</td>
+        <td align="right" style="padding:6px 0;border-bottom:1px solid ${BORDER};color:${INK};">${escapeHtml(formatEmailMoney(data.taxCents ?? 0))}</td>
+      </tr>`
+          : ""
+      }
       <tr>
         <td style="padding:10px 0 0 0;color:${INK};font-weight:bold;">Total</td>
         <td align="right" style="padding:10px 0 0 0;color:${INK};font-weight:bold;">${escapeHtml(total)}</td>
@@ -76,7 +85,11 @@ New paid order ${data.orderNumber}
 
 Customer: ${customerName}
 Items: ${data.itemCount}
-Total: ${total}
+${
+  (data.taxCents ?? 0) > 0
+    ? `Tax: ${formatEmailMoney(data.taxCents ?? 0)}\n`
+    : ""
+}Total: ${total}
 
 Open the order: ${orderUrl}
 `,

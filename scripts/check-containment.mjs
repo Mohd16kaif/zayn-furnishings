@@ -37,6 +37,10 @@ function pass(message) {
   console.log(`PASS ${message}`);
 }
 
+function warn(message) {
+  console.log(`WARN ${message}`);
+}
+
 async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

@@ -351,10 +351,12 @@ export function OrderConfirmation({ initialOrder }: OrderConfirmationProps) {
                     : formatCents(order.delivery_fee_cents)}
                 </dd>
               </div>
-              <div>
-                <dt>Tax</dt>
-                <dd>{formatCents(order.tax_cents)}</dd>
-              </div>
+              {order.tax_cents > 0 ? (
+                <div>
+                  <dt>Tax</dt>
+                  <dd>{formatCents(order.tax_cents)}</dd>
+                </div>
+              ) : null}
               {(order.total_refunded_cents ?? 0) > 0 ? (
                 <div>
                   <dt>Refunded</dt>

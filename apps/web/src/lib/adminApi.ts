@@ -22,6 +22,7 @@ export type AdminStoreSettings = {
   free_delivery_threshold_cents: number | null;
   show_financing: boolean;
   store_open: boolean;
+  tax_enabled: boolean;
 };
 
 export type AdminDeliveryZone = {

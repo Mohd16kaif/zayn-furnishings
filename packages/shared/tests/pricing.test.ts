@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  allocateDiscountProportionally,
   calculateDiscountCents,
   calculateOrderTotals,
   calculateStockDeduction,
@@ -38,6 +39,23 @@ describe("calculateOrderTotals", () => {
       deliveryFeeCents: 4900,
       taxCents: 0,
       totalCents: 14900,
+    });
+  });
+
+  it("adds tax to the total in integer cents", () => {
+    const totals = calculateOrderTotals({
+      subtotalCents: 10000,
+      discountCents: 1000,
+      deliveryFeeCents: 4900,
+      taxCents: 812,
+    });
+
+    expect(totals).toEqual({
+      subtotalCents: 10000,
+      discountCents: 1000,
+      deliveryFeeCents: 4900,
+      taxCents: 812,
+      totalCents: 14712,
     });
   });
 
@@ -238,6 +256,41 @@ describe("evaluateDiscountCode", () => {
     expect(
       evaluateDiscountCode(discountRule({ value: 150 }), 10000, NOW),
     ).toEqual({ eligible: true, discountCents: 10000 });
+  });
+});
+
+describe("allocateDiscountProportionally", () => {
+  it("splits a discount in proportion to each line and sums exactly", () => {
+    const shares = allocateDiscountProportionally([2500, 7500], 1000);
+
+    expect(shares).toEqual([250, 750]);
+    expect(shares.reduce((total, value) => total + value, 0)).toBe(1000);
+  });
+
+  it("keeps every cent when an even split does not divide cleanly", () => {
+    const shares = allocateDiscountProportionally([3333, 3333, 3334], 1000);
+
+    expect(shares.reduce((total, value) => total + value, 0)).toBe(1000);
+    expect(shares.every((value) => Number.isInteger(value))).toBe(true);
+  });
+
+  it("caps the discount at the subtotal", () => {
+    const shares = allocateDiscountProportionally([4000, 6000], 20000);
+
+    expect(shares).toEqual([4000, 6000]);
+  });
+
+  it("returns zeros for an empty or zero subtotal", () => {
+    expect(allocateDiscountProportionally([], 500)).toEqual([]);
+    expect(allocateDiscountProportionally([0, 0], 500)).toEqual([0, 0]);
+  });
+
+  it("never allocates more discount to a line than it contains", () => {
+    const shares = allocateDiscountProportionally([1, 9999], 9999);
+
+    expect(shares[0]).toBeLessThanOrEqual(1);
+    expect(shares[1]).toBeLessThanOrEqual(9999);
+    expect(shares.reduce((total, value) => total + value, 0)).toBe(9999);
   });
 });
 

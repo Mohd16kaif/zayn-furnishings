@@ -1,6 +1,7 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { connection, db } from "../db/client";
 import { orderItems, orders, products } from "../db/schema";
+import { ensureOrderTaxTransaction } from "../lib/orderTax";
 import { reconcileOrderPayment } from "../lib/reconcileOrderPayment";
 
 type StockSnapshot = {
@@ -75,7 +76,6 @@ async function main(): Promise<void> {
 
   if (pendingOrders.length === 0) {
     console.log("No pending orders with a PaymentIntent found.");
-    return;
   }
 
   for (const order of pendingOrders) {
@@ -130,6 +130,54 @@ async function main(): Promise<void> {
           ? { error: reconciliation.error }
           : {}),
         stock_before: await stockSnapshot(order.id),
+      }),
+    );
+  }
+
+  const taxPendingOrders = await db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+    })
+    .from(orders)
+    .where(
+      and(
+        inArray(orders.status, [
+          "paid",
+          "processing",
+          "out_for_delivery",
+          "delivered",
+          "partially_refunded",
+        ]),
+        isNotNull(orders.stripeTaxCalculationId),
+        isNull(orders.stripeTaxTransactionId),
+      ),
+    )
+    .orderBy(orders.createdAt);
+
+  for (const order of taxPendingOrders) {
+    if (dryRun) {
+      console.log(
+        JSON.stringify({
+          mode: "dry-run",
+          order: order.orderNumber,
+          result: "tax_transaction_pending",
+        }),
+      );
+      continue;
+    }
+
+    const tax = await ensureOrderTaxTransaction(order.id);
+
+    console.log(
+      JSON.stringify({
+        mode: "real",
+        order: order.orderNumber,
+        result: tax.status,
+        ...(tax.status === "created"
+          ? { transaction_id: tax.transactionId }
+          : {}),
+        ...(tax.status === "failed" ? { error: tax.error } : {}),
       }),
     );
   }
