@@ -6,6 +6,7 @@ import { connection, db } from "../db/client";
 import {
   categories,
   contentBlocks,
+  deliveryIssuePhotos,
   productImages,
 } from "../db/schema";
 import {
@@ -149,17 +150,24 @@ async function main(): Promise<void> {
   const mediaDir = env.MEDIA_DIR;
   const storage = getMediaStorage();
 
-  const [productRows, contentRows, categoryRows] = await Promise.all([
-    db
-      .select({ id: productImages.id, path: productImages.storagePath })
-      .from(productImages),
-    db
-      .select({ id: contentBlocks.id, path: contentBlocks.storagePath })
-      .from(contentBlocks),
-    db
-      .select({ id: categories.id, path: categories.imageStoragePath })
-      .from(categories),
-  ]);
+  const [productRows, contentRows, categoryRows, issuePhotoRows] =
+    await Promise.all([
+      db
+        .select({ id: productImages.id, path: productImages.storagePath })
+        .from(productImages),
+      db
+        .select({ id: contentBlocks.id, path: contentBlocks.storagePath })
+        .from(contentBlocks),
+      db
+        .select({ id: categories.id, path: categories.imageStoragePath })
+        .from(categories),
+      db
+        .select({
+          id: deliveryIssuePhotos.id,
+          path: deliveryIssuePhotos.storagePath,
+        })
+        .from(deliveryIssuePhotos),
+    ]);
 
   const referenced: ReferencedRow[] = [
     ...productRows
@@ -180,6 +188,13 @@ async function main(): Promise<void> {
       .filter((row) => Boolean(row.path))
       .map((row) => ({
         table: "categories",
+        id: row.id,
+        path: row.path!,
+      })),
+    ...issuePhotoRows
+      .filter((row) => Boolean(row.path))
+      .map((row) => ({
+        table: "delivery_issue_photos",
         id: row.id,
         path: row.path!,
       })),

@@ -23,6 +23,45 @@ export function refundReasonLabel(reason: string | null): string {
   }
 }
 
+export const DELIVERY_ISSUE_TYPE_OPTIONS = [
+  { value: "damaged", label: "Damaged" },
+  { value: "missing_part", label: "Missing part" },
+  { value: "wrong_item", label: "Wrong item" },
+  { value: "late", label: "Late" },
+  { value: "other", label: "Other" },
+] as const;
+
+export function deliveryIssueTypeLabel(type: string): string {
+  return (
+    DELIVERY_ISSUE_TYPE_OPTIONS.find((option) => option.value === type)
+      ?.label ?? formatWords(type)
+  );
+}
+
+export const DELIVERY_ISSUE_RESOLUTION_OPTIONS = [
+  { value: "not_decided", label: "Not decided" },
+  { value: "repair", label: "Repair" },
+  { value: "replacement_part", label: "Replacement part" },
+  { value: "re_delivery", label: "Re-delivery" },
+  { value: "partial_refund", label: "Partial refund" },
+  { value: "full_refund", label: "Full refund" },
+  { value: "other", label: "Other" },
+] as const;
+
+export function deliveryIssueResolutionLabel(
+  resolution: string,
+): string {
+  return (
+    DELIVERY_ISSUE_RESOLUTION_OPTIONS.find(
+      (option) => option.value === resolution,
+    )?.label ?? formatWords(resolution)
+  );
+}
+
+export function deliveryIssueStatusLabel(status: string): string {
+  return status === "resolved" ? "Resolved" : "Open";
+}
+
 const ORDER_MESSAGE_TEMPLATE_LABELS: Record<string, string> = {
   order_confirmation: "Order confirmation",
   delivery_scheduled: "Delivery scheduled",
@@ -161,6 +200,16 @@ export function orderActivityLabel(action: string): string {
       return "Message resent";
     case "order.stale_pending_cancelled":
       return "Unpaid order cancelled automatically";
+    case "order.delivery_issue_created":
+      return "Delivery issue added";
+    case "order.delivery_issue_updated":
+      return "Delivery issue updated";
+    case "order.delivery_issue_deleted":
+      return "Delivery issue deleted";
+    case "order.delivery_issue_photo_added":
+      return "Delivery issue photo added";
+    case "order.delivery_issue_photo_deleted":
+      return "Delivery issue photo removed";
     default:
       return formatWords(action.replace(/^order\./, ""));
   }

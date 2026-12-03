@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
@@ -14,6 +15,11 @@ const requireWeb = createRequire(
   path.join(REPO_ROOT, "apps", "web", "package.json"),
 );
 const { chromium } = requireWeb("@playwright/test");
+const requireApi = createRequire(
+  path.join(REPO_ROOT, "apps", "api", "package.json"),
+);
+const postgresModule = requireApi("postgres");
+const postgres = postgresModule.default ?? postgresModule;
 
 const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
   /\/+$/,
@@ -564,13 +570,236 @@ async function checkOptimisticToggle(
   }
 }
 
+function adminCookie() {
+  return {
+    name: "zf_admin_session",
+    value: TOKEN,
+    url: BASE_URL,
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: BASE_URL.startsWith("https://"),
+  };
+}
+
+async function createAttentionOrder(database) {
+  const suffix = uniqueSuffix();
+  const rows = await database`
+    insert into orders (
+      email, status, shipping_name, shipping_phone,
+      subtotal_cents, total_cents, paid_at
+    )
+    values (
+      ${`w4-${suffix}@example.com`},
+      'paid',
+      ${`W4 Search Customer ${suffix}`},
+      ${"+1 (212) 555-0199"},
+      1000,
+      1000,
+      now()
+    )
+    returning id, order_number
+  `;
+
+  return rows[0];
+}
+
+async function deleteAttentionOrder(database, orderId) {
+  await database`delete from audit_log where entity_id = ${orderId}`;
+  await database`delete from orders where id = ${orderId}`;
+}
+
+async function checkAttentionPanel(browser, reportDir, empty) {
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+    });
+    await context.addCookies([adminCookie()]);
+    const page = await context.newPage();
+
+    try {
+      await page.goto(`${BASE_URL}/admin`, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+
+      const panel = page
+        .locator("section")
+        .filter({ hasText: "Needs attention" })
+        .first();
+
+      await panel.waitFor({ timeout: 30000 });
+
+      if (empty) {
+        await panel
+          .getByText("Nothing needs your attention.")
+          .waitFor({ timeout: 10000 });
+        pass(`dashboard attention empty state at ${width}px`);
+      } else {
+        const lowStock = panel.getByRole("link", {
+          name: /Products out of stock or low stock/,
+        });
+        const unscheduled = panel.getByRole("link", {
+          name: /Paid orders with no delivery scheduled/,
+        });
+
+        await lowStock.waitFor({ timeout: 10000 });
+        await unscheduled.waitFor({ timeout: 10000 });
+
+        const lowHref = await lowStock.getAttribute("href");
+        const unscheduledHref = await unscheduled.getAttribute("href");
+
+        assertCheck(
+          Boolean(lowHref?.includes("low_stock=true")),
+          `needs-attention low-stock link at ${width}px`,
+        );
+        assertCheck(
+          Boolean(unscheduledHref?.includes("attention=deliveries_unscheduled")),
+          `needs-attention delivery link at ${width}px`,
+        );
+        pass(`needs-attention panel shows throwaway data at ${width}px`);
+      }
+
+      await panel.screenshot({
+        path: path.join(
+          reportDir,
+          `dashboard-${empty ? "empty" : "attention"}-${width}.png`,
+        ),
+      });
+    } catch (error) {
+      fail(
+        `dashboard attention check at ${width}px: ${
+          error instanceof Error ? error.message : error
+        }`,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+async function checkOrderSearchAndIssues(browser, order, reportDir) {
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+    });
+    await context.addCookies([adminCookie()]);
+    const page = await context.newPage();
+
+    try {
+      await page.goto(`${BASE_URL}/admin/orders`, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+
+      const search = page.locator("#order-search");
+      await search.waitFor({ timeout: 30000 });
+      await search.fill(order.order_number);
+
+      const orderLink = page
+        .getByRole("link", { name: order.order_number })
+        .first();
+      await orderLink.waitFor({ timeout: 15000 });
+      pass(`order search finds ${order.order_number} at ${width}px`);
+
+      await page.screenshot({
+        path: path.join(reportDir, `order-search-${width}.png`),
+      });
+
+      await search.fill("0199");
+      await orderLink.waitFor({ timeout: 15000 });
+      pass(`order search finds the order by phone at ${width}px`);
+
+      await page
+        .getByRole("button", { name: "Reset filters" })
+        .click();
+
+      await page.goto(
+        `${BASE_URL}/admin/orders/${encodeURIComponent(order.order_number)}`,
+        { waitUntil: "domcontentloaded", timeout: 45000 },
+      );
+
+      const issueSection = page
+        .locator("section")
+        .filter({ hasText: "Delivery issues" })
+        .first();
+      await issueSection.waitFor({ timeout: 30000 });
+
+      if (width === 390) {
+        await page.locator("#issue-type").selectOption("damaged");
+        await page
+          .locator("#issue-description")
+          .fill("Leg arrived damaged in transit.");
+        await page.locator("#issue-resolution").selectOption("repair");
+        await page.getByRole("button", { name: "Add issue" }).click();
+
+        await page
+          .locator(".zf-admin-toast--success")
+          .filter({ hasText: "Delivery issue added." })
+          .waitFor({ timeout: 10000 });
+        pass("delivery issue added with a toast");
+
+        await issueSection
+          .getByText("Leg arrived damaged in transit.")
+          .waitFor({ timeout: 10000 });
+
+        await issueSection
+          .getByRole("button", { name: "Resolve" })
+          .first()
+          .click();
+        await page
+          .locator(".zf-admin-toast--success")
+          .filter({ hasText: "Delivery issue resolved." })
+          .waitFor({ timeout: 10000 });
+        pass("delivery issue resolved with a toast");
+
+        await issueSection
+          .getByRole("button", { name: "Reopen" })
+          .first()
+          .click();
+        await page
+          .locator(".zf-admin-toast--success")
+          .filter({ hasText: "Delivery issue reopened." })
+          .waitFor({ timeout: 10000 });
+        pass("delivery issue reopened with a toast");
+      }
+
+      const screenshotSection = page
+        .locator("section")
+        .filter({ hasText: "Delivery issues" })
+        .first();
+
+      await screenshotSection.screenshot({
+        path: path.join(reportDir, `order-issue-${width}.png`),
+      });
+    } catch (error) {
+      fail(
+        `order search/issues check at ${width}px: ${
+          error instanceof Error ? error.message : error
+        }`,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function main() {
   const browser = await chromium.launch();
+  const reportDir = path.join(
+    REPO_ROOT,
+    "reports",
+    `${new Date().toISOString().slice(0, 10)}-w4`,
+  );
   let catalog = null;
   let secondProduct = null;
   let contentBlock = null;
+  let attentionOrder = null;
+  let attentionProduct = null;
+  let database = null;
 
   try {
+    await mkdir(reportDir, { recursive: true });
+
     catalog = await createThrowawayCatalog(BASE_URL, TOKEN, {
       prefix: "speed",
       stockQty: 5,
@@ -604,6 +833,50 @@ async function main() {
       },
     );
 
+    if (process.env.DATABASE_URL) {
+      database = postgres(process.env.DATABASE_URL, {
+        max: 1,
+        prepare: false,
+        onnotice: () => {},
+      });
+      attentionOrder = await createAttentionOrder(database);
+      attentionProduct = await adminRequest(
+        BASE_URL,
+        TOKEN,
+        "POST",
+        "/api/admin-proxy/admin/products",
+        {
+          name: `attention out of stock ${suffix}`,
+          price_cents: 1000,
+          sku: `ATT-${suffix}`,
+          status: "active",
+          stock_qty: 0,
+          category_id: catalog.category.id,
+        },
+      );
+
+      await checkAttentionPanel(browser, reportDir, false);
+      await checkOrderSearchAndIssues(
+        browser,
+        attentionOrder,
+        reportDir,
+      );
+
+      await deleteAttentionOrder(database, attentionOrder.id);
+      attentionOrder = null;
+
+      if (attentionProduct?.id) {
+        await deleteProduct(BASE_URL, TOKEN, attentionProduct.id);
+        attentionProduct = null;
+      }
+
+      await checkAttentionPanel(browser, reportDir, true);
+    } else {
+      console.log(
+        "SKIP needs-attention, order search and delivery issue browser checks (DATABASE_URL is not set).",
+      );
+    }
+
     await checkCartUndo(browser, catalog.product, secondProduct);
     await checkOptimisticToggle(
       browser,
@@ -627,6 +900,22 @@ async function main() {
     );
   } finally {
     await browser.close();
+
+    if (database && attentionOrder) {
+      await deleteAttentionOrder(database, attentionOrder.id).catch(
+        () => undefined,
+      );
+    }
+
+    if (attentionProduct?.id) {
+      await deleteProduct(BASE_URL, TOKEN, attentionProduct.id).catch(
+        () => undefined,
+      );
+    }
+
+    if (database) {
+      await database.end().catch(() => undefined);
+    }
 
     if (contentBlock?.id) {
       await adminRequest(

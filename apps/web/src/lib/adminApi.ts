@@ -247,6 +247,51 @@ export type AdminOrderDetail = {
   activity: AdminOrderActivity[];
 };
 
+export type AdminDeliveryIssueType =
+  | "damaged"
+  | "missing_part"
+  | "wrong_item"
+  | "late"
+  | "other";
+
+export type AdminDeliveryIssueResolution =
+  | "not_decided"
+  | "repair"
+  | "replacement_part"
+  | "re_delivery"
+  | "partial_refund"
+  | "full_refund"
+  | "other";
+
+export type AdminDeliveryIssueStatus = "open" | "resolved";
+
+export type AdminDeliveryIssuePhoto = {
+  id: string;
+  url: string;
+  sort_order: number;
+  created_at: string;
+};
+
+export type AdminDeliveryIssue = {
+  id: string;
+  type: AdminDeliveryIssueType;
+  description: string;
+  resolution: AdminDeliveryIssueResolution;
+  status: AdminDeliveryIssueStatus;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  created_by: {
+    name: string | null;
+    email: string | null;
+  } | null;
+  photos: AdminDeliveryIssuePhoto[];
+};
+
+export type AdminDeliveryIssueListResponse = {
+  issues: AdminDeliveryIssue[];
+};
+
 export class AdminApiError extends Error {
   status: number;
   fields?: Record<string, string>;

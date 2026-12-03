@@ -8,6 +8,7 @@ export * from "./schema/carts";
 export * from "./schema/orders";
 export * from "./schema/payments";
 export * from "./schema/deliveries";
+export * from "./schema/deliveryIssues";
 export * from "./schema/marketing";
 export * from "./schema/admin";
 export * from "./schema/adminAuth";

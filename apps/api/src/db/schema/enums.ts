@@ -63,6 +63,32 @@ export const stockMovementReasonEnum = pgEnum("stock_movement_reason", [
   "correction",
 ]);
 
+export const deliveryIssueTypeEnum = pgEnum("delivery_issue_type", [
+  "damaged",
+  "missing_part",
+  "wrong_item",
+  "late",
+  "other",
+]);
+
+export const deliveryIssueResolutionEnum = pgEnum(
+  "delivery_issue_resolution",
+  [
+    "not_decided",
+    "repair",
+    "replacement_part",
+    "re_delivery",
+    "partial_refund",
+    "full_refund",
+    "other",
+  ],
+);
+
+export const deliveryIssueStatusEnum = pgEnum("delivery_issue_status", [
+  "open",
+  "resolved",
+]);
+
 export const phoneVerificationKindEnum = pgEnum("phone_verification_kind", [
   "start",
   "check",

@@ -106,6 +106,35 @@ export function ProductsClient() {
   }, [searchInput]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+
+      if (params.get("low_stock") === "true") {
+        setLowStock(true);
+      }
+
+      const statusParam = params.get("status");
+
+      if (
+        statusParam === "active" ||
+        statusParam === "draft" ||
+        statusParam === "archived"
+      ) {
+        setStatus(statusParam);
+      }
+
+      const searchParam = params.get("search");
+
+      if (searchParam) {
+        setSearchInput(searchParam);
+        setSearch(searchParam);
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadCategories() {

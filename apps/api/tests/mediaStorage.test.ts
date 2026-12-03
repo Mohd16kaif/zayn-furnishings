@@ -49,8 +49,13 @@ function localStorage(
 }
 
 describe("media path allow-list", () => {
-  it("accepts the existing three folders and UUID WebP names", () => {
-    for (const folder of ["products", "content", "categories"]) {
+  it("accepts the media folders and UUID WebP names", () => {
+    for (const folder of [
+      "products",
+      "content",
+      "categories",
+      "delivery-issues",
+    ]) {
       expect(
         validateMediaPath(`${folder}/${OWNER_ID}/${IMAGE_ID}.webp`),
       ).toBe(`${folder}/${OWNER_ID}/${IMAGE_ID}.webp`);

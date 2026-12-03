@@ -18,13 +18,24 @@ import {
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import {
   adminFetch,
+  adminUpload,
   AdminApiError,
+  type AdminDeliveryIssue,
+  type AdminDeliveryIssueListResponse,
+  type AdminDeliveryIssuePhoto,
+  type AdminDeliveryIssueResolution,
+  type AdminDeliveryIssueType,
   type AdminMe,
   type AdminOrderDetail,
   type AdminOrderMessage,
   type AdminOrderStatus,
 } from "@/lib/adminApi";
 import {
+  DELIVERY_ISSUE_RESOLUTION_OPTIONS,
+  DELIVERY_ISSUE_TYPE_OPTIONS,
+  deliveryIssueResolutionLabel,
+  deliveryIssueStatusLabel,
+  deliveryIssueTypeLabel,
   deliveryStatusLabel,
   describeOrderActivity,
   formatAdminDate,
@@ -396,6 +407,26 @@ export function OrderDetailClient({
   const [resendTarget, setResendTarget] =
     useState<AdminOrderMessage | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [issues, setIssues] = useState<AdminDeliveryIssue[]>([]);
+  const [issuesStatus, setIssuesStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [issuesError, setIssuesError] = useState("");
+  const [issueType, setIssueType] =
+    useState<AdminDeliveryIssueType>("damaged");
+  const [issueDescription, setIssueDescription] = useState("");
+  const [issueResolution, setIssueResolution] =
+    useState<AdminDeliveryIssueResolution>("not_decided");
+  const [issueSaving, setIssueSaving] = useState(false);
+  const [editingIssueId, setEditingIssueId] = useState<string | null>(
+    null,
+  );
+  const [issueDeleteTarget, setIssueDeleteTarget] =
+    useState<AdminDeliveryIssue | null>(null);
+  const [deletingIssue, setDeletingIssue] = useState(false);
+  const [uploadingIssueId, setUploadingIssueId] = useState<string | null>(
+    null,
+  );
   const inFlight = useInFlightGuard();
 
   const load = useCallback(
@@ -436,6 +467,27 @@ export function OrderDetailClient({
     [orderNumber],
   );
 
+  const loadIssues = useCallback(async () => {
+    setIssuesStatus("loading");
+    setIssuesError("");
+
+    try {
+      const data = await adminFetch<AdminDeliveryIssueListResponse>(
+        `/admin/orders/${encodeURIComponent(orderNumber)}/issues`,
+      );
+
+      setIssues(data.issues);
+      setIssuesStatus("ready");
+    } catch (loadError) {
+      setIssuesError(
+        loadError instanceof Error
+          ? loadError.message
+          : "Unable to load delivery issues.",
+      );
+      setIssuesStatus("error");
+    }
+  }, [orderNumber]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -444,6 +496,7 @@ export function OrderDetailClient({
 
       if (!cancelled) {
         await load();
+        await loadIssues();
       }
     }
 
@@ -452,7 +505,7 @@ export function OrderDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [load, loadIssues]);
 
   async function changeStatus(target: AdminOrderStatus) {
     if (!inFlight.begin()) {
@@ -627,6 +680,226 @@ export function OrderDetailClient({
     await load({ quiet: true });
     notifyOrdersChanged();
     router.refresh();
+  }
+
+  function resetIssueForm() {
+    setEditingIssueId(null);
+    setIssueType("damaged");
+    setIssueDescription("");
+    setIssueResolution("not_decided");
+  }
+
+  function startEditingIssue(issue: AdminDeliveryIssue) {
+    setEditingIssueId(issue.id);
+    setIssueType(issue.type);
+    setIssueDescription(issue.description);
+    setIssueResolution(issue.resolution);
+  }
+
+  async function saveIssue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const description = issueDescription.trim();
+
+    if (!description) {
+      showToast("error", "Describe the issue first.");
+      return;
+    }
+
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    setIssueSaving(true);
+
+    try {
+      const base = `/admin/orders/${encodeURIComponent(
+        orderNumber,
+      )}/issues`;
+      const editing = editingIssueId !== null;
+
+      await adminFetch<AdminDeliveryIssue>(
+        editing ? `${base}/${editingIssueId}` : base,
+        {
+          method: editing ? "PATCH" : "POST",
+          json: {
+            type: issueType,
+            description,
+            resolution: issueResolution,
+          },
+        },
+      );
+
+      showToast(
+        "success",
+        editing ? "Delivery issue updated." : "Delivery issue added.",
+      );
+      resetIssueForm();
+      await loadIssues();
+    } catch (issueError) {
+      showToast(
+        "error",
+        friendlyApiError(
+          issueError,
+          "Unable to save the delivery issue.",
+          "You do not have permission to change delivery issues.",
+        ),
+      );
+    } finally {
+      inFlight.end();
+      setIssueSaving(false);
+    }
+  }
+
+  async function changeIssueStatus(issue: AdminDeliveryIssue) {
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    const nextStatus = issue.status === "open" ? "resolved" : "open";
+
+    try {
+      await adminFetch<AdminDeliveryIssue>(
+        `/admin/orders/${encodeURIComponent(
+          orderNumber,
+        )}/issues/${issue.id}`,
+        {
+          method: "PATCH",
+          json: { status: nextStatus },
+        },
+      );
+
+      showToast(
+        "success",
+        nextStatus === "resolved"
+          ? "Delivery issue resolved."
+          : "Delivery issue reopened.",
+      );
+      await loadIssues();
+    } catch (issueError) {
+      showToast(
+        "error",
+        friendlyApiError(
+          issueError,
+          "Unable to update the delivery issue.",
+          "You do not have permission to change delivery issues.",
+        ),
+      );
+    } finally {
+      inFlight.end();
+    }
+  }
+
+  async function deleteIssue() {
+    if (!issueDeleteTarget || !inFlight.begin()) {
+      return;
+    }
+
+    setDeletingIssue(true);
+
+    try {
+      await adminFetch(
+        `/admin/orders/${encodeURIComponent(
+          orderNumber,
+        )}/issues/${issueDeleteTarget.id}`,
+        { method: "DELETE" },
+      );
+
+      showToast("success", "Delivery issue deleted.");
+      setIssueDeleteTarget(null);
+      await loadIssues();
+    } catch (issueError) {
+      showToast(
+        "error",
+        friendlyApiError(
+          issueError,
+          "Unable to delete the delivery issue.",
+          "Only the owner can delete delivery issues.",
+        ),
+      );
+    } finally {
+      inFlight.end();
+      setDeletingIssue(false);
+      setIssueDeleteTarget(null);
+    }
+  }
+
+  async function uploadIssuePhotos(
+    issue: AdminDeliveryIssue,
+    files: FileList | null,
+  ) {
+    if (!files || files.length === 0 || uploadingIssueId) {
+      return;
+    }
+
+    const formData = new FormData();
+    const selected = Array.from(files).slice(0, 5);
+
+    for (const file of selected) {
+      formData.append("files", file);
+    }
+
+    setUploadingIssueId(issue.id);
+
+    try {
+      const uploaded = await adminUpload<AdminDeliveryIssuePhoto[]>(
+        `/admin/orders/${encodeURIComponent(
+          orderNumber,
+        )}/issues/${issue.id}/photos`,
+        formData,
+      );
+
+      showToast(
+        "success",
+        `${uploaded.length} photo${
+          uploaded.length === 1 ? "" : "s"
+        } added.`,
+      );
+      await loadIssues();
+    } catch (issueError) {
+      showToast(
+        "error",
+        friendlyApiError(
+          issueError,
+          "Unable to upload the photos.",
+          "You do not have permission to change delivery issues.",
+        ),
+      );
+    } finally {
+      setUploadingIssueId(null);
+    }
+  }
+
+  async function deleteIssuePhoto(
+    issue: AdminDeliveryIssue,
+    photo: AdminDeliveryIssuePhoto,
+  ) {
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    try {
+      await adminFetch(
+        `/admin/orders/${encodeURIComponent(
+          orderNumber,
+        )}/issues/${issue.id}/photos/${photo.id}`,
+        { method: "DELETE" },
+      );
+
+      showToast("success", "Photo removed.");
+      await loadIssues();
+    } catch (issueError) {
+      showToast(
+        "error",
+        friendlyApiError(
+          issueError,
+          "Unable to remove the photo.",
+          "You do not have permission to change delivery issues.",
+        ),
+      );
+    } finally {
+      inFlight.end();
+    }
   }
 
   async function resendMessage(message: AdminOrderMessage) {
@@ -1208,6 +1481,264 @@ export function OrderDetailClient({
           </Section>
 
           <Section
+            title="Delivery issues"
+            className="order-4 min-[1100px]:order-none"
+          >
+            <p className="mt-1 text-xs leading-5 text-stone-500">
+              Refunds are done in the Refunds section.
+            </p>
+
+            {issuesStatus === "loading" ? (
+              <p className="mt-3 text-sm text-stone-500" role="status">
+                Loading delivery issues...
+              </p>
+            ) : null}
+
+            {issuesStatus === "error" ? (
+              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                <p role="alert" className="text-sm text-red-700">
+                  {issuesError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadIssues()}
+                  className="mt-2 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : null}
+
+            {issuesStatus === "ready" && issues.length === 0 ? (
+              <p className="mt-3 text-sm text-stone-500">
+                No delivery issues reported.
+              </p>
+            ) : null}
+
+            {issuesStatus === "ready" && issues.length > 0 ? (
+              <ul className="mt-4 space-y-3">
+                {issues.map((issue) => (
+                  <li
+                    key={issue.id}
+                    className="rounded-lg border border-stone-200 px-3 py-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-stone-900">
+                          {deliveryIssueTypeLabel(issue.type)}
+                        </p>
+                        <p className="mt-0.5 text-xs text-stone-500">
+                          Added {formatAdminDate(issue.created_at)} by{" "}
+                          {issue.created_by?.name ||
+                            issue.created_by?.email ||
+                            "Admin"}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                          issue.status === "resolved"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {deliveryIssueStatusLabel(issue.status)}
+                      </span>
+                    </div>
+
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-stone-700">
+                      {issue.description}
+                    </p>
+                    <p className="mt-2 text-xs text-stone-500">
+                      Resolution:{" "}
+                      {deliveryIssueResolutionLabel(issue.resolution)}
+                      {issue.resolved_at
+                        ? ` · Resolved ${formatAdminDate(issue.resolved_at)}`
+                        : ""}
+                    </p>
+
+                    {issue.photos.length > 0 ? (
+                      <ul className="mt-3 flex flex-wrap gap-2">
+                        {issue.photos.map((photo) => (
+                          <li key={photo.id} className="relative">
+                            <Image
+                              src={
+                                resolveMediaImageSrc(photo.url) ?? photo.url
+                              }
+                              alt="Delivery issue photo"
+                              width={96}
+                              height={96}
+                              className="h-24 w-24 rounded-lg border border-stone-200 object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void deleteIssuePhoto(issue, photo)
+                              }
+                              className="mt-1 w-full rounded border border-stone-300 px-1 py-0.5 text-[11px] font-medium text-stone-600 hover:bg-stone-100"
+                            >
+                              Remove photo
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditingIssue(issue)}
+                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void changeIssueStatus(issue)}
+                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                      >
+                        {issue.status === "open" ? "Resolve" : "Reopen"}
+                      </button>
+                      <label className="cursor-pointer rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100">
+                        {uploadingIssueId === issue.id
+                          ? "Uploading..."
+                          : "Add photos"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          multiple
+                          className="sr-only"
+                          disabled={uploadingIssueId !== null}
+                          onChange={(event) => {
+                            const input = event.currentTarget;
+
+                            void uploadIssuePhotos(issue, input.files);
+                            input.value = "";
+                          }}
+                        />
+                      </label>
+                      {role === "owner" ? (
+                        <button
+                          type="button"
+                          onClick={() => setIssueDeleteTarget(issue)}
+                          className="rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                        >
+                          Delete
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <form
+              onSubmit={saveIssue}
+              className="mt-5 border-t border-stone-200 pt-4"
+            >
+              <h3 className="text-sm font-medium text-stone-900">
+                {editingIssueId ? "Edit delivery issue" : "Add a delivery issue"}
+              </h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="issue-type"
+                    className="block text-sm font-medium text-stone-800"
+                  >
+                    Type
+                  </label>
+                  <select
+                    id="issue-type"
+                    value={issueType}
+                    onChange={(event) =>
+                      setIssueType(
+                        event.target.value as AdminDeliveryIssueType,
+                      )
+                    }
+                    className={`${inputClass} mt-1`}
+                  >
+                    {DELIVERY_ISSUE_TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="issue-resolution"
+                    className="block text-sm font-medium text-stone-800"
+                  >
+                    Resolution
+                  </label>
+                  <select
+                    id="issue-resolution"
+                    value={issueResolution}
+                    onChange={(event) =>
+                      setIssueResolution(
+                        event.target.value as AdminDeliveryIssueResolution,
+                      )
+                    }
+                    className={`${inputClass} mt-1`}
+                  >
+                    {DELIVERY_ISSUE_RESOLUTION_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <label
+                  htmlFor="issue-description"
+                  className="block text-sm font-medium text-stone-800"
+                >
+                  Description
+                </label>
+                <textarea
+                  id="issue-description"
+                  rows={3}
+                  maxLength={2000}
+                  value={issueDescription}
+                  onChange={(event) =>
+                    setIssueDescription(event.target.value)
+                  }
+                  className={`${inputClass} mt-1`}
+                  placeholder="What happened, and what did the customer report?"
+                />
+                <p className="mt-1 text-xs text-stone-500">
+                  {issueDescription.length} of 2,000 characters
+                </p>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={issueSaving || !issueDescription.trim()}
+                  className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {issueSaving
+                    ? "Saving..."
+                    : editingIssueId
+                      ? "Save changes"
+                      : "Add issue"}
+                </button>
+                {editingIssueId ? (
+                  <button
+                    type="button"
+                    onClick={resetIssueForm}
+                    className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+                  >
+                    Cancel
+                  </button>
+                ) : null}
+              </div>
+            </form>
+          </Section>
+
+          <Section
             title="Messages sent"
             className="order-4 min-[1100px]:order-none"
           >
@@ -1705,6 +2236,22 @@ export function OrderDetailClient({
           if (resendTarget) {
             void resendMessage(resendTarget);
           }
+        }}
+      />
+
+      <ConfirmDialog
+        open={issueDeleteTarget !== null}
+        title="Delete this delivery issue?"
+        description="This removes the issue and its photos. This cannot be undone."
+        confirmLabel="Delete issue"
+        busy={deletingIssue}
+        onCancel={() => {
+          if (!deletingIssue) {
+            setIssueDeleteTarget(null);
+          }
+        }}
+        onConfirm={() => {
+          void deleteIssue();
         }}
       />
 

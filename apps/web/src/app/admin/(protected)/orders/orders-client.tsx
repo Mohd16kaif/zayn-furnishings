@@ -32,6 +32,13 @@ type OrderTab = {
   statuses: AdminOrderStatus[] | null;
 };
 
+const ATTENTION_LABELS: Record<string, string> = {
+  deliveries_unscheduled: "Paid orders with no delivery scheduled",
+  stale_pending: "Pending orders older than 24 hours",
+  delivery_issue: "Open delivery issues",
+  tax_pending: "Paid orders with a missing tax transaction",
+};
+
 const ORDER_TABS: OrderTab[] = [
   { id: "all", label: "All", statuses: null },
   { id: "paid", label: "New", statuses: ["paid"] },
@@ -77,6 +84,7 @@ export function OrdersClient() {
   const [activeTabId, setActiveTabId] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [attention, setAttention] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
@@ -106,6 +114,38 @@ export function OrdersClient() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const attentionParam = params.get("attention");
+
+      if (attentionParam && ATTENTION_LABELS[attentionParam]) {
+        setAttention(attentionParam);
+      }
+
+      const query = params.get("q");
+
+      if (query) {
+        setSearchInput(query);
+        setSearch(query);
+      }
+
+      const statusParam = params.get("status");
+
+      if (statusParam) {
+        const tab = ORDER_TABS.find(
+          (item) => item.statuses?.join(",") === statusParam,
+        );
+
+        if (tab) {
+          setActiveTabId(tab.id);
+        }
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const loadOrders = useCallback(async () => {
     setLoadStatus("loading");
     setError("");
@@ -123,6 +163,10 @@ export function OrdersClient() {
 
     if (search) {
       params.set("q", search);
+    }
+
+    if (attention) {
+      params.set("attention", attention);
     }
 
     if (dateFrom) {
@@ -153,7 +197,7 @@ export function OrdersClient() {
       );
       setLoadStatus("error");
     }
-  }, [activeTabId, search, dateFrom, dateTo, page]);
+  }, [activeTabId, search, attention, dateFrom, dateTo, page]);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,6 +233,7 @@ export function OrdersClient() {
   function resetFilters() {
     setSearchInput("");
     setSearch("");
+    setAttention("");
     setDateFrom("");
     setDateTo("");
     setPage(1);
@@ -198,7 +243,7 @@ export function OrdersClient() {
   const start =
     pagination.total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const end = Math.min(page * PAGE_SIZE, pagination.total);
-  const hasFilters = Boolean(search || dateFrom || dateTo);
+  const hasFilters = Boolean(search || attention || dateFrom || dateTo);
 
   return (
     <div>
@@ -336,6 +381,27 @@ export function OrdersClient() {
             </div>
           </div>
         </div>
+
+        {attention ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700">
+            <span>
+              Showing:{" "}
+              <strong className="font-medium text-stone-900">
+                {ATTENTION_LABELS[attention]}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setAttention("");
+                setPage(1);
+              }}
+              className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+            >
+              Clear
+            </button>
+          </div>
+        ) : null}
 
         <div className="mt-4 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
           {loadStatus === "loading" ? (

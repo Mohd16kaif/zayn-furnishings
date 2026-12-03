@@ -61,9 +61,12 @@ export type AdminDashboardRecentOrder = {
 };
 
 export type AdminDashboardNeedsAttention = {
-  new_orders_waiting: number;
-  stock_shortage_orders: number;
   deliveries_unscheduled: number;
+  low_or_out_of_stock: number;
+  stale_pending_orders: number;
+  open_delivery_issues: number;
+  tax_enabled: boolean;
+  tax_transactions_missing: number;
 };
 
 export type AdminDashboardBase = {

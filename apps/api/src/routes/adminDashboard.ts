@@ -14,9 +14,10 @@ import {
   eq,
   gt,
   gte,
-  ilike,
   inArray,
+  isNotNull,
   isNull,
+  lt,
   lte,
   notInArray,
   sql,
@@ -26,18 +27,23 @@ import { db } from "../db/client";
 import {
   customers,
   deliveries,
+  deliveryIssues,
   orders,
   payments,
   products,
 } from "../db/schema";
 import { sendError } from "../lib/adminCatalog";
+import {
+  DELIVERY_UNSCHEDULED_ORDER_STATUSES,
+  TAX_PENDING_ORDER_STATUSES,
+  stalePendingCutoff,
+} from "../lib/orderAttention";
+import { readStoreSettings } from "../lib/storeSettings";
 import { requireAdmin } from "../middleware/requireAdmin";
-import { STOCK_SHORTAGE_MARKER } from "./adminOrders";
 
 const DASHBOARD_LIST_LIMIT = 10;
 const RECENT_ORDER_LIMIT = 5;
 const UPCOMING_DELIVERY_DAYS = 7;
-const UNSCHEDULED_ORDER_STATUSES = ["paid", "processing"] as const;
 const UPCOMING_ORDER_STATUSES = [
   "paid",
   "processing",
@@ -97,37 +103,42 @@ adminDashboardRouter.get(
     );
 
     try {
+      const storeSettings = await readStoreSettings(db);
+      const taxMissingRowsPromise = storeSettings.tax_enabled
+        ? db
+            .select({ value: count() })
+            .from(orders)
+            .where(
+              and(
+                inArray(orders.status, TAX_PENDING_ORDER_STATUSES),
+                isNotNull(orders.stripeTaxCalculationId),
+                isNull(orders.stripeTaxTransactionId),
+              ),
+            )
+        : Promise.resolve([{ value: 0 }]);
+
       const [
-        newOrderRows,
-        stockShortageRows,
         unscheduledRows,
         lowStockRows,
         lowStockTotalRows,
         outOfStockRows,
         outOfStockTotalRows,
+        stalePendingRows,
+        openIssueRows,
+        taxMissingRows,
         upcomingRows,
         recentRows,
       ] = await Promise.all([
         db
           .select({ value: count() })
           .from(orders)
-          .where(eq(orders.status, "paid")),
-        db
-          .select({ value: count() })
-          .from(orders)
-          .where(
-            ilike(
-              orders.internalNotes,
-              `%${STOCK_SHORTAGE_MARKER}%`,
-            ),
-          ),
-        db
-          .select({ value: count() })
-          .from(orders)
           .leftJoin(deliveries, eq(deliveries.orderId, orders.id))
           .where(
             and(
-              inArray(orders.status, UNSCHEDULED_ORDER_STATUSES),
+              inArray(
+                orders.status,
+                DELIVERY_UNSCHEDULED_ORDER_STATUSES,
+              ),
               isNull(deliveries.scheduledDate),
             ),
           ),
@@ -163,6 +174,20 @@ adminDashboardRouter.get(
           .select({ value: count() })
           .from(products)
           .where(outOfStockCondition),
+        db
+          .select({ value: count() })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.status, "pending"),
+              lt(orders.createdAt, stalePendingCutoff(now)),
+            ),
+          ),
+        db
+          .select({ value: count() })
+          .from(deliveryIssues)
+          .where(eq(deliveryIssues.status, "open")),
+        taxMissingRowsPromise,
         db
           .select({
             orderNumber: orders.orderNumber,
@@ -204,14 +229,26 @@ adminDashboardRouter.get(
           .limit(RECENT_ORDER_LIMIT),
       ]);
 
+      const lowStockTotal = Number(lowStockTotalRows[0]?.value ?? 0);
+      const outOfStockTotal = Number(
+        outOfStockTotalRows[0]?.value ?? 0,
+      );
+
       const base: AdminDashboardBase = {
         needs_attention: {
-          new_orders_waiting: Number(newOrderRows[0]?.value ?? 0),
-          stock_shortage_orders: Number(
-            stockShortageRows[0]?.value ?? 0,
-          ),
           deliveries_unscheduled: Number(
             unscheduledRows[0]?.value ?? 0,
+          ),
+          low_or_out_of_stock: lowStockTotal + outOfStockTotal,
+          stale_pending_orders: Number(
+            stalePendingRows[0]?.value ?? 0,
+          ),
+          open_delivery_issues: Number(
+            openIssueRows[0]?.value ?? 0,
+          ),
+          tax_enabled: storeSettings.tax_enabled,
+          tax_transactions_missing: Number(
+            taxMissingRows[0]?.value ?? 0,
           ),
         },
         low_stock: {
@@ -222,7 +259,7 @@ adminDashboardRouter.get(
             stock_qty: row.stockQty,
             threshold: row.threshold,
           })),
-          total: Number(lowStockTotalRows[0]?.value ?? 0),
+          total: lowStockTotal,
         },
         out_of_stock: {
           items: outOfStockRows.map((row) => ({
@@ -232,7 +269,7 @@ adminDashboardRouter.get(
             stock_qty: row.stockQty,
             threshold: row.threshold,
           })),
-          total: Number(outOfStockTotalRows[0]?.value ?? 0),
+          total: outOfStockTotal,
         },
         upcoming_deliveries: upcomingRows.map((row) => ({
           order_number: row.orderNumber,

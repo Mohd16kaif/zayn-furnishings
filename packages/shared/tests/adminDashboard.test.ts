@@ -15,9 +15,12 @@ const NOW = new Date("2026-11-17T12:00:00.000Z");
 function baseDashboard(): AdminDashboardBase {
   return {
     needs_attention: {
-      new_orders_waiting: 2,
-      stock_shortage_orders: 1,
       deliveries_unscheduled: 3,
+      low_or_out_of_stock: 2,
+      stale_pending_orders: 1,
+      open_delivery_issues: 1,
+      tax_enabled: false,
+      tax_transactions_missing: 0,
     },
     low_stock: { items: [], total: 0 },
     out_of_stock: { items: [], total: 0 },
@@ -169,7 +172,7 @@ describe("dashboard response shape by role", () => {
     );
 
     expect(response).toMatchObject(ownerMetrics());
-    expect(response.needs_attention.new_orders_waiting).toBe(2);
+    expect(response.needs_attention.deliveries_unscheduled).toBe(3);
   });
 
   it("omits owner-only keys entirely for staff", () => {

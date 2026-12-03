@@ -20,6 +20,10 @@ import {
   AdminToast,
   useAdminToast,
 } from "@/components/admin/admin-toast";
+import {
+  Skeleton,
+  SkeletonRegion,
+} from "@/components/design/skeleton";
 
 type LoadStatus = "loading" | "ready" | "error";
 
@@ -198,16 +202,13 @@ function DashboardSkeleton() {
     <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {Array.from({ length: 5 }, (_, index) => (
-          <div
-            key={index}
-            className={`${CARD_CLASS} h-28 animate-pulse bg-stone-100`}
-          />
+          <Skeleton key={index} className={`${CARD_CLASS} h-28`} />
         ))}
       </div>
-      <div className={`${CARD_CLASS} h-48 animate-pulse bg-stone-100`} />
+      <Skeleton className={`${CARD_CLASS} h-48`} />
       <div className="grid gap-6 xl:grid-cols-2">
-        <div className={`${CARD_CLASS} h-64 animate-pulse bg-stone-100`} />
-        <div className={`${CARD_CLASS} h-64 animate-pulse bg-stone-100`} />
+        <Skeleton className={`${CARD_CLASS} h-64`} />
+        <Skeleton className={`${CARD_CLASS} h-64`} />
       </div>
     </div>
   );
@@ -314,7 +315,9 @@ export function DashboardClient() {
       <div>
         {header}
         <div className="mt-8">
-          <DashboardSkeleton />
+          <SkeletonRegion active label="Loading dashboard">
+            <DashboardSkeleton />
+          </SkeletonRegion>
         </div>
       </div>
     );
@@ -350,10 +353,44 @@ export function DashboardClient() {
       data.refunded_last_24h_cents !== undefined &&
       data.refunded_last_7d_cents !== undefined,
   );
-  const attentionTotal =
-    data.needs_attention.new_orders_waiting +
-    data.needs_attention.stock_shortage_orders +
-    data.needs_attention.deliveries_unscheduled;
+  const attentionRows = [
+    {
+      label: "Paid orders with no delivery scheduled",
+      count: data.needs_attention.deliveries_unscheduled,
+      href: "/admin/orders?attention=deliveries_unscheduled",
+    },
+    {
+      label: "Products out of stock or low stock",
+      count: data.needs_attention.low_or_out_of_stock,
+      href: "/admin/products?low_stock=true&status=active",
+    },
+    {
+      label: "Pending orders older than 24 hours",
+      count: data.needs_attention.stale_pending_orders,
+      href: "/admin/orders?attention=stale_pending",
+    },
+    {
+      label: "Open delivery issues",
+      count: data.needs_attention.open_delivery_issues,
+      href: "/admin/orders?attention=delivery_issue",
+    },
+    ...(data.needs_attention.tax_enabled
+      ? [
+          {
+            label: "Paid orders with a missing tax transaction",
+            count: data.needs_attention.tax_transactions_missing,
+            href: "/admin/orders?attention=tax_pending",
+          },
+        ]
+      : []),
+  ];
+  const attentionTotal = attentionRows.reduce(
+    (total, row) => total + row.count,
+    0,
+  );
+  const visibleAttentionRows = attentionRows.filter(
+    (row) => row.count > 0,
+  );
 
   return (
     <div>
@@ -397,33 +434,20 @@ export function DashboardClient() {
 
       <section className={`${CARD_CLASS} mt-6`}>
         <h2 className="text-base font-semibold text-stone-900">
-          Needs your attention
+          Needs attention
         </h2>
 
         {attentionTotal === 0 ? (
           <p className="mt-3 text-sm text-stone-600">
-            Nothing needs your attention right now.
+            Nothing needs your attention.
           </p>
         ) : (
           <ul className="mt-4 divide-y divide-stone-100">
-            {[
-              {
-                label: "New orders waiting",
-                count: data.needs_attention.new_orders_waiting,
-              },
-              {
-                label: "Stock shortage orders",
-                count: data.needs_attention.stock_shortage_orders,
-              },
-              {
-                label: "Unscheduled deliveries",
-                count: data.needs_attention.deliveries_unscheduled,
-              },
-            ].map((row) => (
+            {visibleAttentionRows.map((row) => (
               <li key={row.label}>
                 <Link
                   className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-stone-700 hover:text-stone-900"
-                  href="/admin/orders"
+                  href={row.href}
                 >
                   <span>{row.label}</span>
                   <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-800">

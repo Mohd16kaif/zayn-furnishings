@@ -12,13 +12,18 @@ import {
 import path from "node:path";
 import { env } from "../config/env";
 
-export const MEDIA_FOLDERS = ["products", "content", "categories"] as const;
+export const MEDIA_FOLDERS = [
+  "products",
+  "content",
+  "categories",
+  "delivery-issues",
+] as const;
 
 const OWNER_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const MEDIA_PATH_PATTERN =
-  /^(products|content|categories)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/i;
+  /^(products|content|categories|delivery-issues)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/i;
 
 export interface MediaStorage {
   put(path: string, buffer: Buffer, contentType: string): Promise<void>;
@@ -29,8 +34,8 @@ export interface MediaStorage {
 
 /**
  * True only for a valid owner directory exactly one level under one of the
- * three media folders, for example `products/<uuid>`. MEDIA_DIR itself and
- * the three top-level folders never match.
+ * media folders, for example `products/<uuid>`. MEDIA_DIR itself and the
+ * top-level folders never match.
  */
 export function isMediaOwnerDirectory(relativePath: string): boolean {
   if (

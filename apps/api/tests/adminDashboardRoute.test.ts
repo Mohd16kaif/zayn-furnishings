@@ -107,9 +107,8 @@ function businessRows() {
 }
 
 function seedBaseQueries() {
-  state.ordersResults.push([{ value: 2 }]);
-  state.ordersResults.push([{ value: 1 }]);
   state.ordersResults.push([{ value: 3 }]);
+  state.ordersResults.push([{ value: 1 }]);
   state.ordersResults.push([
     {
       orderNumber: "ZF-100002",
@@ -231,9 +230,12 @@ describe("GET /admin/dashboard", () => {
 
     expect(response.status).toBe(200);
     expect(body.needs_attention).toEqual({
-      new_orders_waiting: 2,
-      stock_shortage_orders: 1,
       deliveries_unscheduled: 3,
+      low_or_out_of_stock: 2,
+      stale_pending_orders: 1,
+      open_delivery_issues: 0,
+      tax_enabled: false,
+      tax_transactions_missing: 0,
     });
     expect(body.low_stock.total).toBe(1);
     expect(body.low_stock.items[0]).toMatchObject({

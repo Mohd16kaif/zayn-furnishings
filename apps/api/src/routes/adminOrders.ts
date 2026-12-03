@@ -13,12 +13,15 @@ import {
 import { randomUUID } from "node:crypto";
 import {
   and,
+  asc,
   count,
   desc,
   eq,
   gte,
   ilike,
   inArray,
+  isNotNull,
+  isNull,
   lt,
   ne,
   or,
@@ -35,6 +38,8 @@ import {
   auditLog,
   customers,
   deliveries,
+  deliveryIssuePhotos,
+  deliveryIssues,
   notificationsLog,
   orderItems,
   orders,
@@ -61,6 +66,20 @@ import {
   sendValidationError,
   writeAudit,
 } from "../lib/adminCatalog";
+import {
+  createImageUploadLimiter,
+  createImageUploadMiddleware,
+  deleteImageObjects,
+  detectImageType,
+  processImage,
+  uploadImageObject,
+} from "../lib/imagePipeline";
+import { resolveMediaUrl } from "../lib/mediaUrls";
+import {
+  DELIVERY_UNSCHEDULED_ORDER_STATUSES,
+  TAX_PENDING_ORDER_STATUSES,
+  stalePendingCutoff,
+} from "../lib/orderAttention";
 import {
   REFUNDABLE_ORDER_STATUSES,
   applyRefundState,
@@ -182,10 +201,18 @@ const statusListSchema = z
     );
   }, `Status must be one or more of: ${ORDER_STATUSES.join(", ")}.`);
 
+const orderAttentionSchema = z.enum([
+  "deliveries_unscheduled",
+  "stale_pending",
+  "delivery_issue",
+  "tax_pending",
+]);
+
 const orderListQuerySchema = z
   .object({
     status: statusListSchema.optional(),
     q: z.string().trim().max(200).optional(),
+    attention: orderAttentionSchema.optional(),
     date_from: dateOnlySchema.optional(),
     date_to: dateOnlySchema.optional(),
     page: z.coerce.number().int().min(1).default(1),
@@ -254,6 +281,64 @@ const refundRequestSchema = z
     restock: z.boolean().default(false),
   })
   .strict();
+
+const DELIVERY_ISSUE_TYPES = [
+  "damaged",
+  "missing_part",
+  "wrong_item",
+  "late",
+  "other",
+] as const;
+const DELIVERY_ISSUE_RESOLUTIONS = [
+  "not_decided",
+  "repair",
+  "replacement_part",
+  "re_delivery",
+  "partial_refund",
+  "full_refund",
+  "other",
+] as const;
+const DELIVERY_ISSUE_STATUSES = ["open", "resolved"] as const;
+const MAX_ISSUE_PHOTOS = 5;
+
+const deliveryIssueCreateSchema = z.object({
+  type: z.enum(DELIVERY_ISSUE_TYPES),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Describe the issue.")
+    .max(2000, "Keep the description to 2,000 characters or fewer."),
+  resolution: z.enum(DELIVERY_ISSUE_RESOLUTIONS).default("not_decided"),
+});
+
+const deliveryIssueUpdateSchema = z
+  .object({
+    type: z.enum(DELIVERY_ISSUE_TYPES).optional(),
+    description: z
+      .string()
+      .trim()
+      .min(1, "Describe the issue.")
+      .max(2000, "Keep the description to 2,000 characters or fewer.")
+      .optional(),
+    resolution: z.enum(DELIVERY_ISSUE_RESOLUTIONS).optional(),
+    status: z.enum(DELIVERY_ISSUE_STATUSES).optional(),
+  })
+  .refine(
+    (value) => Object.keys(value).length > 0,
+    "Choose at least one change.",
+  );
+
+const issuePhotoUploadLimiter = createImageUploadLimiter(
+  "Too many photo uploads. Please wait a few minutes and try again.",
+);
+
+const uploadIssuePhotos = createImageUploadMiddleware({
+  field: "files",
+  maxFiles: MAX_ISSUE_PHOTOS,
+  fileSizeMessage: "Each photo must be 8 MB or smaller.",
+  countMessage: `You can upload up to ${MAX_ISSUE_PHOTOS} photos at a time using the "files" field.`,
+  genericMessage: "The photos could not be uploaded. Please try again.",
+});
 
 const refundRateLimiter = rateLimit({
   windowMs: REFUND_RATE_LIMIT_WINDOW_MS,
@@ -357,6 +442,122 @@ function serializeDelivery(delivery: typeof deliveries.$inferSelect) {
   };
 }
 
+type DeliveryIssueRow = typeof deliveryIssues.$inferSelect;
+type DeliveryIssuePhotoRow = typeof deliveryIssuePhotos.$inferSelect;
+
+function serializeDeliveryIssuePhoto(photo: DeliveryIssuePhotoRow) {
+  return {
+    id: photo.id,
+    url: resolveMediaUrl(photo.storagePath, photo.url) ?? photo.url,
+    sort_order: photo.sortOrder,
+    created_at: photo.createdAt,
+  };
+}
+
+function serializeDeliveryIssue(
+  issue: DeliveryIssueRow,
+  creator: { email: string | null; name: string | null } | null,
+  photos: DeliveryIssuePhotoRow[],
+) {
+  return {
+    id: issue.id,
+    type: issue.type,
+    description: issue.description,
+    resolution: issue.resolution,
+    status: issue.status,
+    created_at: issue.createdAt,
+    updated_at: issue.updatedAt,
+    resolved_at: issue.resolvedAt,
+    created_by: creator
+      ? { name: creator.name ?? null, email: creator.email ?? null }
+      : null,
+    photos: photos.map(serializeDeliveryIssuePhoto),
+  };
+}
+
+async function loadDeliveryIssues(orderId: string) {
+  if (!db) {
+    return [];
+  }
+
+  const rows = await db
+    .select({
+      issue: deliveryIssues,
+      creatorEmail: adminUsers.email,
+      creatorName: adminUsers.name,
+    })
+    .from(deliveryIssues)
+    .leftJoin(
+      adminUsers,
+      eq(deliveryIssues.createdByAdminId, adminUsers.id),
+    )
+    .where(eq(deliveryIssues.orderId, orderId))
+    .orderBy(desc(deliveryIssues.createdAt));
+  const issueIds = rows.map((row) => row.issue.id);
+  const photos =
+    issueIds.length > 0
+      ? await db
+          .select()
+          .from(deliveryIssuePhotos)
+          .where(inArray(deliveryIssuePhotos.issueId, issueIds))
+          .orderBy(
+            asc(deliveryIssuePhotos.sortOrder),
+            asc(deliveryIssuePhotos.createdAt),
+          )
+      : [];
+  const photosByIssue = new Map<string, DeliveryIssuePhotoRow[]>();
+
+  for (const photo of photos) {
+    const list = photosByIssue.get(photo.issueId) ?? [];
+
+    list.push(photo);
+    photosByIssue.set(photo.issueId, list);
+  }
+
+  return rows.map((row) =>
+    serializeDeliveryIssue(
+      row.issue,
+      row.creatorEmail || row.creatorName
+        ? { email: row.creatorEmail, name: row.creatorName }
+        : null,
+      photosByIssue.get(row.issue.id) ?? [],
+    ),
+  );
+}
+
+async function findOrderForIssue(orderNumber: string) {
+  if (!db) {
+    return null;
+  }
+
+  const [order] = await db
+    .select({ id: orders.id, orderNumber: orders.orderNumber })
+    .from(orders)
+    .where(eq(orders.orderNumber, orderNumber))
+    .limit(1);
+
+  return order ?? null;
+}
+
+async function findDeliveryIssue(orderId: string, issueId: string) {
+  if (!db) {
+    return null;
+  }
+
+  const [issue] = await db
+    .select()
+    .from(deliveryIssues)
+    .where(
+      and(
+        eq(deliveryIssues.id, issueId),
+        eq(deliveryIssues.orderId, orderId),
+      ),
+    )
+    .limit(1);
+
+  return issue ?? null;
+}
+
 export const adminOrdersRouter = Router();
 
 adminOrdersRouter.use(requireAdmin);
@@ -378,6 +579,7 @@ adminOrdersRouter.get(
 
     const {
       q,
+      attention,
       date_from,
       date_to,
       page,
@@ -391,8 +593,36 @@ adminOrdersRouter.get(
 
       if (statuses.length > 0) {
         conditions.push(inArray(orders.status, statuses));
-      } else {
+      } else if (!attention) {
         conditions.push(ne(orders.status, "pending"));
+      }
+
+      if (attention === "deliveries_unscheduled") {
+        conditions.push(
+          inArray(orders.status, DELIVERY_UNSCHEDULED_ORDER_STATUSES),
+          isNull(deliveries.scheduledDate),
+        );
+      } else if (attention === "stale_pending") {
+        conditions.push(
+          eq(orders.status, "pending"),
+          lt(orders.createdAt, stalePendingCutoff()),
+        );
+      } else if (attention === "delivery_issue") {
+        conditions.push(
+          inArray(
+            orders.id,
+            db
+              .select({ orderId: deliveryIssues.orderId })
+              .from(deliveryIssues)
+              .where(eq(deliveryIssues.status, "open")),
+          ),
+        );
+      } else if (attention === "tax_pending") {
+        conditions.push(
+          inArray(orders.status, TAX_PENDING_ORDER_STATUSES),
+          isNotNull(orders.stripeTaxCalculationId),
+          isNull(orders.stripeTaxTransactionId),
+        );
       }
 
       if (date_from) {
@@ -415,7 +645,7 @@ adminOrdersRouter.get(
         ];
         const digits = q.replace(/\D/g, "");
 
-        if (digits.length >= 3) {
+        if (digits.length >= 4) {
           const digitTerm = `%${escapeLikePattern(digits)}%`;
           searchConditions.push(
             sql`regexp_replace(coalesce(${orders.shippingPhone}, ''), '[^0-9]', '', 'g') like ${digitTerm}`,
@@ -451,6 +681,7 @@ adminOrdersRouter.get(
           .select({ value: count() })
           .from(orders)
           .leftJoin(customers, eq(orders.customerId, customers.id))
+          .leftJoin(deliveries, eq(deliveries.orderId, orders.id))
           .where(where),
         db
           .select({ status: orders.status, value: count() })
@@ -1440,6 +1671,557 @@ adminOrdersRouter.post(
       });
     } catch (error) {
       sendError(res, error, "Failed to resend the email");
+    }
+  },
+);
+
+adminOrdersRouter.get(
+  "/orders/:orderNumber/issues",
+  async (req: Request, res: Response) => {
+    const orderNumber = readOrderNumber(req, res);
+
+    if (!orderNumber) {
+      return;
+    }
+
+    if (!db) {
+      res.status(500).json({ error: "Database is not configured" });
+      return;
+    }
+
+    try {
+      const order = await findOrderForIssue(orderNumber);
+
+      if (!order) {
+        throw new HttpError(404, "Order not found.");
+      }
+
+      res.set("Cache-Control", "no-store");
+      res.json({ issues: await loadDeliveryIssues(order.id) });
+    } catch (error) {
+      sendError(res, error, "Failed to load delivery issues");
+    }
+  },
+);
+
+adminOrdersRouter.post(
+  "/orders/:orderNumber/issues",
+  async (req: Request, res: Response) => {
+    const orderNumber = readOrderNumber(req, res);
+
+    if (!orderNumber) {
+      return;
+    }
+
+    const parsed = deliveryIssueCreateSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    if (!db) {
+      res.status(500).json({ error: "Database is not configured" });
+      return;
+    }
+
+    const admin = req.admin!;
+
+    try {
+      const order = await findOrderForIssue(orderNumber);
+
+      if (!order) {
+        throw new HttpError(404, "Order not found.");
+      }
+
+      const issue = await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(deliveryIssues)
+          .values({
+            orderId: order.id,
+            type: parsed.data.type,
+            description: parsed.data.description,
+            resolution: parsed.data.resolution,
+            status: "open",
+            createdByAdminId: admin.id,
+          })
+          .returning();
+
+        await writeAudit(tx, {
+          adminUserId: admin.id,
+          action: "order.delivery_issue_created",
+          entity: "order",
+          entityId: order.id,
+          details: {
+            order_number: order.orderNumber,
+            issue_id: created.id,
+            type: created.type,
+            resolution: created.resolution,
+            status: created.status,
+          },
+        });
+
+        return created;
+      });
+      const issues = await loadDeliveryIssues(order.id);
+      const serialized = issues.find((item) => item.id === issue.id);
+
+      res.status(201).json(serialized ?? null);
+    } catch (error) {
+      sendError(res, error, "Failed to add the delivery issue");
+    }
+  },
+);
+
+adminOrdersRouter.patch(
+  "/orders/:orderNumber/issues/:issueId",
+  async (req: Request, res: Response) => {
+    const orderNumber = readOrderNumber(req, res);
+
+    if (!orderNumber) {
+      return;
+    }
+
+    const issueId = z.string().uuid().safeParse(req.params.issueId);
+
+    if (!issueId.success) {
+      res.status(400).json({ error: "A valid issue id is required." });
+      return;
+    }
+
+    const parsed = deliveryIssueUpdateSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    if (!db) {
+      res.status(500).json({ error: "Database is not configured" });
+      return;
+    }
+
+    const admin = req.admin!;
+
+    try {
+      const order = await findOrderForIssue(orderNumber);
+
+      if (!order) {
+        throw new HttpError(404, "Order not found.");
+      }
+
+      const existing = await findDeliveryIssue(order.id, issueId.data);
+
+      if (!existing) {
+        throw new HttpError(404, "Delivery issue not found.");
+      }
+
+      const nextType = parsed.data.type ?? existing.type;
+      const nextDescription =
+        parsed.data.description ?? existing.description;
+      const nextResolution =
+        parsed.data.resolution ?? existing.resolution;
+      const nextStatus = parsed.data.status ?? existing.status;
+      const nextResolvedAt =
+        nextStatus === "resolved"
+          ? (existing.resolvedAt ?? new Date())
+          : null;
+      const changedFields: string[] = [];
+
+      if (nextType !== existing.type) {
+        changedFields.push("type");
+      }
+      if (nextDescription !== existing.description) {
+        changedFields.push("description");
+      }
+      if (nextResolution !== existing.resolution) {
+        changedFields.push("resolution");
+      }
+      if (nextStatus !== existing.status) {
+        changedFields.push("status");
+      }
+
+      await db.transaction(async (tx) => {
+        if (changedFields.length > 0) {
+          await tx
+            .update(deliveryIssues)
+            .set({
+              type: nextType,
+              description: nextDescription,
+              resolution: nextResolution,
+              status: nextStatus,
+              resolvedAt: nextResolvedAt,
+              updatedAt: new Date(),
+            })
+            .where(eq(deliveryIssues.id, existing.id));
+
+          await writeAudit(tx, {
+            adminUserId: admin.id,
+            action: "order.delivery_issue_updated",
+            entity: "order",
+            entityId: order.id,
+            details: {
+              order_number: order.orderNumber,
+              issue_id: existing.id,
+              changed_fields: changedFields,
+              before: {
+                type: existing.type,
+                description: existing.description,
+                resolution: existing.resolution,
+                status: existing.status,
+                resolved_at: existing.resolvedAt,
+              },
+              after: {
+                type: nextType,
+                description: nextDescription,
+                resolution: nextResolution,
+                status: nextStatus,
+                resolved_at: nextResolvedAt,
+              },
+            },
+          });
+        }
+      });
+
+      const issues = await loadDeliveryIssues(order.id);
+      const serialized = issues.find((item) => item.id === existing.id);
+
+      res.json(serialized ?? null);
+    } catch (error) {
+      sendError(res, error, "Failed to update the delivery issue");
+    }
+  },
+);
+
+adminOrdersRouter.delete(
+  "/orders/:orderNumber/issues/:issueId",
+  async (req: Request, res: Response) => {
+    if (req.admin?.role !== "owner") {
+      res.status(403).json({
+        error: "Only the owner can delete delivery issues.",
+      });
+      return;
+    }
+
+    const orderNumber = readOrderNumber(req, res);
+
+    if (!orderNumber) {
+      return;
+    }
+
+    const issueId = z.string().uuid().safeParse(req.params.issueId);
+
+    if (!issueId.success) {
+      res.status(400).json({ error: "A valid issue id is required." });
+      return;
+    }
+
+    if (!db) {
+      res.status(500).json({ error: "Database is not configured" });
+      return;
+    }
+
+    const admin = req.admin!;
+
+    try {
+      const order = await findOrderForIssue(orderNumber);
+
+      if (!order) {
+        throw new HttpError(404, "Order not found.");
+      }
+
+      const existing = await findDeliveryIssue(order.id, issueId.data);
+
+      if (!existing) {
+        throw new HttpError(404, "Delivery issue not found.");
+      }
+
+      const photos = await db
+        .select({ storagePath: deliveryIssuePhotos.storagePath })
+        .from(deliveryIssuePhotos)
+        .where(eq(deliveryIssuePhotos.issueId, existing.id));
+
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(deliveryIssues)
+          .where(eq(deliveryIssues.id, existing.id));
+
+        await writeAudit(tx, {
+          adminUserId: admin.id,
+          action: "order.delivery_issue_deleted",
+          entity: "order",
+          entityId: order.id,
+          details: {
+            order_number: order.orderNumber,
+            issue_id: existing.id,
+            type: existing.type,
+            status: existing.status,
+            photo_count: photos.length,
+          },
+        });
+      });
+
+      await deleteImageObjects(
+        photos
+          .map((photo) => photo.storagePath)
+          .filter((path): path is string => Boolean(path)),
+        "delivery issue photos",
+      );
+
+      res.json({ ok: true });
+    } catch (error) {
+      sendError(res, error, "Failed to delete the delivery issue");
+    }
+  },
+);
+
+adminOrdersRouter.post(
+  "/orders/:orderNumber/issues/:issueId/photos",
+  issuePhotoUploadLimiter,
+  uploadIssuePhotos,
+  async (req: Request, res: Response) => {
+    const orderNumber = readOrderNumber(req, res);
+
+    if (!orderNumber) {
+      return;
+    }
+
+    const issueId = z.string().uuid().safeParse(req.params.issueId);
+
+    if (!issueId.success) {
+      res.status(400).json({ error: "A valid issue id is required." });
+      return;
+    }
+
+    if (!db) {
+      res.status(500).json({ error: "Database is not configured" });
+      return;
+    }
+
+    const files = Array.isArray(req.files) ? req.files : [];
+
+    if (files.length === 0) {
+      res.status(400).json({ error: "Choose at least one photo to upload." });
+      return;
+    }
+
+    const admin = req.admin!;
+
+    try {
+      const order = await findOrderForIssue(orderNumber);
+
+      if (!order) {
+        throw new HttpError(404, "Order not found.");
+      }
+
+      const issue = await findDeliveryIssue(order.id, issueId.data);
+
+      if (!issue) {
+        throw new HttpError(404, "Delivery issue not found.");
+      }
+
+      const [existingCount] = await db
+        .select({ value: count() })
+        .from(deliveryIssuePhotos)
+        .where(eq(deliveryIssuePhotos.issueId, issue.id));
+      const currentCount = Number(existingCount?.value ?? 0);
+
+      if (currentCount + files.length > MAX_ISSUE_PHOTOS) {
+        const remaining = Math.max(0, MAX_ISSUE_PHOTOS - currentCount);
+
+        res.status(409).json({
+          error: `A delivery issue can have up to ${MAX_ISSUE_PHOTOS} photos. It already has ${currentCount}, so you can add ${remaining} more.`,
+        });
+        return;
+      }
+
+      for (const file of files) {
+        if (!detectImageType(file.buffer)) {
+          res.status(400).json({
+            error: `"${file.originalname}" is not a JPG, PNG, or WebP image.`,
+          });
+          return;
+        }
+      }
+
+      const uploaded: Array<{ path: string; url: string }> = [];
+
+      try {
+        for (const file of files) {
+          let processed: Buffer;
+
+          try {
+            processed = await processImage(file.buffer);
+          } catch {
+            throw new HttpError(
+              400,
+              `"${file.originalname}" could not be processed as an image. Please try a different file.`,
+            );
+          }
+
+          uploaded.push(
+            await uploadImageObject({
+              folder: "delivery-issues",
+              ownerId: issue.id,
+              buffer: processed,
+              errorMessage:
+                "We could not save one of the photos. Please try again.",
+            }),
+          );
+        }
+
+        const inserted = await db.transaction(async (tx) => {
+          const [locked] = await tx
+            .select({ id: deliveryIssues.id })
+            .from(deliveryIssues)
+            .where(eq(deliveryIssues.id, issue.id))
+            .for("update");
+
+          if (!locked) {
+            throw new HttpError(404, "Delivery issue not found.");
+          }
+
+          const [countRow] = await tx
+            .select({ value: count() })
+            .from(deliveryIssuePhotos)
+            .where(eq(deliveryIssuePhotos.issueId, issue.id));
+          const total = Number(countRow?.value ?? 0);
+
+          if (total + uploaded.length > MAX_ISSUE_PHOTOS) {
+            const remaining = Math.max(
+              0,
+              MAX_ISSUE_PHOTOS - total,
+            );
+
+            throw new HttpError(
+              409,
+              `A delivery issue can have up to ${MAX_ISSUE_PHOTOS} photos. It already has ${total}, so you can add ${remaining} more.`,
+            );
+          }
+
+          const rows = await tx
+            .insert(deliveryIssuePhotos)
+            .values(
+              uploaded.map((item, index) => ({
+                issueId: issue.id,
+                url: item.url,
+                storagePath: item.path,
+                sortOrder: total + index,
+              })),
+            )
+            .returning();
+
+          await writeAudit(tx, {
+            adminUserId: admin.id,
+            action: "order.delivery_issue_photo_added",
+            entity: "order",
+            entityId: order.id,
+            details: {
+              order_number: order.orderNumber,
+              issue_id: issue.id,
+              count: rows.length,
+            },
+          });
+
+          return rows;
+        });
+
+        res.status(201).json(inserted.map(serializeDeliveryIssuePhoto));
+      } catch (error) {
+        await deleteImageObjects(
+          uploaded.map((item) => item.path),
+          "delivery issue photos",
+        );
+        throw error;
+      }
+    } catch (error) {
+      sendError(res, error, "Failed to upload delivery issue photos");
+    }
+  },
+);
+
+adminOrdersRouter.delete(
+  "/orders/:orderNumber/issues/:issueId/photos/:photoId",
+  async (req: Request, res: Response) => {
+    const orderNumber = readOrderNumber(req, res);
+
+    if (!orderNumber) {
+      return;
+    }
+
+    const issueId = z.string().uuid().safeParse(req.params.issueId);
+    const photoId = z.string().uuid().safeParse(req.params.photoId);
+
+    if (!issueId.success || !photoId.success) {
+      res
+        .status(400)
+        .json({ error: "Valid issue and photo ids are required." });
+      return;
+    }
+
+    if (!db) {
+      res.status(500).json({ error: "Database is not configured" });
+      return;
+    }
+
+    const admin = req.admin!;
+
+    try {
+      const order = await findOrderForIssue(orderNumber);
+
+      if (!order) {
+        throw new HttpError(404, "Order not found.");
+      }
+
+      const issue = await findDeliveryIssue(order.id, issueId.data);
+
+      if (!issue) {
+        throw new HttpError(404, "Delivery issue not found.");
+      }
+
+      const [photo] = await db
+        .select()
+        .from(deliveryIssuePhotos)
+        .where(
+          and(
+            eq(deliveryIssuePhotos.id, photoId.data),
+            eq(deliveryIssuePhotos.issueId, issue.id),
+          ),
+        )
+        .limit(1);
+
+      if (!photo) {
+        throw new HttpError(404, "Photo not found.");
+      }
+
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(deliveryIssuePhotos)
+          .where(eq(deliveryIssuePhotos.id, photo.id));
+
+        await writeAudit(tx, {
+          adminUserId: admin.id,
+          action: "order.delivery_issue_photo_deleted",
+          entity: "order",
+          entityId: order.id,
+          details: {
+            order_number: order.orderNumber,
+            issue_id: issue.id,
+            photo_id: photo.id,
+          },
+        });
+      });
+
+      if (photo.storagePath) {
+        await deleteImageObjects(
+          [photo.storagePath],
+          "delivery issue photos",
+        );
+      }
+
+      res.json({ ok: true });
+    } catch (error) {
+      sendError(res, error, "Failed to delete the delivery issue photo");
     }
   },
 );

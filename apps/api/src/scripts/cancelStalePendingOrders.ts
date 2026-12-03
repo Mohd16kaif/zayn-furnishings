@@ -1,9 +1,8 @@
 import { and, eq, lt } from "drizzle-orm";
 import { connection, db } from "../db/client";
 import { auditLog, orders } from "../db/schema";
+import { STALE_PENDING_AFTER_MS } from "../lib/orderAttention";
 import { stripe } from "../lib/stripe";
-
-const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 async function main(): Promise<void> {
   if (!db) {
@@ -13,7 +12,7 @@ async function main(): Promise<void> {
   }
 
   const dryRun = process.argv.includes("--dry-run");
-  const cutoff = new Date(Date.now() - STALE_AFTER_MS);
+  const cutoff = new Date(Date.now() - STALE_PENDING_AFTER_MS);
   const staleOrders = await db
     .select({
       id: orders.id,
