@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { IS_STAGING } from "@/lib/appEnv";
+import { BRAND } from "@/config/brand";
 import { isPagePublished, type PublishedPageKey } from "@/config/pages";
 
-export const SITE_NAME = "Zayn Furnishings";
-export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
-).replace(/\/+$/, "");
+export const SITE_NAME = BRAND.name;
+export const SITE_URL = BRAND.siteUrl;
 
 export const TITLE_TEMPLATE = `%s | ${SITE_NAME}`;
 export const MAX_TITLE_LENGTH = 60;

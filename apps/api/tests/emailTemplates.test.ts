@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { API_BRAND } from "../src/config/brand";
 import {
   renderDelivered,
   renderDeliveryScheduled,
@@ -6,6 +7,7 @@ import {
 } from "../src/emails/templates/deliveryUpdates";
 import { escapeHtml } from "../src/emails/templates/escape";
 import { formatEmailDate } from "../src/emails/templates/format";
+import { renderAdminLoginCode } from "../src/emails/templates/adminLoginCode";
 import { renderOrderConfirmation } from "../src/emails/templates/orderConfirmation";
 import { renderOwnerNewOrder } from "../src/emails/templates/ownerNewOrder";
 import { renderRefundIssued } from "../src/emails/templates/refundIssued";
@@ -45,7 +47,7 @@ describe("email templates", () => {
         zip: "11201",
       },
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
       driverNotes: "Gate code 4821. Call on arrival.",
     };
 
@@ -68,7 +70,7 @@ describe("email templates", () => {
       itemCount: 2,
       totalCents: 124800,
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
     });
 
     expect(rendered.html).toContain("&lt;script&gt;");
@@ -95,7 +97,7 @@ describe("email templates", () => {
         zip: "11201",
       },
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
     };
     const withoutDiscount = renderOrderConfirmation({
       ...base,
@@ -111,6 +113,92 @@ describe("email templates", () => {
     expect(withoutDiscount.text).not.toContain("Discount:");
     expect(withDiscount.html).toContain(">Discount<");
     expect(withDiscount.text).toContain("Discount: $5.00");
+  });
+});
+
+describe("brand name in every email template", () => {
+  it("escapes & in HTML but keeps subjects and plain text unescaped", () => {
+    const baseOrder = {
+      orderNumber: "ZF-100030",
+      items: [
+        { name: "Oak Chair", quantity: 1, lineTotalCents: 10000 },
+      ],
+      subtotalCents: 10000,
+      discountCents: 0,
+      deliveryFeeCents: 0,
+      taxCents: 0,
+      totalCents: 10000,
+      shippingAddress: {
+        name: "Jordan Lee",
+        line1: "1 Main St",
+        line2: null,
+        city: "Brooklyn",
+        state: "NY",
+        zip: "11201",
+      },
+      webOrigin: "http://localhost:3000",
+      storeName: API_BRAND.name,
+    };
+    const rendered = [
+      renderOrderConfirmation(baseOrder),
+      renderOwnerNewOrder({
+        orderNumber: "ZF-100030",
+        customerName: "Jordan Lee",
+        itemCount: 1,
+        totalCents: 10000,
+        webOrigin: "http://localhost:3000",
+        storeName: API_BRAND.name,
+      }),
+      renderDeliveryScheduled({
+        orderNumber: "ZF-100030",
+        scheduledDate: "2025-11-14",
+        timeWindow: "Morning",
+        deliveryCompany: "Test Delivery Co.",
+        storeEmail: "orders@example.com",
+        webOrigin: "http://localhost:3000",
+        storeName: API_BRAND.name,
+        dateChanged: false,
+      }),
+      renderOutForDelivery({
+        orderNumber: "ZF-100030",
+        deliveryCompany: "Test Delivery Co.",
+        trackingNumber: "1Z999",
+        scheduledDate: "2025-11-14",
+        timeWindow: "Morning",
+        webOrigin: "http://localhost:3000",
+        storeName: API_BRAND.name,
+      }),
+      renderDelivered({
+        orderNumber: "ZF-100030",
+        webOrigin: "http://localhost:3000",
+        storeName: API_BRAND.name,
+      }),
+      renderRefundIssued({
+        orderNumber: "ZF-100030",
+        amountCents: 2500,
+        totalRefundedCents: 2500,
+        webOrigin: "http://localhost:3000",
+        storeName: API_BRAND.name,
+      }),
+      renderAdminLoginCode({
+        code: "123456",
+        expiresMinutes: 10,
+        storeName: API_BRAND.name,
+        requestedIp: null,
+      }),
+    ];
+    const escapedBrand = escapeHtml(API_BRAND.name);
+
+    expect(API_BRAND.name).toContain("&");
+
+    for (const email of rendered) {
+      expect(email.html).toContain(escapedBrand);
+      expect(email.html).not.toContain("<script>");
+      expect(email.html).not.toContain("Zayn");
+      expect(email.subject).not.toContain("&amp;");
+      expect(email.text).not.toContain("&amp;");
+      expect(email.text).toContain(API_BRAND.name);
+    }
   });
 });
 
@@ -135,7 +223,7 @@ describe("delivery and refund templates", () => {
       deliveryCompany: "<b>Fast Co.</b>",
       storeEmail: "orders@example.com",
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
       dateChanged: true,
     });
 
@@ -161,7 +249,7 @@ describe("delivery and refund templates", () => {
       deliveryCompany: null,
       storeEmail: "",
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
       dateChanged: false,
     });
 
@@ -176,18 +264,18 @@ describe("delivery and refund templates", () => {
   it("includes delivery company, tracking, date and window when set", () => {
     const rendered = renderOutForDelivery({
       orderNumber: "ZF-100030",
-      deliveryCompany: "Zayn Delivery Co.",
+      deliveryCompany: "Test Delivery Co.",
       trackingNumber: "1Z999",
       scheduledDate: "2025-11-14",
       timeWindow: "Morning",
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
     });
 
     expect(rendered.subject).toBe(
       "Your order ZF-100030 is on its way",
     );
-    expect(rendered.html).toContain("Zayn Delivery Co.");
+    expect(rendered.html).toContain("Test Delivery Co.");
     expect(rendered.html).toContain("1Z999");
     expect(rendered.html).toContain("Friday, Nov 14, Morning");
     expect(rendered.text).toContain("Tracking number: 1Z999");
@@ -197,7 +285,7 @@ describe("delivery and refund templates", () => {
     const rendered = renderDelivered({
       orderNumber: "ZF-100030",
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
       driverNotes: "Gate code 4821. Call on arrival.",
     } as Parameters<typeof renderDelivered>[0]);
 
@@ -214,7 +302,7 @@ describe("delivery and refund templates", () => {
       amountCents: 2500,
       totalRefundedCents: 5000,
       webOrigin: "http://localhost:3000",
-      storeName: "Zayn Furnishings",
+      storeName: API_BRAND.name,
       reason: "damaged",
       note: "Chair arrived with a broken leg.",
     } as Parameters<typeof renderRefundIssued>[0]);

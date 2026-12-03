@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BRAND } from "@/config/brand";
 import { getSettings } from "@/lib/publicApi";
 import { placeholderPageMetadata } from "@/lib/pageMetadata";
 
@@ -7,7 +8,7 @@ export const instant = false;
 export const metadata: Metadata = placeholderPageMetadata(
   "contact",
   "Contact",
-  "Contact Zayn Furnishings by phone or email when store contact details are configured.",
+  `Contact ${BRAND.name} by phone or email when store contact details are configured.`,
 );
 
 export default async function ContactPage() {

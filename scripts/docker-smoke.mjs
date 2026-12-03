@@ -408,7 +408,8 @@ async function main() {
   check("GET / returns 200", home.status === 200, `HTTP ${home.status}`);
   check(
     "Cache Components home page rendered under standalone",
-    homeBody.includes("Zayn Furnishings") && homeBody.includes("zf-nav"),
+    homeBody.includes("K&amp;M Furniture") &&
+      homeBody.includes("zf-nav"),
     `${homeBody.length} bytes`,
   );
 

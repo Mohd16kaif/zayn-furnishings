@@ -1,6 +1,6 @@
 # Design Principles
 
-Zayn Furnishings should feel luxury, quiet and editorial. Space is generous, colour is restrained, and type does the talking. The approved tokens and fonts stay as they are. Corners stay close to 2px. Light and dark are both first-class.
+K&M Furniture should feel luxury, quiet and editorial. Space is generous, colour is restrained, and type does the talking. The approved tokens and fonts stay as they are. Corners stay close to 2px. Light and dark are both first-class.
 
 ## Design Review Checklist
 

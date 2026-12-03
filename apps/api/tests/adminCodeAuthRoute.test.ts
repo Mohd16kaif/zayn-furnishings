@@ -51,6 +51,8 @@ vi.mock("../src/lib/storeSettings", () => ({
   readStoreSettings: async () => ({
     store_name: "Test Store",
   }),
+  storeDisplayName: (settings: { store_name: string }) =>
+    settings.store_name,
 }));
 
 vi.mock("../src/emails/sender", () => ({

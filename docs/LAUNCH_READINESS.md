@@ -521,7 +521,7 @@ A lawyer/owner must supply privacy (including CCPA), terms of sale, returns, del
 
 ## 7. Things only the client can supply
 
-- Logo and favicon/apple-touch source art.
+- Logo and favicon/apple-touch source art. The lettering monogram icons in this build are a temporary placeholder until the client supplies real logo artwork.
 - Real public phone, email, business address and social URLs.
 - Catalog data and licensed photos; product dimensions, materials, colors, pricing and stock.
 - Delivery area, fee structure, free-delivery threshold and service level.

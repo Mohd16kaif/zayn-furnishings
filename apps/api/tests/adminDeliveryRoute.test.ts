@@ -145,7 +145,7 @@ function baseDelivery(overrides: Record<string, unknown> = {}) {
     orderId: "order-1",
     status: "out_for_delivery",
     method: "own_truck",
-    partnerName: "Zayn Delivery Co.",
+    partnerName: "Test Delivery Co.",
     trackingNumber: null,
     scheduledDate: "2026-11-15",
     timeWindow: null,
@@ -213,7 +213,7 @@ async function patchStatus(body: Record<string, unknown>) {
 
 const deliveryBody = {
   method: "own_truck",
-  partner_name: "Zayn Delivery Co.",
+  partner_name: "Test Delivery Co.",
   tracking: null,
   scheduled_date: "2026-11-15",
   time_window: null,

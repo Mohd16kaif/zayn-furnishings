@@ -9,6 +9,7 @@ import {
   pieceCountLabel,
 } from "@/lib/catalogFilters";
 import { getCategories, getProducts, getSettings } from "@/lib/publicApi";
+import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { ActiveFilters } from "@/components/storefront/active-filters";
 import { CatalogFilterPanel } from "@/components/storefront/catalog-filters";
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return buildPageMetadata({
     title: "New Arrivals",
-    description: "Browse the newest furniture arrivals at Zayn Furnishings.",
+    description: `Browse the newest furniture arrivals at ${BRAND.name}.`,
     path: "/new",
     noindex: !settings.store_open,
   });
@@ -73,8 +74,8 @@ export default async function NewArrivalsPage({
           </div>
 
           <p className="zf-catalog__description">
-            The latest additions to the Zayn collection, fresh from our
-            workshops and ready for the rooms you live in.
+            The latest additions to the {BRAND.name} collection, fresh from
+            our workshops and ready for the rooms you live in.
           </p>
         </header>
 

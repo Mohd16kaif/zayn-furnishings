@@ -47,7 +47,7 @@ vi.mock("../src/lib/customerAuth", () => ({
 
 vi.mock("../src/lib/storeSettings", () => ({
   readStoreSettings: vi.fn(async () => ({
-    store_name: "Zayn Furnishings",
+    store_name: "Test Store",
     phone: "",
     email: "",
     free_delivery_threshold_cents: null,

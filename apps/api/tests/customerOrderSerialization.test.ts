@@ -6,22 +6,22 @@ describe("serializeCustomerDelivery", () => {
     const result = serializeCustomerDelivery({
       status: "out_for_delivery",
       method: "own_truck",
-      partnerName: "Zayn Delivery Co.",
+      partnerName: "Test Delivery Co.",
       scheduledDate: "2026-12-01",
       timeWindow: "Morning (8am to 12pm)",
       trackingNumber: "TRACK-123",
-      carrier: "Zayn Delivery Co.",
+      carrier: "Test Delivery Co.",
       driverNotes: "Gate code 4821. Call the customer on arrival.",
     });
 
     expect(result).toEqual({
       status: "out_for_delivery",
       method: "own_truck",
-      partner_name: "Zayn Delivery Co.",
+      partner_name: "Test Delivery Co.",
       scheduled_date: "2026-12-01",
       time_window: "Morning (8am to 12pm)",
       tracking_number: "TRACK-123",
-      carrier: "Zayn Delivery Co.",
+      carrier: "Test Delivery Co.",
     });
     expect(Object.keys(result).sort()).toEqual(
       [

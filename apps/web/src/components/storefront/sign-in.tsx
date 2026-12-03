@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import type { SessionCustomer } from "@/lib/customer";
+import { BRAND } from "@/config/brand";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { useCustomer } from "@/components/design/customer-provider";
 
@@ -300,8 +301,8 @@ export function SignIn({
                 }}
               />
               <label htmlFor="signin-sms-opt-in">
-                Text me occasional offers and updates from Zayn Furnishings.
-                Consent is not a condition of purchase. Message and data rates
+                Text me occasional offers and updates from {BRAND.name}. Consent
+                is not a condition of purchase. Message and data rates
                 may apply. Reply STOP to opt out. See our{" "}
                 <Link href="/terms">Terms</Link> and{" "}
                 <Link href="/privacy">Privacy Policy</Link>.

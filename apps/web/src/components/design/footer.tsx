@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { PublicCategoryNode, PublicStoreSettings } from "@zayn/shared";
+import { BRAND } from "@/config/brand";
 import { FEATURES } from "@/config/features";
 import { NewsletterForm } from "@/components/storefront/newsletter-form";
 
@@ -99,15 +100,19 @@ export function Footer({ categories, settings }: FooterProps) {
   return (
     <footer className="zf-footer" id="footer">
       <div className="zf-footer__ghost" aria-hidden="true">
-        ZAYN
+        {BRAND.wordmarkTop}
       </div>
 
       <div className="zf-container">
         <div className="zf-footer__inner">
           <div className="zf-footer__brand">
-            <Link className="zf-footer__logo" href="/" aria-label="Zayn Furnishings home">
-              <span>ZAYN</span>
-              <span>Furnishings</span>
+            <Link
+              className="zf-footer__logo"
+              href="/"
+              aria-label={`${BRAND.name} home`}
+            >
+              <span>{BRAND.wordmarkTop}</span>
+              <span>{BRAND.wordmarkBottom}</span>
             </Link>
             <p className="zf-footer__blurb">
               Furniture for the American home.

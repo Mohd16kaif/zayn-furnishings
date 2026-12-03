@@ -13,6 +13,7 @@ import type {
   PublicCategoryNode,
   PublicStoreSettings,
 } from "@zayn/shared";
+import { BRAND } from "@/config/brand";
 import { FEATURES } from "@/config/features";
 import { formatCents } from "@/lib/money";
 import { useCartCount } from "./cart-provider";
@@ -638,10 +639,14 @@ export function Navbar({
             <Link
               className="zf-wordmark"
               href="/"
-              aria-label="Zayn Furnishings home"
+              aria-label={`${BRAND.name} home`}
             >
-              <span className="zf-wordmark__top">ZAYN</span>
-              <span className="zf-wordmark__bottom">Furnishings</span>
+              <span className="zf-wordmark__top">
+                {BRAND.wordmarkTop}
+              </span>
+              <span className="zf-wordmark__bottom">
+                {BRAND.wordmarkBottom}
+              </span>
             </Link>
 
             <div className="zf-nav__right">
@@ -1010,9 +1015,11 @@ export function Navbar({
                   href="/"
                   onClick={() => closeDrawer(false)}
                 >
-                  <span className="zf-wordmark__top">ZAYN</span>
+                  <span className="zf-wordmark__top">
+                    {BRAND.wordmarkTop}
+                  </span>
                   <span className="zf-wordmark__bottom">
-                    Furnishings
+                    {BRAND.wordmarkBottom}
                   </span>
                 </Link>
                 <button

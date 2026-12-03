@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCurrentCustomer } from "@/lib/authServer";
 import { fetchCustomerOrder } from "@/lib/orderServer";
+import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { OrderConfirmation } from "@/components/storefront/order-confirmation";
 import { SignIn } from "@/components/storefront/sign-in";
@@ -18,7 +19,7 @@ export async function generateMetadata({
 
   return buildPageMetadata({
     title: `Order ${orderNumber}`,
-    description: `View the status and details of Zayn Furnishings order ${orderNumber}.`,
+    description: `View the status and details of ${BRAND.name} order ${orderNumber}.`,
     path: `/order/${orderNumber}`,
     noindex: true,
   });

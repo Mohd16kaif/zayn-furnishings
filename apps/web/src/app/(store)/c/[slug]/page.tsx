@@ -11,6 +11,7 @@ import {
   pieceCountLabel,
 } from "@/lib/catalogFilters";
 import { getCategories, getProducts, getSettings } from "@/lib/publicApi";
+import { BRAND } from "@/config/brand";
 import {
   buildPageMetadata,
   fallbackDescription,
@@ -40,7 +41,7 @@ type CategoryPageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
-const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const baseUrl = BRAND.siteUrl;
 
 function findCategory(
   nodes: PublicCategoryNode[],
@@ -119,7 +120,7 @@ export async function generateMetadata({
     return buildPageMetadata({
       title: "Collection not found",
       description:
-        "The collection you requested could not be found at Zayn Furnishings.",
+        `The collection you requested could not be found at ${BRAND.name}.`,
       path: `/c/${slug}`,
       noindex: true,
     });

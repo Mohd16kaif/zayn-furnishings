@@ -18,7 +18,10 @@ import {
   revokeAdminSession,
   verifyAdminLoginCode,
 } from "../lib/adminAuthService";
-import { readStoreSettings } from "../lib/storeSettings";
+import {
+  readStoreSettings,
+  storeDisplayName,
+} from "../lib/storeSettings";
 import {
   requestVisitorIp,
   storefrontKeyMatches,
@@ -88,7 +91,7 @@ adminCodeAuthRouter.post(
       const rendered = renderAdminLoginCode({
         code: result.code,
         expiresMinutes: ADMIN_LOGIN_CODE_TTL_MS / (60 * 1000),
-        storeName: settings.store_name,
+        storeName: storeDisplayName(settings),
         requestedIp,
       });
 
@@ -97,7 +100,7 @@ adminCodeAuthRouter.post(
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
-        fromName: settings.store_name,
+        fromName: storeDisplayName(settings),
       });
 
       if (

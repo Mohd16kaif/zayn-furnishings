@@ -161,7 +161,7 @@ describe("deliveryOrderSync", () => {
 describe("deliveryUpdateSchema", () => {
   const valid = {
     method: "own_truck",
-    partner_name: "Zayn Delivery Co.",
+    partner_name: "Test Delivery Co.",
     tracking: "1Z999",
     scheduled_date: "2026-12-01",
     time_window: "Morning (8am to 12pm)",
@@ -172,10 +172,10 @@ describe("deliveryUpdateSchema", () => {
   it("accepts and trims a complete update", () => {
     const parsed = deliveryUpdateSchema.parse({
       ...valid,
-      partner_name: "  Zayn Delivery Co.  ",
+      partner_name: "  Test Delivery Co.  ",
     });
 
-    expect(parsed.partner_name).toBe("Zayn Delivery Co.");
+    expect(parsed.partner_name).toBe("Test Delivery Co.");
     expect(parsed.method).toBe("own_truck");
     expect(parsed.status).toBe("scheduled");
   });

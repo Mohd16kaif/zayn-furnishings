@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({
   insertCalls: [] as Array<{ table: unknown; values: Row }>,
   updateCalls: [] as Array<{ table: unknown; values: Row }>,
   settings: {
-    store_name: "Zayn Furnishings",
+    store_name: "Test Store",
     phone: "",
     email: "owner@example.com",
     free_delivery_threshold_cents: null,
@@ -32,6 +32,8 @@ vi.mock("../src/emails/sender", () => ({
 
 vi.mock("../src/lib/storeSettings", () => ({
   readStoreSettings: async () => state.settings,
+  storeDisplayName: (settings: { store_name: string }) =>
+    settings.store_name,
 }));
 
 vi.mock("../src/db/client", async () => {
@@ -177,7 +179,7 @@ beforeEach(() => {
   state.updateCalls.length = 0;
   state.sendMessages.length = 0;
   state.settings = {
-    store_name: "Zayn Furnishings",
+    store_name: "Test Store",
     phone: "",
     email: "owner@example.com",
     free_delivery_threshold_cents: null,

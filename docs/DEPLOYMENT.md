@@ -20,6 +20,10 @@ Nothing is deployed yet. Replace every `<...>` placeholder with the real value
 for your environment. Never put a real secret in a tracked file; set secrets in
 the Compose `.env` file or the server's secret store.
 
+Example origins only: the production web URL can be
+`https://kandmfurniture.com` and the production API URL can be
+`https://api.kandmfurniture.com`. Replace them with the real origins.
+
 ## 0. The stack
 
 | | Staging | Production |

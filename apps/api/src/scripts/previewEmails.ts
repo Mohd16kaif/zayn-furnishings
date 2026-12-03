@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { API_BRAND } from "../config/brand";
 import {
   renderDelivered,
   renderDeliveryScheduled,
@@ -13,7 +14,7 @@ import type { RenderedEmail } from "../emails/templates/types";
 const OUTPUT_DIR = path.resolve(process.cwd(), "tmp-email-preview");
 
 const fixture = {
-  storeName: "Zayn Furnishings",
+  storeName: API_BRAND.name,
   storeEmail: "orders@example.com",
   webOrigin: "http://localhost:3000",
   orderNumber: "ZF-100030",
@@ -38,7 +39,7 @@ const fixture = {
       lineTotalCents: 124800,
     },
   ],
-  deliveryCompany: "Zayn Delivery Co.",
+    deliveryCompany: "Delivery Co.",
   trackingNumber: "1Z999AA10123456784",
   scheduledDate: "2026-11-14",
   timeWindow: "Morning (8am to 12pm)",

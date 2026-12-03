@@ -6,7 +6,7 @@ describe("admin login code email", () => {
     const rendered = renderAdminLoginCode({
       code: "123456",
       expiresMinutes: 10,
-      storeName: 'Zayn <script>alert("x")</script>',
+      storeName: 'Brand <script>alert("x")</script>',
       requestedIp: "203.0.113.10",
     });
 

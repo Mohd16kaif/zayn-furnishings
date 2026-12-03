@@ -12,6 +12,7 @@ import {
   type PublicStoreSettings,
 } from "@zayn/shared";
 import { APP_ENV } from "@/lib/appEnv";
+import { BRAND } from "@/config/brand";
 import { apiBaseUrl } from "@/lib/apiBaseUrl";
 
 /**
@@ -36,7 +37,7 @@ export const PUBLIC_CONTENT_TAG = "public-content";
 export const PUBLIC_CATEGORIES_TAG = "public-categories";
 
 export const DEFAULT_STORE_SETTINGS: PublicStoreSettings = {
-  store_name: "Zayn Furnishings",
+  store_name: BRAND.name,
   phone: "",
   email: "",
   free_delivery_threshold_cents: null,

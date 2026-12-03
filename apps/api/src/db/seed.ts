@@ -1,5 +1,6 @@
 import { and, count, eq, inArray } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
+import { API_BRAND } from "../config/brand";
 import { env } from "../config/env";
 import { connection, db } from "./client";
 import {
@@ -442,7 +443,7 @@ async function seed() {
   await database
     .insert(storeSettings)
     .values([
-      { key: "store_name", value: "Zayn Furnishings" },
+      { key: "store_name", value: API_BRAND.name },
       { key: "phone", value: "" },
       { key: "email", value: "" },
       { key: "free_delivery_threshold_cents", value: 199900 },

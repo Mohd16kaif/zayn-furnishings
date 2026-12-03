@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cacheLife, cacheTag } from "next/cache";
+import { BRAND } from "@/config/brand";
 import { IS_STAGING } from "@/lib/appEnv";
 import {
   SITE_NAME,
@@ -42,6 +43,10 @@ export async function generateMetadata(): Promise<Metadata> {
           default: SITE_NAME,
           template: TITLE_TEMPLATE,
         },
+    description: description ?? BRAND.defaultDescription,
+    appleWebApp: {
+      title: BRAND.name,
+    },
     ...(description
       ? {
           description,

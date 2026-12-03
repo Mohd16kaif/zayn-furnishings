@@ -9,7 +9,10 @@ import {
   payments,
   type NotificationLog,
 } from "../db/schema";
-import { readStoreSettings } from "../lib/storeSettings";
+import {
+  readStoreSettings,
+  storeDisplayName,
+} from "../lib/storeSettings";
 import { getEmailSender } from "./sender";
 import {
   renderDelivered,
@@ -298,7 +301,7 @@ export async function dispatchNotification(
           zip: order.shippingZip,
         },
         webOrigin: env.WEB_ORIGIN,
-        storeName: settings.store_name,
+        storeName: storeDisplayName(settings),
       });
     } else if (template === OWNER_NEW_ORDER_TEMPLATE) {
       rendered = renderOwnerNewOrder({
@@ -308,7 +311,7 @@ export async function dispatchNotification(
         totalCents: order.totalCents,
         taxCents: order.taxCents,
         webOrigin: env.WEB_ORIGIN,
-        storeName: settings.store_name,
+        storeName: storeDisplayName(settings),
       });
     } else {
       let delivery: typeof deliveries.$inferSelect | null = null;
@@ -360,7 +363,7 @@ export async function dispatchNotification(
           deliveryCompany: delivery.partnerName,
           storeEmail,
           webOrigin: env.WEB_ORIGIN,
-          storeName: settings.store_name,
+          storeName: storeDisplayName(settings),
           dateChanged: priorScheduled.length > 0,
         });
       } else if (template === OUT_FOR_DELIVERY_TEMPLATE) {
@@ -371,13 +374,13 @@ export async function dispatchNotification(
           scheduledDate: delivery?.scheduledDate ?? null,
           timeWindow: delivery?.timeWindow ?? null,
           webOrigin: env.WEB_ORIGIN,
-          storeName: settings.store_name,
+          storeName: storeDisplayName(settings),
         });
       } else if (template === DELIVERED_TEMPLATE) {
         rendered = renderDelivered({
           orderNumber: order.orderNumber,
           webOrigin: env.WEB_ORIGIN,
-          storeName: settings.store_name,
+          storeName: storeDisplayName(settings),
         });
       } else {
         const refundRowKey = refundRowKeyFromDedupeKey(
@@ -413,7 +416,7 @@ export async function dispatchNotification(
             0,
           ),
           webOrigin: env.WEB_ORIGIN,
-          storeName: settings.store_name,
+          storeName: storeDisplayName(settings),
         });
       }
     }
@@ -428,7 +431,7 @@ export async function dispatchNotification(
       ...(notification.dedupeKey
         ? { dedupeKey: notification.dedupeKey }
         : {}),
-      fromName: settings.store_name,
+      fromName: storeDisplayName(settings),
     });
     const sentAt = new Date();
     const status = sender.name === "log" ? "logged" : "sent";

@@ -1,4 +1,5 @@
 import { defaultStoreOpen, type AppEnv } from "@zayn/shared";
+import { API_BRAND } from "../config/brand";
 import { env } from "../config/env";
 import { storeSettings } from "../db/schema";
 import type { Executor } from "./adminCatalog";
@@ -17,7 +18,7 @@ export function defaultStoreSettings(
   appEnv: AppEnv,
 ): StoreSettingsValues {
   return {
-    store_name: "Zayn Furnishings",
+    store_name: API_BRAND.name,
     phone: "",
     email: "",
     free_delivery_threshold_cents: null,
@@ -53,6 +54,10 @@ export function coerceSettingValue(
     default:
       return undefined;
   }
+}
+
+export function storeDisplayName(settings: StoreSettingsValues): string {
+  return settings.store_name.trim() || API_BRAND.name;
 }
 
 export async function readStoreSettings(

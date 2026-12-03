@@ -38,9 +38,9 @@ allows overrides from the current environment:
 Example with production values:
 
 ```powershell
-$env:NEXT_PUBLIC_API_URL = "https://api.example.com"
-$env:NEXT_PUBLIC_MEDIA_BASE_URL = "https://api.example.com"
-$env:NEXT_PUBLIC_SITE_URL = "https://www.example.com"
+$env:NEXT_PUBLIC_API_URL = "https://api.kandmfurniture.com"
+$env:NEXT_PUBLIC_MEDIA_BASE_URL = "https://api.kandmfurniture.com"
+$env:NEXT_PUBLIC_SITE_URL = "https://kandmfurniture.com"
 $env:NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = "pk_live_..."
 $env:NEXT_PUBLIC_APP_ENV = "production"
 pnpm docker:build:web

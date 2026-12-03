@@ -7,6 +7,7 @@ import type {
 } from "@zayn/shared";
 import { formatCents } from "@/lib/money";
 import { getContentHome, getProduct, getSettings } from "@/lib/publicApi";
+import { BRAND } from "@/config/brand";
 import {
   buildPageMetadata,
   fallbackDescription,
@@ -21,8 +22,7 @@ import { RelatedProducts } from "@/components/storefront/related-products";
 
 export const instant = false;
 
-const baseUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const baseUrl = BRAND.siteUrl;
 
 const DELIVERY_RETURNS_TITLES = [
   "delivery",
@@ -171,8 +171,8 @@ export async function generateMetadata({
     return buildPageMetadata({
       title: missing ? "Product not found" : "Product unavailable",
       description: missing
-        ? "The product you requested could not be found at Zayn Furnishings."
-        : "This product is temporarily unavailable at Zayn Furnishings.",
+        ? `The product you requested could not be found at ${BRAND.name}.`
+        : `This product is temporarily unavailable at ${BRAND.name}.`,
       path: `/p/${slug}`,
       noindex: true,
     });
@@ -271,6 +271,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
     sku: product.slug,
     brand: {
       "@type": "Brand",
+      name: storeName,
+    },
+    publisher: {
+      "@type": "Organization",
       name: storeName,
     },
     offers: {

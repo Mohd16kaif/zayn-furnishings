@@ -11,6 +11,7 @@ import {
   PUBLIC_SETTINGS_TAG,
 } from "@/lib/publicApi";
 import { formatCents } from "@/lib/money";
+import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { availableHomeImage } from "@/lib/homeImages";
 import { Hero, type HeroSlide } from "@/components/storefront/hero";
@@ -80,10 +81,9 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   return buildPageMetadata({
-    title: "Zayn Furnishings",
+    title: BRAND.name,
     absoluteTitle: true,
-    description:
-      "Shop living room, bedroom, dining, office, and outdoor furniture at Zayn Furnishings. Browse available pieces by room and category.",
+    description: `Shop living room, bedroom, dining, office, and outdoor furniture at ${BRAND.name}. Browse available pieces by room and category.`,
     path: "/",
   });
 }
@@ -283,7 +283,13 @@ export default async function HomePage() {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: settings.store_name,
-    url: "/",
+    url: BRAND.siteUrl,
+  }).replace(/</g, "\\u003c");
+  const websiteJsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: settings.store_name,
+    url: BRAND.siteUrl,
   }).replace(/</g, "\\u003c");
 
   // With every public endpoint down, render only the shell (the header shows
@@ -300,6 +306,10 @@ export default async function HomePage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: organizationJsonLd }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: websiteJsonLd }}
       />
       {faqs.length > 0 ? (
         <script

@@ -62,7 +62,7 @@ function deliveryRow(overrides: Record<string, unknown> = {}) {
     id: "delivery-1",
     orderId: "order-1",
     status: "scheduled",
-    partnerName: "Zayn Delivery Co.",
+    partnerName: "Test Delivery Co.",
     trackingNumber: null,
     scheduledDate: "2026-11-14",
     timeWindow: "Morning",

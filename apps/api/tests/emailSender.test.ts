@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { API_BRAND } from "../src/config/brand";
 import {
   LogSender,
   ResendSender,
@@ -32,10 +33,12 @@ describe("email sender selection", () => {
   it("builds a safe From header with the store name", () => {
     expect(
       formatFromHeader(
-        'Zayn Furnishings"\r\nBcc: bad@example.com',
+        `${API_BRAND.name}"\r\nBcc: bad@example.com`,
         "Orders <orders@example.com>",
       ),
-    ).toBe("Zayn Furnishings Bcc: bad@example.com <orders@example.com>");
+    ).toBe(
+      `${API_BRAND.name} Bcc: bad@example.com <orders@example.com>`,
+    );
   });
 
   it("logs without calling the network", async () => {

@@ -5,13 +5,14 @@ import { fetchCustomerOrders } from "@/lib/orderServer";
 import { EMPTY_ORDER_LIST } from "@/lib/orderTypes";
 import { AccountClient } from "@/components/storefront/account-client";
 import { SignIn } from "@/components/storefront/sign-in";
+import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 
 export const instant = false;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Account",
-  description: "Sign in to view your Zayn Furnishings account and orders.",
+  description: `Sign in to view your ${BRAND.name} account and orders.`,
   path: "/account",
   noindex: true,
 });

@@ -16,6 +16,7 @@ import {
   type ProductQuery,
 } from "@/lib/publicApi";
 import { buildPageMetadata, titleSegment } from "@/lib/pageMetadata";
+import { BRAND } from "@/config/brand";
 import { ActiveFilters } from "@/components/storefront/active-filters";
 import { CatalogFilterPanel } from "@/components/storefront/catalog-filters";
 import { CatalogResults } from "@/components/storefront/catalog-results";
@@ -35,8 +36,8 @@ export async function generateMetadata({
   const q = firstParam(rawSearch.q).slice(0, 200).trim();
   const title = q ? titleSegment(`Search: ${q}`) : "Search";
   const description = q
-    ? `Search results for "${q}" in the Zayn Furnishings catalog.`
-    : "Search the Zayn Furnishings catalog for furniture by room, category, material, and availability.";
+    ? `Search results for "${q}" in the ${BRAND.name} catalog.`
+    : `Search the ${BRAND.name} catalog for furniture by room, category, material, and availability.`;
 
   return buildPageMetadata({
     title,

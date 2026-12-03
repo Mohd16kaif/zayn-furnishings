@@ -9,6 +9,7 @@ import {
   pieceCountLabel,
 } from "@/lib/catalogFilters";
 import { getCategories, getProducts, getSettings } from "@/lib/publicApi";
+import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { ActiveFilters } from "@/components/storefront/active-filters";
 import { CatalogFilterPanel } from "@/components/storefront/catalog-filters";
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return buildPageMetadata({
     title: "Sale",
-    description: "Shop furniture currently on sale at Zayn Furnishings.",
+    description: `Shop furniture currently on sale at ${BRAND.name}.`,
     path: "/sale",
     noindex: !settings.store_open,
   });

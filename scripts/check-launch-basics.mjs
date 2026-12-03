@@ -4,6 +4,9 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
+  SERVED_BRAND_ALLOW_LIST,
+} from "./brand-allow-list.mjs";
+import {
   adminRequest,
   createThrowawayCatalog,
   deleteCategory,
@@ -28,8 +31,10 @@ const CLOSED_STORE = process.env.EXPECT_CLOSED === "1";
 const WIDTHS = [360, 390, 1280];
 const HERO_WIDTHS = [360, 390, 430, 768];
 const HEIGHT = 900;
-const SITE_NAME = "Zayn Furnishings";
-const BRAND = "Zayn Furnishings";
+const SITE_NAME = "K&M Furniture";
+const BRAND = SITE_NAME;
+const WORDMARK_TOP = "K&M";
+const WORDMARK_BOTTOM = "FURNITURE";
 
 const FIXED_PUBLIC_PATHS = [
   "/",
@@ -76,7 +81,6 @@ const FORBIDDEN_TEXT = [
   "design-preview",
   "SAMPLE",
   "example.com",
-  "@zaynfurnishings.example",
   "Easy returns",
   "white-glove",
   "lorem",
@@ -121,13 +125,14 @@ async function fetchText(url, timeoutMs = 30000) {
     const response = await fetch(url, {
       signal: controller.signal,
       redirect: "follow",
-      headers: { "user-agent": "zayn-launch-basics/1.0" },
+      headers: { "user-agent": "storefront-launch-basics/1.0" },
     });
 
     return {
       status: response.status,
       contentType: response.headers.get("content-type") || "",
       xRobotsTag: response.headers.get("x-robots-tag") || "",
+      headers: Object.fromEntries(response.headers.entries()),
       body: await response.text(),
     };
   } finally {
@@ -207,6 +212,12 @@ async function readMetadata(page, pathName) {
     const appleHrefs = Array.from(
       document.querySelectorAll('link[rel="apple-touch-icon"]'),
     ).map((link) => link.getAttribute("href") || "");
+    const jsonLdBlocks = Array.from(
+      document.querySelectorAll('script[type="application/ld+json"]'),
+    )
+      .map((script) => script.textContent || "")
+      .filter(Boolean);
+    const jsonLd = jsonLdBlocks.join("\n");
 
     return {
       status: undefined,
@@ -220,14 +231,197 @@ async function readMetadata(page, pathName) {
       ogSiteName: property("og:site_name"),
       ogImage: property("og:image"),
       twitterCard: meta("twitter:card"),
+      appleMobileWebAppTitle: meta("apple-mobile-web-app-title"),
       iconHrefs,
       appleHrefs,
+      jsonLd,
+      jsonLdBlocks,
       bodyText: document.body?.innerText || "",
     };
   }).then((data) => ({
     ...data,
     status: response?.status() ?? null,
   }));
+}
+
+function servedBrandAllowed(snippet) {
+  return SERVED_BRAND_ALLOW_LIST.some((entry) =>
+    new RegExp(entry.pattern, entry.flags ?? "i").test(snippet),
+  );
+}
+
+function scanBrandText(source, label) {
+  let found = 0;
+  const text = String(source ?? "");
+
+  for (const match of text.matchAll(/zayn/gi)) {
+    const start = Math.max(0, match.index - 50);
+    const snippet = text
+      .slice(start, match.index + 50)
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!servedBrandAllowed(snippet)) {
+      fail(`old brand "zayn" found in ${label}: "${snippet}"`);
+      found += 1;
+    }
+  }
+
+  return found;
+}
+
+async function checkBrandSurface(page, routes, { closed }) {
+  const failuresBefore = failures.length;
+  const scanRoutes = unique([
+    ...routes,
+    "/sitemap.xml",
+    "/robots.txt",
+    "/manifest.webmanifest",
+    "/site.webmanifest",
+  ]);
+
+  for (const route of scanRoutes) {
+    const isManifest =
+      route.endsWith(".webmanifest") || route.endsWith("manifest.json");
+
+    if (isManifest) {
+      const manifest = await fetchText(`${BASE_URL}${route}`);
+
+      if (manifest.status !== 200) {
+        continue;
+      }
+
+      scanBrandText(manifest.body, `${route} manifest`);
+      for (const [name, value] of Object.entries(manifest.headers)) {
+        scanBrandText(value, `${route} header ${name}`);
+      }
+      continue;
+    }
+
+    if (route === "/sitemap.xml" || route === "/robots.txt") {
+      const result = await fetchText(`${BASE_URL}${route}`);
+
+      if (result.status === 200) {
+        scanBrandText(result.body, route);
+      }
+
+      for (const [name, value] of Object.entries(result.headers)) {
+        scanBrandText(value, `${route} header ${name}`);
+      }
+      continue;
+    }
+
+    const meta = await readMetadata(page, route);
+    const values = [
+      meta.title,
+      meta.description,
+      meta.robots,
+      meta.canonical,
+      meta.ogTitle,
+      meta.ogDescription,
+      meta.ogSiteName,
+      meta.ogImage,
+      meta.twitterCard,
+      meta.appleMobileWebAppTitle,
+      meta.jsonLd,
+      meta.bodyText,
+      ...meta.iconHrefs,
+      ...meta.appleHrefs,
+    ];
+
+    for (const value of values) {
+      scanBrandText(value, route);
+    }
+
+    for (const block of meta.jsonLdBlocks) {
+      try {
+        JSON.parse(block);
+      } catch {
+        fail(`${route} has invalid JSON-LD`);
+      }
+
+      if (block.includes(SITE_NAME.replace("&", "&amp;"))) {
+        fail(`${route} JSON-LD HTML-escapes the brand ampersand`);
+      }
+    }
+
+    const result = await fetchText(`${BASE_URL}${route}`);
+
+    for (const [name, value] of Object.entries(result.headers)) {
+      scanBrandText(value, `${route} header ${name}`);
+    }
+  }
+
+  if (!closed) {
+    await page.goto(`${BASE_URL}/`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000,
+    });
+    const top = (
+      await page
+        .locator(".zf-nav .zf-wordmark__top")
+        .first()
+        .innerText()
+    ).trim();
+    const bottom = (
+      await page
+        .locator(".zf-nav .zf-wordmark__bottom")
+        .first()
+        .innerText()
+    ).trim();
+
+    if (top !== WORDMARK_TOP || bottom !== WORDMARK_BOTTOM) {
+      fail(
+        `wordmark is "${top}" / "${bottom}", expected "${WORDMARK_TOP}" / "${WORDMARK_BOTTOM}"`,
+      );
+    } else {
+      pass(`wordmark shows ${WORDMARK_TOP} and ${WORDMARK_BOTTOM}`);
+    }
+
+    const topHtml = await page
+      .locator(".zf-nav .zf-wordmark__top")
+      .first()
+      .evaluate((element) => element.innerHTML);
+
+    if (!topHtml.includes(WORDMARK_TOP.replace("&", "&amp;"))) {
+      fail("wordmark ampersand is not escaped in HTML");
+    } else {
+      pass("wordmark ampersand is escaped in HTML");
+    }
+
+    const homeMeta = await readMetadata(page, "/");
+
+    if (homeMeta.ogSiteName !== SITE_NAME) {
+      fail(
+        `home og:site_name is "${homeMeta.ogSiteName}", expected "${SITE_NAME}"`,
+      );
+    } else {
+      pass(`home og:site_name is ${SITE_NAME}`);
+    }
+
+    if (homeMeta.appleMobileWebAppTitle !== SITE_NAME) {
+      fail(
+        `home apple-mobile-web-app-title is "${homeMeta.appleMobileWebAppTitle}", expected "${SITE_NAME}"`,
+      );
+    } else {
+      pass(`home apple-mobile-web-app-title is ${SITE_NAME}`);
+    }
+  } else {
+    const home = await fetchText(`${BASE_URL}/`);
+    const escapedSiteName = SITE_NAME.replace("&", "&amp;");
+
+    if (!home.body.includes(escapedSiteName)) {
+      fail(`Coming soon does not show ${SITE_NAME}`);
+    } else {
+      pass(`Coming soon shows ${SITE_NAME}`);
+    }
+  }
+
+  if (failures.length === failuresBefore) {
+    pass(
+      `no old brand found in served output (${closed ? "closed" : "open"} mode)`,
+    );
+  }
 }
 
 async function checkIcons() {
@@ -558,6 +752,7 @@ async function checkClosedStore(browser) {
       fail("closed home has no apple-touch-icon link");
     }
 
+    await checkBrandSurface(page, headerPaths, { closed: true });
     await checkIcons();
   } finally {
     await catalog?.cleanup();
@@ -1626,6 +1821,7 @@ async function checkOpenStore(browser) {
     fail("home has no apple-touch-icon link");
   }
 
+  await checkBrandSurface(staticPage, publicPaths, { closed: false });
   await checkIcons();
 
   const forbiddenHits = new Map();
