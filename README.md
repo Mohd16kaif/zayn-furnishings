@@ -6,7 +6,7 @@ setup only** — product, cart, and checkout features will be added later.
 ## Stack
 
 - **Monorepo:** pnpm workspaces
-- **Web (`apps/web`):** Next.js (App Router, TypeScript, Tailwind CSS, ESLint), deployed to Vercel
+- **Web (`apps/web`):** Next.js (App Router, TypeScript, Tailwind CSS, ESLint), served from the Docker stack
 - **API (`apps/api`):** Node.js + Express + TypeScript
 - **Shared (`packages/shared`):** shared TypeScript types and constants
 - **Database:** PostgreSQL via Drizzle ORM + `drizzle-kit` and the `postgres` driver
@@ -128,12 +128,13 @@ external auth provider is required.
 
 Until `DATABASE_URL` is set, `GET /health` returns `db: false` — this is expected.
 
-## Deploy (later)
+## Deploy
 
-The hosting sections are being rewritten for the Docker/VPS target in phases
-8-12 of [docs/SUPABASE_REMOVAL_PLAN.md](docs/SUPABASE_REMOVAL_PLAN.md). See
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the current environment variable
-reference and the clearly marked legacy hosting notes.
+The deployment target is Docker Compose on a single VPS. See
+[docs/DOCKER.md](docs/DOCKER.md) for images, the stack, the edge, and the tunnel,
+[docs/BACKUPS.md](docs/BACKUPS.md) for backup and restore, and
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the environment variable
+reference.
 
 ## Troubleshooting
 

@@ -30,6 +30,16 @@ const SKIP_EXTENSIONS = new Set([
   ".glb",
 ]);
 
+const SUPABASE_TOKENS = ["SUPABASE_", "@supabase"];
+const CODE_EXTENSIONS = new Set([
+  ".ts",
+  ".tsx",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+]);
+
 const BAD_SEQUENCES = [
   { label: "U+00C2 double-encoded prefix", pattern: /\u00c2/g },
   {
@@ -66,6 +76,62 @@ function isBinary(buffer) {
   return sample.includes(0);
 }
 
+function isSupabaseScope(file) {
+  const base = path.basename(file);
+
+  if (file === "scripts/check-encoding.mjs") {
+    return false;
+  }
+
+  if (base === "package.json" || base === ".dockerignore") {
+    return true;
+  }
+
+  if (/^\.env.*\.example$/i.test(base)) {
+    return true;
+  }
+
+  if (/^docker-compose.*\.ya?ml$/i.test(base)) {
+    return true;
+  }
+
+  if (/^Dockerfile/i.test(base)) {
+    return true;
+  }
+
+  return CODE_EXTENSIONS.has(path.extname(base).toLowerCase());
+}
+
+function checkSupabaseLeftovers(files) {
+  const issues = [];
+
+  for (const file of files.filter(isSupabaseScope)) {
+    const text = readFileSync(path.join(root, file), "utf8");
+    const lines = text.split(/\r?\n/);
+
+    for (let index = 0; index < lines.length; index += 1) {
+      for (const token of SUPABASE_TOKENS) {
+        if (lines[index].includes(token)) {
+          issues.push(`${file}:${index + 1} contains ${token}`);
+        }
+      }
+    }
+  }
+
+  if (issues.length > 0) {
+    console.error("Supabase leftover check failed:");
+    for (const issue of issues) {
+      console.error(`  ${issue}`);
+    }
+    console.error(
+      `\n${issues.length} leftover Supabase reference(s) in package, source, Docker/Compose, or env example files.`,
+    );
+    process.exit(1);
+  }
+
+  console.log("Supabase leftover check passed.");
+}
+
 const output = execFileSync("git", ["ls-files", "-z"], {
   cwd: root,
   maxBuffer: 64 * 1024 * 1024,
@@ -75,6 +141,8 @@ const files = output
   .split("\0")
   .filter(Boolean)
   .filter((file) => !shouldSkip(file));
+
+checkSupabaseLeftovers(files);
 
 const issues = [];
 let checked = 0;

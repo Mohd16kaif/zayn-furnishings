@@ -1,3 +1,5 @@
+COMPLETED - historical record
+
 # Supabase Removal Audit and Phased Plan
 
 Status: Phase 0, read-only audit. This document changes no runtime code, no

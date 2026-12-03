@@ -4,7 +4,6 @@ import {
   jsonb,
   pgTable,
   text,
-  uuid,
 } from "drizzle-orm/pg-core";
 import { baseColumns } from "./common";
 import { adminRoleEnum } from "./enums";
@@ -13,7 +12,6 @@ export const adminUsers = pgTable(
   "admin_users",
   {
     ...baseColumns(),
-    authUserId: uuid("auth_user_id").unique(),
     email: text("email").notNull().unique(),
     name: text("name"),
     role: adminRoleEnum("role").default("staff").notNull(),

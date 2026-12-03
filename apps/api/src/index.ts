@@ -29,7 +29,7 @@ initializeEmailSender();
 
 const app = express();
 
-// Required behind Render's proxy so rate limiting sees the real client IP.
+// Required behind the edge/reverse proxy so rate limiting sees the real client IP.
 app.set("trust proxy", 1);
 
 app.use(helmet());
