@@ -855,8 +855,8 @@ export function PriceChangePanel({
                 </p>
               ) : null}
 
-              <div className="overflow-x-auto rounded-lg border border-stone-200">
-                <table className="w-full min-w-[760px] text-left text-sm">
+              <div className="zf-admin-table-wrap overflow-x-auto rounded-lg border border-stone-200">
+                <table className="zf-admin-table w-full min-w-[760px] text-left text-sm">
                   <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                     <tr>
                       <th className="px-3 py-3 font-medium">Product</th>
@@ -884,12 +884,15 @@ export function PriceChangePanel({
                           key={row.product_id}
                           className="border-t border-stone-100 align-top"
                         >
-                          <td className="px-3 py-3">
+                          <td className="px-3 py-3" data-label="Product">
                             <p className="font-medium text-stone-900">
                               {row.name}
                             </p>
                           </td>
-                          <td className="px-3 py-3 text-stone-700">
+                          <td
+                            className="px-3 py-3 text-stone-700"
+                            data-label="Old price"
+                          >
                             <p>{formatCents(row.old_price_cents)}</p>
                             {row.old_sale_price_cents !== null ? (
                               <p className="mt-1 text-xs text-red-700">
@@ -897,7 +900,10 @@ export function PriceChangePanel({
                               </p>
                             ) : null}
                           </td>
-                          <td className="px-3 py-3 text-stone-900">
+                          <td
+                            className="px-3 py-3 text-stone-900"
+                            data-label="New price"
+                          >
                             <p
                               className={
                                 row.status === "ok"
@@ -913,7 +919,10 @@ export function PriceChangePanel({
                               </p>
                             ) : null}
                           </td>
-                          <td className="px-3 py-3 text-stone-700">
+                          <td
+                            className="px-3 py-3 text-stone-700"
+                            data-label="Difference"
+                          >
                             {row.status === "ok" ? (
                               <>
                                 <p>{formatDifference(priceDifference)}</p>
@@ -927,7 +936,7 @@ export function PriceChangePanel({
                               <p className="text-stone-400">—</p>
                             )}
                           </td>
-                          <td className="px-3 py-3">
+                          <td className="px-3 py-3" data-label="Status">
                             <span
                               className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusBadge(
                                 row.status,

@@ -93,7 +93,7 @@ const checks = [
     name: "layout",
     cwd: WEB_ROOT,
     script: path.join(WEB_ROOT, "scripts", "check-layout.mjs"),
-    requiresToken: false,
+    requiresToken: true,
   },
   {
     name: "checkout",

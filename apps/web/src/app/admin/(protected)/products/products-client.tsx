@@ -535,8 +535,8 @@ export function ProductsClient() {
         ) : null}
 
         {loadStatus === "ready" && items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="min-w-[1000px] w-full text-left text-sm">
+          <div className="zf-admin-table-wrap overflow-x-auto">
+            <table className="zf-admin-table min-w-[1000px] w-full text-left text-sm">
               <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                 <tr>
                   <th className="px-4 py-3 font-medium">Photo</th>
@@ -560,7 +560,7 @@ export function ProductsClient() {
                       key={product.id}
                       className="border-t border-stone-100 align-top"
                     >
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" data-label="Photo">
                         {product.primary_image_url ? (
                           <Image
                             src={resolveMediaImageSrc(product.primary_image_url) ?? product.primary_image_url}
@@ -575,7 +575,7 @@ export function ProductsClient() {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" data-label="Name">
                         <p className="font-medium text-stone-900">
                           {product.name}
                         </p>
@@ -585,13 +585,19 @@ export function ProductsClient() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3 text-stone-600">
+                      <td
+                        className="px-4 py-3 text-stone-600"
+                        data-label="SKU"
+                      >
                         {product.sku ?? "—"}
                       </td>
-                      <td className="px-4 py-3 text-stone-600">
+                      <td
+                        className="px-4 py-3 text-stone-600"
+                        data-label="Category"
+                      >
                         {product.category_name ?? "Uncategorized"}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" data-label="Price">
                         <span className="font-medium text-stone-900">
                           {formatCents(product.price_cents)}
                         </span>
@@ -601,7 +607,7 @@ export function ProductsClient() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" data-label="Stock">
                         {isSoldOut ? (
                           <span className="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-medium text-red-800">
                             Sold out
@@ -616,14 +622,14 @@ export function ProductsClient() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" data-label="Status">
                         <span
                           className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusBadge(product.status)}`}
                         >
                           {statusLabel(product.status)}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" data-label="Actions">
                         <div className="flex flex-wrap justify-end gap-2">
                           {product.status !== "archived" ? (
                             <button

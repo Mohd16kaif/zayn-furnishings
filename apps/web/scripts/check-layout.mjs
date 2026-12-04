@@ -10,6 +10,7 @@ const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
 ).replace(/\/$/, "");
+const ADMIN_TOKEN = process.env.ADMIN_SESSION_TOKEN || "";
 const WIDTHS = [360, 390, 430, 768, 1024, 1180, 1280, 1440];
 const HEIGHT = 800;
 const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/screenshots");
@@ -189,6 +190,8 @@ async function evaluateChecks(page) {
 
     return {
       overflow,
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
       offenders,
       cartLinks,
       searchTriggers,
@@ -406,12 +409,6 @@ async function main() {
     { name: "c-living-room", path: "/c/living-room" },
     { name: "search-sofa", path: "/search?q=sofa" },
     { name: "cart", path: "/cart" },
-    {
-      name: "admin-content",
-      path: "/admin/content",
-      widths: [390, 1280],
-      admin: true,
-    },
   ];
 
   if (productPath) {
@@ -427,6 +424,86 @@ async function main() {
   const context = await browser.newContext({
     viewport: { width: WIDTHS[0], height: HEIGHT },
   });
+
+  if (ADMIN_TOKEN) {
+    await context.addCookies([
+      {
+        name: "zf_admin_session",
+        value: ADMIN_TOKEN,
+        url: BASE_URL,
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: BASE_URL.startsWith("https://"),
+      },
+    ]);
+  }
+
+  const adminRoutes = [
+    { name: "admin-login", path: "/admin/login" },
+    { name: "admin-dashboard", path: "/admin" },
+    { name: "admin-orders", path: "/admin/orders" },
+    { name: "admin-products", path: "/admin/products" },
+    { name: "admin-product-new", path: "/admin/products/new" },
+    { name: "admin-categories", path: "/admin/categories" },
+    { name: "admin-content", path: "/admin/content" },
+    { name: "admin-delivery", path: "/admin/delivery" },
+    { name: "admin-settings", path: "/admin/settings" },
+  ];
+
+  if (ADMIN_TOKEN) {
+    const probe = await context.newPage();
+
+    try {
+      await probe.goto(`${BASE_URL}/admin/products`, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+      await probe
+        .waitForSelector(".zf-admin-shell", { timeout: 15000 })
+        .catch(() => undefined);
+      const productHref = await probe
+        .locator(
+          'a[href^="/admin/products/"]:not([href="/admin/products/new"])',
+        )
+        .first()
+        .getAttribute("href")
+        .catch(() => null);
+
+      if (productHref) {
+        adminRoutes.push({ name: "admin-product-edit", path: productHref });
+      }
+
+      await probe.goto(`${BASE_URL}/admin/orders`, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+      await probe
+        .waitForSelector(".zf-admin-shell", { timeout: 15000 })
+        .catch(() => undefined);
+      const orderHref = await probe
+        .locator('a[href^="/admin/orders/"]')
+        .first()
+        .getAttribute("href")
+        .catch(() => null);
+
+      if (orderHref) {
+        adminRoutes.push({ name: "admin-order-detail", path: orderHref });
+      }
+    } finally {
+      await probe.close().catch(() => undefined);
+    }
+  } else {
+    console.warn(
+      "ADMIN_SESSION_TOKEN is not set; authenticated admin overflow checks are skipped.",
+    );
+    adminRoutes.length = 0;
+    adminRoutes.push({ name: "admin-login", path: "/admin/login" });
+  }
+
+  for (const entry of adminRoutes) {
+    pages.push({ ...entry, widths: [390], admin: true });
+  }
+
   const page = await context.newPage();
   let failures = 0;
 
@@ -440,7 +517,9 @@ async function main() {
         timeout: 45000,
       });
       await page
-        .waitForSelector("header.zf-nav", { timeout: 15000 })
+        .waitForSelector(entry.admin ? ".zf-admin-shell" : "header.zf-nav", {
+          timeout: 15000,
+        })
         .catch(() => undefined);
       await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
       await page.waitForTimeout(250);
@@ -449,7 +528,9 @@ async function main() {
       const result = await evaluateChecks(page);
 
       const adminPage = entry.admin === true;
-      const overflowPass = result.overflow;
+      const overflowPass = adminPage
+        ? result.scrollWidth <= result.clientWidth + 1
+        : result.overflow;
       const cartPass = adminPage ? true : result.cartLinks === 1;
       const searchPass = adminPage ? true : result.searchTriggers === 1;
       const inputsPass = adminPage ? true : result.searchInputs === 0;

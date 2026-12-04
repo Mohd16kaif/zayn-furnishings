@@ -1158,8 +1158,8 @@ export function OrderDetailClient({
                 No items on this order.
               </p>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="min-w-[520px] w-full text-left text-sm">
+              <div className="zf-admin-table-wrap mt-4 overflow-x-auto">
+                <table className="zf-admin-table min-w-[520px] w-full text-left text-sm">
                   <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                     <tr>
                       <th className="px-3 py-2 font-medium">Item</th>
@@ -1175,7 +1175,7 @@ export function OrderDetailClient({
                         key={`${item.sku ?? item.name}-${index}`}
                         className="border-t border-stone-100 align-top"
                       >
-                        <td className="px-3 py-3">
+                        <td className="px-3 py-3" data-label="Item">
                           <div className="flex items-start gap-3">
                             {item.image_url ? (
                               <Image
@@ -1203,10 +1203,16 @@ export function OrderDetailClient({
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-stone-700">
+                        <td
+                          className="px-3 py-3 text-stone-700"
+                          data-label="Qty"
+                        >
                           {item.quantity}
                         </td>
-                        <td className="px-3 py-3 text-right font-medium text-stone-900">
+                        <td
+                          className="px-3 py-3 text-right font-medium text-stone-900"
+                          data-label="Line total"
+                        >
                           {formatCents(item.line_total_cents)}
                         </td>
                       </tr>

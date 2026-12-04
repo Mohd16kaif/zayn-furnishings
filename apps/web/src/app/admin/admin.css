@@ -314,3 +314,81 @@ html[data-zf-theme="dark"] .zf-admin-toast__close:hover {
     animation: none;
   }
 }
+
+/* Admin list tables become stacked card-style rows below 640px so the page
+   never needs a sideways scroll. The table markup and desktop layout are
+   unchanged; only the presentation on phones changes. */
+
+@media (max-width: 639px) {
+  .zf-admin-table-wrap {
+    overflow-x: visible;
+  }
+
+  .zf-admin-table {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .zf-admin-table thead {
+    display: none;
+  }
+
+  .zf-admin-table tbody {
+    display: block;
+  }
+
+  .zf-admin-table tr {
+    display: block;
+    padding: 12px 16px;
+    border-top: 1px solid #e7e5e4;
+  }
+
+  .zf-admin-table tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .zf-admin-table td {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    padding: 5px 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .zf-admin-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: #78716c;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: 1.4;
+    text-transform: uppercase;
+  }
+
+  .zf-admin-table td[data-label=""]::before {
+    content: none;
+  }
+
+  .zf-admin-table td > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .zf-admin-table td[data-label="Actions"] {
+    padding-top: 10px !important;
+  }
+
+  .zf-admin-table td[data-label="Actions"]::before {
+    margin-bottom: 6px;
+  }
+
+  .zf-admin-table td[data-label="Actions"] > div {
+    justify-content: flex-start !important;
+  }
+}

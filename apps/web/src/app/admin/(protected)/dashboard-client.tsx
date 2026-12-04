@@ -81,8 +81,8 @@ function StockTable({
       {group.items.length === 0 ? (
         <p className="mt-4 text-sm text-stone-500">{emptyLabel}</p>
       ) : (
-        <div className="mt-4 overflow-x-auto">
-          <table className="min-w-[420px] w-full text-left text-sm">
+        <div className="zf-admin-table-wrap mt-4 overflow-x-auto">
+          <table className="zf-admin-table min-w-[420px] w-full text-left text-sm">
             <thead>
               <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
                 <th className="pb-2 pr-4 font-medium">Product</th>
@@ -96,16 +96,19 @@ function StockTable({
             <tbody className="divide-y divide-stone-100">
               {group.items.map((item) => (
                 <tr key={item.id}>
-                  <td className="py-3 pr-4 font-medium text-stone-900">
+                  <td
+                    className="py-3 pr-4 font-medium text-stone-900"
+                    data-label="Product"
+                  >
                     {item.name}
                   </td>
-                  <td className="py-3 pr-4 text-stone-600">
+                  <td className="py-3 pr-4 text-stone-600" data-label="SKU">
                     {item.sku ?? "No SKU"}
                   </td>
-                  <td className="py-3 pr-4 text-stone-600">
+                  <td className="py-3 pr-4 text-stone-600" data-label="Stock">
                     {item.stock_qty}
                   </td>
-                  <td className="py-3 text-right">
+                  <td className="py-3 text-right" data-label="Actions">
                     <Link
                       className="text-xs font-medium text-stone-700 underline underline-offset-2 hover:text-stone-900"
                       href={`/admin/products/${item.id}`}

@@ -322,8 +322,8 @@ export function DeliveryClient() {
               delivery.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-stone-200 text-sm">
+            <div className="zf-admin-table-wrap overflow-x-auto">
+              <table className="zf-admin-table min-w-full divide-y divide-stone-200 text-sm">
                 <thead className="bg-stone-50 text-left text-xs font-medium uppercase tracking-wide text-stone-500">
                   <tr>
                     <th className="px-4 py-3">Zone</th>
@@ -344,16 +344,28 @@ export function DeliveryClient() {
 
                     return (
                       <tr key={zone.id} className="align-top">
-                        <td className="px-4 py-3 font-medium text-stone-900">
+                        <td
+                          className="px-4 py-3 font-medium text-stone-900"
+                          data-label="Zone"
+                        >
                           {zone.name}
                         </td>
-                        <td className="px-4 py-3 text-stone-600">
+                        <td
+                          className="px-4 py-3 text-stone-600"
+                          data-label="ZIP range"
+                        >
                           {zipRange(zone)}
                         </td>
-                        <td className="px-4 py-3 text-stone-600">
+                        <td
+                          className="px-4 py-3 text-stone-600"
+                          data-label="Fee"
+                        >
                           {formatAdminDollars(zone.fee_cents)}
                         </td>
-                        <td className="px-4 py-3 text-stone-600">
+                        <td
+                          className="px-4 py-3 text-stone-600"
+                          data-label="Free over"
+                        >
                           <span>
                             {zone.free_over_cents === null
                               ? storeDefaultLabel
@@ -368,7 +380,7 @@ export function DeliveryClient() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3" data-label="Status">
                           {zone.is_active ? (
                             <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
                               Active
@@ -380,7 +392,7 @@ export function DeliveryClient() {
                           )}
                         </td>
                         {!isStaff ? (
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3" data-label="Actions">
                             <div className="flex flex-wrap justify-end gap-2">
                               <button
                                 type="button"
