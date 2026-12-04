@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { PublicCategoryNode, PublicStoreSettings } from "@zayn/shared";
 import { BRAND } from "@/config/brand";
 import { FEATURES } from "@/config/features";
+import { BrandLockup } from "./brand-logo";
 import { NewsletterForm } from "@/components/storefront/newsletter-form";
 
 type FooterProps = {
@@ -111,7 +112,7 @@ export function Footer({ categories, settings }: FooterProps) {
               href="/"
               aria-label={`${BRAND.name} home`}
             >
-              <span className="zf-brand__text">{BRAND.name}</span>
+              <BrandLockup variant="dark" />
             </Link>
             <p className="zf-footer__blurb">
               Furniture for the American home.

@@ -45,11 +45,7 @@ export default async function StoreLayout({
         {IS_STAGING ? <StagingBanner /> : null}
         <script dangerouslySetInnerHTML={{ __html: themeSeedScript }} />
         <ThemeProvider fontClassName={themeFontClass}>
-          <ComingSoon
-            storeName={settings.store_name}
-            email={settings.email}
-            phone={settings.phone}
-          />
+          <ComingSoon email={settings.email} phone={settings.phone} />
         </ThemeProvider>
       </div>
     );

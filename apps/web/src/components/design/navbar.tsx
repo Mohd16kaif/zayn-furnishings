@@ -15,6 +15,7 @@ import type {
 } from "@zayn/shared";
 import { BRAND } from "@/config/brand";
 import { FEATURES } from "@/config/features";
+import { BrandMark } from "./brand-logo";
 import { formatCents } from "@/lib/money";
 import { useCartCount } from "./cart-provider";
 import { useCustomer } from "./customer-provider";
@@ -641,6 +642,7 @@ export function Navbar({
               href="/"
               aria-label={`${BRAND.name} home`}
             >
+              <BrandMark priority />
               <span className="zf-brand__text">{BRAND.name}</span>
             </Link>
 
@@ -1008,8 +1010,10 @@ export function Navbar({
                 <Link
                   className="zf-wordmark"
                   href="/"
+                  aria-label={`${BRAND.name} home`}
                   onClick={() => closeDrawer(false)}
                 >
+                  <BrandMark />
                   <span className="zf-brand__text">{BRAND.name}</span>
                 </Link>
                 <button

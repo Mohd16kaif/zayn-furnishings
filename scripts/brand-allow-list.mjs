@@ -33,7 +33,7 @@ export const BRAND_LITERAL_ALLOW_LIST = [
   },
   {
     path: "scripts/generate-icons.mjs",
-    reason: "Original placeholder lettering monogram artwork and comment.",
+    reason: "Generates the app icons from the committed client mark asset.",
   },
   {
     path: ".env.compose.example",

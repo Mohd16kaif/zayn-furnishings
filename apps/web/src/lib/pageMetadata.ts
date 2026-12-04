@@ -7,6 +7,13 @@ export const SITE_NAME = BRAND.name;
 export const SITE_URL = BRAND.siteUrl;
 
 export const TITLE_TEMPLATE = `%s | ${SITE_NAME}`;
+
+export const DEFAULT_OG_IMAGE = {
+  url: "/brand/og-image.png",
+  width: 1200,
+  height: 630,
+  alt: SITE_NAME,
+} as const;
 export const MAX_TITLE_LENGTH = 60;
 export const MAX_TITLE_SEGMENT = MAX_TITLE_LENGTH - ` | ${SITE_NAME}`.length;
 export const MIN_DESCRIPTION_LENGTH = 50;
@@ -117,22 +124,20 @@ export function buildPageMetadata({
       url: path,
       siteName: SITE_NAME,
       type,
-      ...(image
-        ? {
-            images: [
-              {
-                url: image,
-                alt: imageAlt ?? title,
-              },
-            ],
-          }
-        : {}),
+      images: image
+        ? [
+            {
+              url: image,
+              alt: imageAlt ?? title,
+            },
+          ]
+        : [DEFAULT_OG_IMAGE],
     },
     twitter: {
-      card: image ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title: finalTitle,
       description: finalDescription,
-      ...(image ? { images: [image] } : {}),
+      images: image ? [image] : [DEFAULT_OG_IMAGE.url],
     },
   };
 }

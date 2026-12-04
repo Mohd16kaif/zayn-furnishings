@@ -35,6 +35,13 @@ export async function generateMetadata(): Promise<Metadata> {
     ? `${settings.store_name} is preparing to open. Please check back soon.`
     : null;
 
+  const ogImage = {
+    url: "/brand/og-image.png",
+    width: 1200,
+    height: 630,
+    alt: BRAND.name,
+  };
+
   return {
     metadataBase: SITE_URL,
     title: comingSoon
@@ -47,23 +54,18 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: {
       title: BRAND.name,
     },
-    ...(description
-      ? {
-          description,
-          alternates: { canonical: "/" },
-          openGraph: {
-            title,
-            description,
-            siteName: SITE_NAME,
-            type: "website" as const,
-          },
-          twitter: {
-            card: "summary" as const,
-            title,
-            description,
-          },
-        }
-      : {}),
+    openGraph: {
+      siteName: SITE_NAME,
+      type: "website" as const,
+      images: [ogImage],
+      ...(description ? { title, description } : {}),
+    },
+    twitter: {
+      card: "summary_large_image" as const,
+      images: [ogImage.url],
+      ...(description ? { title, description } : {}),
+    },
+    ...(description ? { alternates: { canonical: "/" } } : {}),
     ...(privateSite
       ? {
           robots: {

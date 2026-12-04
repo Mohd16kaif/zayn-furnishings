@@ -443,7 +443,7 @@ function measurePageInBrowser(payload) {
 
   const serif = [];
   for (const element of Array.from(
-    document.querySelectorAll("h1, h2, h3, h4, .zf-wordmark__top, .zf-room__name, .zf-signature__text, .zf-product__name, .zf-pdp__title, .zf-stat__value, .zf-catalog__title"),
+    document.querySelectorAll("h1, h2, h3, h4, .zf-brand__text, .zf-room__name, .zf-signature__text, .zf-product__name, .zf-pdp__title, .zf-stat__value, .zf-catalog__title"),
   )) {
     if (!visible(element)) {
       continue;

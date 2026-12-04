@@ -1,11 +1,10 @@
+import { BrandLockup } from "@/components/design/brand-logo";
 import { ThemeToggle } from "@/components/design/theme-toggle";
 
 export function ComingSoon({
-  storeName,
   email,
   phone,
 }: {
-  storeName: string;
   email: string;
   phone: string;
 }) {
@@ -13,7 +12,9 @@ export function ComingSoon({
     <main className="zf-coming-soon" id="main">
       <ThemeToggle className="zf-coming-soon__toggle" />
       <div className="zf-coming-soon__inner">
-        <p className="zf-eyebrow">{storeName}</p>
+        <div className="zf-coming-soon__lockup">
+          <BrandLockup priority />
+        </div>
         <h1 className="zf-coming-soon__title">Coming soon</h1>
         <p className="zf-lede zf-coming-soon__body">
           We are putting the finishing touches on our store. Please check back
