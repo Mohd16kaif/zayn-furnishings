@@ -1,3 +1,3 @@
 export const API_BRAND = {
-  name: "K&M Furniture",
+  name: "kandmfurniture",
 } as const;

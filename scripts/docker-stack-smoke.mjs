@@ -1031,7 +1031,7 @@ async function main() {
   );
   check(
     "Storefront HTML rendered",
-    edgeBody.includes("K&amp;M Furniture") &&
+    edgeBody.includes("kandmfurniture") &&
       edgeBody.includes("zf-nav"),
     `${edgeBody.length} bytes`,
   );

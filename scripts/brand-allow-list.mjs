@@ -10,9 +10,13 @@
 export const SERVED_BRAND_ALLOW_LIST = [];
 
 /*
- * The new public brand string is defined in the web and API brand config files.
- * These allow-listed locations contain it because they are test expectations,
- * icon artwork, environment examples, or documentation examples.
+ * The public brand string is "kandmfurniture", defined in the web and API brand
+ * config files. These allow-listed locations contain it because they are test
+ * expectations, icon artwork, environment examples, or documentation examples.
+ *
+ * The client's logo images may contain "K&M FURNITURE GALLERY" because that is
+ * the client's own artwork. Logo files are binary assets and are not part of the
+ * served-text brand scan.
  */
 export const BRAND_LITERAL_ALLOW_LIST = [
   {

@@ -31,10 +31,12 @@ const CLOSED_STORE = process.env.EXPECT_CLOSED === "1";
 const WIDTHS = [360, 390, 1280];
 const HERO_WIDTHS = [360, 390, 430, 768];
 const HEIGHT = 900;
-const SITE_NAME = "K&M Furniture";
+const SITE_NAME = "kandmfurniture";
 const BRAND = SITE_NAME;
-const WORDMARK_TOP = "K&M";
-const WORDMARK_BOTTOM = "FURNITURE";
+const OLD_PUBLIC_BRAND_PATTERNS = [
+  { label: "Zayn", pattern: /zayn/gi },
+  { label: "K&M Furniture", pattern: /k\s*&\s*m(?:\s+furniture)?/gi },
+];
 
 const FIXED_PUBLIC_PATHS = [
   "/",
@@ -254,16 +256,18 @@ function scanBrandText(source, label) {
   let found = 0;
   const text = String(source ?? "");
 
-  for (const match of text.matchAll(/zayn/gi)) {
-    const start = Math.max(0, match.index - 50);
-    const snippet = text
-      .slice(start, match.index + 50)
-      .replace(/\s+/g, " ")
-      .trim();
+  for (const { label: name, pattern } of OLD_PUBLIC_BRAND_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      const start = Math.max(0, match.index - 50);
+      const snippet = text
+        .slice(start, match.index + 50)
+        .replace(/\s+/g, " ")
+        .trim();
 
-    if (!servedBrandAllowed(snippet)) {
-      fail(`old brand "zayn" found in ${label}: "${snippet}"`);
-      found += 1;
+      if (!servedBrandAllowed(snippet)) {
+        fail(`old brand "${name}" found in ${label}: "${snippet}"`);
+        found += 1;
+      }
     }
   }
 
@@ -340,7 +344,10 @@ async function checkBrandSurface(page, routes, { closed }) {
         fail(`${route} has invalid JSON-LD`);
       }
 
-      if (block.includes(SITE_NAME.replace("&", "&amp;"))) {
+      if (
+        SITE_NAME.includes("&") &&
+        block.includes(SITE_NAME.replace("&", "&amp;"))
+      ) {
         fail(`${route} JSON-LD HTML-escapes the brand ampersand`);
       }
     }
@@ -357,36 +364,39 @@ async function checkBrandSurface(page, routes, { closed }) {
       waitUntil: "domcontentloaded",
       timeout: 45000,
     });
-    const top = (
-      await page
-        .locator(".zf-nav .zf-wordmark__top")
+    const brandText = (
+      (await page
+        .locator(".zf-nav .zf-brand__text")
         .first()
-        .innerText()
-    ).trim();
-    const bottom = (
-      await page
-        .locator(".zf-nav .zf-wordmark__bottom")
-        .first()
-        .innerText()
+        .textContent()) ?? ""
     ).trim();
 
-    if (top !== WORDMARK_TOP || bottom !== WORDMARK_BOTTOM) {
+    if (brandText !== SITE_NAME) {
       fail(
-        `wordmark is "${top}" / "${bottom}", expected "${WORDMARK_TOP}" / "${WORDMARK_BOTTOM}"`,
+        `header brand text is "${brandText}", expected "${SITE_NAME}"`,
       );
     } else {
-      pass(`wordmark shows ${WORDMARK_TOP} and ${WORDMARK_BOTTOM}`);
+      pass(`header brand text is ${SITE_NAME}`);
     }
 
-    const topHtml = await page
-      .locator(".zf-nav .zf-wordmark__top")
-      .first()
-      .evaluate((element) => element.innerHTML);
+    const mark = page.locator(".zf-nav .zf-brand__mark").first();
 
-    if (!topHtml.includes(WORDMARK_TOP.replace("&", "&amp;"))) {
-      fail("wordmark ampersand is not escaped in HTML");
+    if ((await mark.count()) === 0) {
+      fail("header brand mark is missing");
     } else {
-      pass("wordmark ampersand is escaped in HTML");
+      const alt = await mark.getAttribute("alt");
+      const width = await mark.getAttribute("width");
+      const height = await mark.getAttribute("height");
+
+      if (alt !== SITE_NAME) {
+        fail(`header brand mark alt is "${alt}", expected "${SITE_NAME}"`);
+      } else if (!width || !height) {
+        fail("header brand mark is missing explicit width/height");
+      } else {
+        pass(
+          `header brand mark has alt "${SITE_NAME}" and ${width}x${height}`,
+        );
+      }
     }
 
     const homeMeta = await readMetadata(page, "/");
@@ -482,13 +492,10 @@ async function checkViewportAndSafeArea(browser) {
 }
 
 function checkPublicImageSizes() {
-  const imagesRoot = path.join(
-    REPO_ROOT,
-    "apps",
-    "web",
-    "public",
-    "images",
-  );
+  const roots = [
+    path.join(REPO_ROOT, "apps", "web", "public", "images"),
+    path.join(REPO_ROOT, "apps", "web", "public", "brand"),
+  ];
   const oversized = [];
   let count = 0;
   const walk = (dir) => {
@@ -510,7 +517,11 @@ function checkPublicImageSizes() {
       }
     }
   };
-  walk(imagesRoot);
+
+  for (const root of roots) {
+    walk(root);
+  }
+
   const before = failures.length;
 
   for (const item of oversized) {

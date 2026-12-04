@@ -880,33 +880,22 @@ html[data-zf-theme="dark"] .zf {
 
 .zf-wordmark {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
+  gap: 10px;
   justify-self: center;
   min-height: 44px;
   line-height: 1;
   color: var(--ink);
 }
 
-.zf-wordmark__top {
+.zf-brand__text {
   font-family: var(--font-serif);
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 500;
-  letter-spacing: 0.34em;
-  line-height: 0.85;
-  padding-left: 0.34em;
-}
-
-.zf-wordmark__bottom {
-  margin-top: 6px;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.02em;
   line-height: 1;
-  text-transform: uppercase;
-  padding-left: 0.14em;
-  color: var(--muted);
+  color: inherit;
 }
 
 .zf-nav__links {
@@ -2546,26 +2535,18 @@ html[data-zf-theme="dark"] .zf {
 
 .zf-footer__logo {
   display: inline-flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   justify-content: center;
   min-height: 44px;
   line-height: 1;
   color: var(--footer-ink);
 }
 
-.zf-footer__logo span:first-child {
-  font-family: var(--font-serif);
+.zf-footer__logo .zf-brand__text {
   font-size: 30px;
-  letter-spacing: 0.34em;
-  padding-left: 0.34em;
-}
-
-.zf-footer__logo span:last-child {
-  margin-top: 7px;
-  color: var(--footer-muted);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--footer-ink);
 }
 
 .zf-footer__blurb {
@@ -3004,8 +2985,8 @@ html.lenis body {
     padding-inline: 20px;
   }
 
-  .zf-wordmark__top {
-    font-size: 25px;
+  .zf-brand__text {
+    font-size: 20px;
   }
 
   .zf-nav__actions {
@@ -3134,8 +3115,8 @@ html.lenis body {
     height: 17px;
   }
 
-  .zf-wordmark__top {
-    font-size: 22px;
+  .zf-brand__text {
+    font-size: 20px;
   }
 
   .zf-footer__inner {

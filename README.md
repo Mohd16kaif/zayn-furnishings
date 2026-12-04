@@ -1,4 +1,4 @@
-# K&M Furniture
+# kandmfurniture
 
 A US-only furniture e-commerce store. This repository currently contains **project
 setup only** — product, cart, and checkout features will be added later.

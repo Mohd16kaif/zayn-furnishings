@@ -641,12 +641,7 @@ export function Navbar({
               href="/"
               aria-label={`${BRAND.name} home`}
             >
-              <span className="zf-wordmark__top">
-                {BRAND.wordmarkTop}
-              </span>
-              <span className="zf-wordmark__bottom">
-                {BRAND.wordmarkBottom}
-              </span>
+              <span className="zf-brand__text">{BRAND.name}</span>
             </Link>
 
             <div className="zf-nav__right">
@@ -1015,12 +1010,7 @@ export function Navbar({
                   href="/"
                   onClick={() => closeDrawer(false)}
                 >
-                  <span className="zf-wordmark__top">
-                    {BRAND.wordmarkTop}
-                  </span>
-                  <span className="zf-wordmark__bottom">
-                    {BRAND.wordmarkBottom}
-                  </span>
+                  <span className="zf-brand__text">{BRAND.name}</span>
                 </Link>
                 <button
                   ref={drawerCloseRef}

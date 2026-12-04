@@ -341,7 +341,7 @@ async function evaluateDrawerAndDark(page) {
       ".zf-drawer__detail-links a, .zf-drawer__row span",
     );
     const header = document.querySelector("header.zf-nav");
-    const headerText = document.querySelector(".zf-wordmark__top");
+    const headerText = document.querySelector(".zf-brand__text");
     const wrapper = document.querySelector(".zf");
     const pageBackground = parseColor(getComputedStyle(wrapper).backgroundColor);
     const panelBackground = parseColor(getComputedStyle(panel).backgroundColor);

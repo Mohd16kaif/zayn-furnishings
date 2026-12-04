@@ -100,7 +100,7 @@ export function Footer({ categories, settings }: FooterProps) {
   return (
     <footer className="zf-footer" id="footer">
       <div className="zf-footer__ghost" aria-hidden="true">
-        {BRAND.wordmarkTop}
+        {BRAND.name}
       </div>
 
       <div className="zf-container">
@@ -111,8 +111,7 @@ export function Footer({ categories, settings }: FooterProps) {
               href="/"
               aria-label={`${BRAND.name} home`}
             >
-              <span>{BRAND.wordmarkTop}</span>
-              <span>{BRAND.wordmarkBottom}</span>
+              <span className="zf-brand__text">{BRAND.name}</span>
             </Link>
             <p className="zf-footer__blurb">
               Furniture for the American home.
