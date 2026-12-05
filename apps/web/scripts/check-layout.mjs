@@ -409,6 +409,7 @@ async function main() {
     { name: "c-living-room", path: "/c/living-room" },
     { name: "search-sofa", path: "/search?q=sofa" },
     { name: "cart", path: "/cart" },
+    { name: "about", path: "/about" },
   ];
 
   if (productPath) {
@@ -645,30 +646,179 @@ async function main() {
           : null;
       }
 
+      const titleElement = document.querySelector(".zf-pdp__title");
+      const titleLineHeight = titleElement
+        ? Number.parseFloat(getComputedStyle(titleElement).lineHeight)
+        : 0;
+      const titleLines =
+        titleElement && titleLineHeight > 0
+          ? Math.round(
+              titleElement.getBoundingClientRect().height / titleLineHeight,
+            )
+          : null;
+
       return {
         viewport: { width: window.innerWidth, height: window.innerHeight },
         elements,
+        titleLines,
       };
     });
 
     const firstScreenPass = Object.values(
       productFirstScreen.elements,
     ).every((entry) => entry?.inFirstScreen === true);
+    const titleLinesPass =
+      productFirstScreen.titleLines === null ||
+      productFirstScreen.titleLines <= 2;
 
-    if (firstScreenPass) {
+    if (firstScreenPass && titleLinesPass) {
       console.log(
         `  PASS product buy box is inside the first screen at 1366x768: ${JSON.stringify(
           productFirstScreen.elements,
         )}`,
       );
+      console.log(
+        `  PASS product title uses ${productFirstScreen.titleLines} line(s) (max 2) at 1366x768.`,
+      );
     } else {
       failures += 1;
       console.log(
-        `  product buy box is below the first screen at 1366x768: ${JSON.stringify(
+        `  product buy box or title lines failed at 1366x768: ${JSON.stringify(
           productFirstScreen,
         )}`,
       );
     }
+  }
+
+  // Category page: the first product row must start inside the first
+  // 1366x768 screen. The category link on the product page is used so the
+  // check works on any catalog rather than a hard-coded slug.
+  let categoryFirstRow = null;
+
+  if (productPath) {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(`${BASE_URL}${productPath}`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000,
+    });
+    await page
+      .waitForSelector("header.zf-nav", { timeout: 15000 })
+      .catch(() => undefined);
+    await page
+      .locator(".zf-pdp__category")
+      .first()
+      .waitFor({ timeout: 15000 })
+      .catch(() => undefined);
+    const categoryHref = await page
+      .locator(".zf-pdp__category")
+      .first()
+      .getAttribute("href")
+      .catch(() => null);
+
+    if (categoryHref) {
+      await page.goto(`${BASE_URL}${categoryHref}`, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+      await page
+        .waitForSelector("header.zf-nav", { timeout: 15000 })
+        .catch(() => undefined);
+      await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+      await page.waitForTimeout(250);
+      await page.evaluate(() => window.scrollTo(0, 0));
+
+      categoryFirstRow = await page.evaluate(() => {
+        const first = document.querySelector(".zf-product");
+        const rect = first?.getBoundingClientRect() ?? null;
+
+        return rect
+          ? {
+              top: Math.round(rect.top),
+              bottom: Math.round(rect.bottom),
+              viewportHeight: window.innerHeight,
+              startsInside:
+                rect.top >= 0 && rect.top < window.innerHeight,
+            }
+          : null;
+      });
+
+      if (categoryFirstRow?.startsInside === true) {
+        console.log(
+          `  PASS category first product row starts inside the first 1366x768 screen: ${JSON.stringify(categoryFirstRow)}`,
+        );
+      } else {
+        failures += 1;
+        console.log(
+          `  category first product row is not inside the first 1366x768 screen: ${JSON.stringify(categoryFirstRow)}`,
+        );
+      }
+    } else {
+      console.log(
+        "  SKIP category first-row check (the product has no category link).",
+      );
+    }
+  } else {
+    console.log(
+      "  SKIP category first-row check (no product on this database).",
+    );
+  }
+
+  // Home page: the hero title and its primary button must be above the fold
+  // at 1366x768. A store with no hero content has no button, so that case is
+  // reported as skipped rather than a false failure.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`${BASE_URL}/`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45000,
+  });
+  await page
+    .waitForSelector("header.zf-nav", { timeout: 15000 })
+    .catch(() => undefined);
+  await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+  await page.waitForTimeout(250);
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  const homeFirstScreen = await page.evaluate(() => {
+    const measure = (selector) => {
+      const element = document.querySelector(selector);
+      const rect = element?.getBoundingClientRect() ?? null;
+
+      return rect
+        ? {
+            top: Math.round(rect.top),
+            bottom: Math.round(rect.bottom),
+            inFirstScreen:
+              rect.top >= 0 && rect.bottom <= window.innerHeight,
+          }
+        : null;
+    };
+
+    return {
+      viewportHeight: window.innerHeight,
+      title: measure(".zf-hero__title"),
+      button: measure(".zf-hero__actions .zf-btn"),
+    };
+  });
+
+  if (homeFirstScreen.button) {
+    const heroPass =
+      homeFirstScreen.title?.inFirstScreen === true &&
+      homeFirstScreen.button.inFirstScreen === true;
+
+    if (heroPass) {
+      console.log(
+        `  PASS home hero title and button are above the fold at 1366x768: ${JSON.stringify(homeFirstScreen)}`,
+      );
+    } else {
+      failures += 1;
+      console.log(
+        `  home hero title or button is below the fold at 1366x768: ${JSON.stringify(homeFirstScreen)}`,
+      );
+    }
+  } else {
+    console.log(
+      "  SKIP home hero check (no hero button on this database).",
+    );
   }
 
   const drawerResult = await evaluateDrawerAndDark(page);
