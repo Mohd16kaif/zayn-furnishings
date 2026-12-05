@@ -604,6 +604,73 @@ async function main() {
     }
   }
 
+  let productFirstScreen = null;
+
+  if (productPath) {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(`${BASE_URL}${productPath}`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000,
+    });
+    await page
+      .waitForSelector("header.zf-nav", { timeout: 15000 })
+      .catch(() => undefined);
+    await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+    await page.waitForTimeout(250);
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    productFirstScreen = await page.evaluate(() => {
+      const selectors = {
+        title: ".zf-pdp__title",
+        price: ".zf-pdp__price",
+        stock: ".zf-stock",
+        quantity: "#pdp-quantity",
+        addToCart: ".zf-pdp__add",
+      };
+      const elements = {};
+
+      for (const [key, selector] of Object.entries(selectors)) {
+        const element = document.querySelector(selector);
+        const rect = element?.getBoundingClientRect() ?? null;
+
+        elements[key] = rect
+          ? {
+              top: Math.round(rect.top),
+              bottom: Math.round(rect.bottom),
+              inFirstScreen:
+                rect.top >= 0 &&
+                rect.bottom <= window.innerHeight &&
+                getComputedStyle(element).display !== "none",
+            }
+          : null;
+      }
+
+      return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        elements,
+      };
+    });
+
+    const firstScreenPass = Object.values(
+      productFirstScreen.elements,
+    ).every((entry) => entry?.inFirstScreen === true);
+
+    if (firstScreenPass) {
+      console.log(
+        `  PASS product buy box is inside the first screen at 1366x768: ${JSON.stringify(
+          productFirstScreen.elements,
+        )}`,
+      );
+    } else {
+      failures += 1;
+      console.log(
+        `  product buy box is below the first screen at 1366x768: ${JSON.stringify(
+          productFirstScreen,
+        )}`,
+      );
+    }
+  }
+
   const drawerResult = await evaluateDrawerAndDark(page);
 
   if (!drawerResult.drawerPass) {
