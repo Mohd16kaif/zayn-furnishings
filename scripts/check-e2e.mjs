@@ -96,6 +96,12 @@ const checks = [
     requiresToken: true,
   },
   {
+    name: "announcement bar",
+    cwd: WEB_ROOT,
+    script: path.join(WEB_ROOT, "scripts", "check-announcement.mjs"),
+    requiresToken: true,
+  },
+  {
     name: "checkout",
     cwd: WEB_ROOT,
     script: path.join(WEB_ROOT, "scripts", "check-checkout.mjs"),

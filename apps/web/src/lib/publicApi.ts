@@ -44,6 +44,7 @@ export const DEFAULT_STORE_SETTINGS: PublicStoreSettings = {
   show_financing: false,
   store_open: defaultStoreOpen(APP_ENV),
   lead_time_text: "",
+  announcement: null,
 };
 
 const EMPTY_PRODUCT_LIST: PublicProductList = {
@@ -167,6 +168,17 @@ function isValidSettings(value: unknown): value is PublicStoreSettings {
   }
 
   const candidate = value as Record<string, unknown>;
+  const announcement = candidate.announcement;
+  const announcementOk =
+    announcement === null ||
+    (typeof announcement === "object" &&
+      announcement !== null &&
+      typeof (announcement as Record<string, unknown>).enabled ===
+        "boolean" &&
+      typeof (announcement as Record<string, unknown>).message ===
+        "string" &&
+      typeof (announcement as Record<string, unknown>).style ===
+        "string");
 
   return (
     typeof candidate.store_name === "string" &&
@@ -176,7 +188,8 @@ function isValidSettings(value: unknown): value is PublicStoreSettings {
       typeof candidate.free_delivery_threshold_cents === "number") &&
     typeof candidate.show_financing === "boolean" &&
     typeof candidate.store_open === "boolean" &&
-    typeof candidate.lead_time_text === "string"
+    typeof candidate.lead_time_text === "string" &&
+    announcementOk
   );
 }
 

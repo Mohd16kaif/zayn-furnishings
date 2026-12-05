@@ -69,7 +69,7 @@ export default async function StoreLayout({
 
             {IS_STAGING ? <StagingBanner /> : null}
             {closed && preview ? <StorePreviewBanner /> : null}
-            <AnnouncementBar />
+            <AnnouncementBar announcement={settings.announcement} />
             <SiteHeader />
 
             <main id="main">{children}</main>

@@ -23,6 +23,7 @@ import type { PublicDeliveryCheck } from "@zayn/shared";
 import {
   deliveryRestrictionForZip,
   evaluateDiscountCode,
+  isAnnouncementBarActive,
   maxOrderQty,
   maxPurchasableQty,
 } from "@zayn/shared";
@@ -1158,7 +1159,21 @@ publicRouter.get(
 
     try {
       const settings = await readStoreSettings(db!);
-      res.json(settings);
+      const announcement = isAnnouncementBarActive(settings.announcement)
+        ? settings.announcement
+        : null;
+
+      res.json({
+        store_name: settings.store_name,
+        phone: settings.phone,
+        email: settings.email,
+        lead_time_text: settings.lead_time_text,
+        free_delivery_threshold_cents:
+          settings.free_delivery_threshold_cents,
+        show_financing: settings.show_financing,
+        store_open: settings.store_open,
+        announcement,
+      });
     } catch (error) {
       sendError(res, error, "Failed to load store settings");
     }

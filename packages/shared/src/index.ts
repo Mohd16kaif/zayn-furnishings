@@ -9,6 +9,7 @@ export * from "./tokens";
 export * from "./zipCoverage";
 export * from "./zipState";
 export * from "./content";
+export * from "./announcement";
 export * from "./orderTransitions";
 export * from "./orderIdempotency";
 export * from "./adminDelivery";

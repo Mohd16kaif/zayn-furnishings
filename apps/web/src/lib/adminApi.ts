@@ -26,6 +26,18 @@ export type AdminStoreSettings = {
   tax_enabled: boolean;
 };
 
+export type AdminAnnouncementStyle = "gold" | "walnut" | "ivory";
+
+export type AdminAnnouncement = {
+  enabled: boolean;
+  message: string;
+  link_label: string | null;
+  link_path: string | null;
+  style: AdminAnnouncementStyle;
+  starts_at: string | null;
+  ends_at: string | null;
+};
+
 export type AdminDeliveryZone = {
   id: string;
   name: string;

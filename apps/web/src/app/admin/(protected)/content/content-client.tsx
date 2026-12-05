@@ -21,6 +21,7 @@ import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { CONTENT_TABS, contentLimit, contentTab } from "./content-config";
 import { ContentForm } from "./content-form";
+import { AnnouncementBarEditor } from "./announcement-bar-editor";
 
 type BlockStatus = {
   label: "Live" | "Scheduled" | "Expired" | "Hidden";
@@ -389,6 +390,8 @@ export function ContentClient() {
 
       <AdminToast toasts={toasts} onDismiss={dismissToast} />
 
+      <AnnouncementBarEditor />
+
       <div className="mt-6 border-b border-stone-200">
         <div
           className="flex flex-wrap gap-2"
@@ -426,19 +429,19 @@ export function ContentClient() {
         aria-labelledby={`content-tab-${activeTab}`}
         className="mt-4"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3">
-          <p className="text-sm text-stone-700">
-            <span className="font-semibold text-stone-900">
-              {liveCount} of {limit}
-            </span>{" "}
-            {tab.plural} live
-          </p>
-          <p className="text-xs text-stone-500">
-            {liveCount >= limit
-              ? `You have reached the live limit for ${tab.plural}. Hide one before showing another.`
-              : `You can show up to ${limit} ${tab.plural} at once.`}
-          </p>
-        </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3">
+              <p className="text-sm text-stone-700">
+                <span className="font-semibold text-stone-900">
+                  {liveCount} of {limit}
+                </span>{" "}
+                {tab.plural} live
+              </p>
+              <p className="text-xs text-stone-500">
+                {liveCount >= limit
+                  ? `You have reached the live limit for ${tab.plural}. Hide one before showing another.`
+                  : `You can show up to ${limit} ${tab.plural} at once.`}
+              </p>
+            </div>
 
         {status === "loading" ? (
           <p className="mt-6 rounded-2xl border border-stone-200 bg-white px-4 py-10 text-center text-sm text-stone-500">

@@ -1,6 +1,8 @@
 // Types for the public read-only API (apps/api /api/public routes).
 // Shared between the API and the web app so both stay in sync.
 
+import type { AnnouncementBarConfig } from "./announcement";
+
 export const MAX_ORDER_QTY = 10;
 
 export function maxOrderQty(stockQty: number): number {
@@ -36,6 +38,7 @@ export interface PublicStoreSettings {
   show_financing: boolean;
   store_open: boolean;
   lead_time_text: string;
+  announcement: AnnouncementBarConfig | null;
 }
 
 export interface PublicContentBlock {

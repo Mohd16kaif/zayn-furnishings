@@ -1,8 +1,16 @@
-import { defaultStoreOpen, type AppEnv } from "@zayn/shared";
+import {
+  defaultAnnouncementBar,
+  defaultStoreOpen,
+  normalizeAnnouncementBar,
+  type AnnouncementBarConfig,
+  type AppEnv,
+} from "@zayn/shared";
 import { API_BRAND } from "../config/brand";
 import { env } from "../config/env";
 import { storeSettings } from "../db/schema";
 import type { Executor } from "./adminCatalog";
+
+export const ANNOUNCEMENT_BAR_KEY = "announcement_bar";
 
 export type StoreSettingsValues = {
   store_name: string;
@@ -13,6 +21,7 @@ export type StoreSettingsValues = {
   show_financing: boolean;
   store_open: boolean;
   tax_enabled: boolean;
+  announcement: AnnouncementBarConfig;
 };
 
 export function defaultStoreSettings(
@@ -27,6 +36,7 @@ export function defaultStoreSettings(
     show_financing: false,
     store_open: defaultStoreOpen(appEnv),
     tax_enabled: false,
+    announcement: defaultAnnouncementBar(),
   };
 }
 
@@ -71,6 +81,11 @@ export async function readStoreSettings(
   const result: StoreSettingsValues = defaultStoreSettings(appEnv);
 
   for (const row of rows) {
+    if (row.key === ANNOUNCEMENT_BAR_KEY) {
+      result.announcement = normalizeAnnouncementBar(row.value);
+      continue;
+    }
+
     const value = coerceSettingValue(row.key, row.value);
 
     if (value === undefined) {
