@@ -33,6 +33,7 @@ export type CustomerOrderDetail = {
   tax_cents: number;
   total_cents: number;
   total_refunded_cents?: number;
+  lead_time_text?: string | null;
   discount_code: string | null;
   address: {
     name: string | null;

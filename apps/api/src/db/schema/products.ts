@@ -24,6 +24,7 @@ export const products = pgTable(
     salePriceCents: integer("sale_price_cents"),
     sku: text("sku").unique(),
     stockQty: integer("stock_qty").default(0).notNull(),
+    madeToOrder: boolean("made_to_order").default(false).notNull(),
     lowStockThreshold: integer("low_stock_threshold").default(2).notNull(),
     widthIn: numeric("width_in", { precision: 6, scale: 2 }),
     depthIn: numeric("depth_in", { precision: 6, scale: 2 }),

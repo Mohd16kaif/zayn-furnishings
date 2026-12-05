@@ -20,7 +20,11 @@ import {
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import type { PublicDeliveryCheck } from "@zayn/shared";
-import { evaluateDiscountCode, maxOrderQty } from "@zayn/shared";
+import {
+  evaluateDiscountCode,
+  maxOrderQty,
+  maxPurchasableQty,
+} from "@zayn/shared";
 import { z } from "zod";
 import { db } from "../db/client";
 import {
@@ -142,7 +146,7 @@ function serializePublicProductCard(
     slug: row.product.slug,
     price_cents: row.product.priceCents,
     sale_price_cents: row.product.salePriceCents,
-    in_stock: row.product.stockQty > 0,
+    in_stock: row.product.madeToOrder || row.product.stockQty > 0,
     primary_image_url: primaryImageUrl,
     category_name: row.categoryName,
     category_slug: row.categorySlug,
@@ -457,7 +461,7 @@ publicRouter.get(
           price_cents: row.product.priceCents,
           sale_price_cents: row.product.salePriceCents,
           primary_image_url: images.get(row.product.id) ?? null,
-          in_stock: row.product.stockQty > 0,
+          in_stock: row.product.madeToOrder || row.product.stockQty > 0,
         })),
         categories: categoryRows,
       });
@@ -553,9 +557,13 @@ publicRouter.get(
       }
 
       if (in_stock === true) {
-        conditions.push(sql`${products.stockQty} > 0`);
+        conditions.push(
+          sql`(${products.madeToOrder} or ${products.stockQty} > 0)`,
+        );
       } else if (in_stock === false) {
-        conditions.push(sql`${products.stockQty} = 0`);
+        conditions.push(
+          sql`(not ${products.madeToOrder} and ${products.stockQty} = 0)`,
+        );
       }
 
       if (material) {
@@ -784,8 +792,12 @@ publicRouter.get(
         description: row.product.description,
         price_cents: row.product.priceCents,
         sale_price_cents: row.product.salePriceCents,
-        in_stock: row.product.stockQty > 0,
-        max_order_qty: maxOrderQty(row.product.stockQty),
+        in_stock: row.product.madeToOrder || row.product.stockQty > 0,
+        max_order_qty: maxPurchasableQty(
+          row.product.stockQty,
+          row.product.madeToOrder,
+        ),
+        made_to_order: row.product.madeToOrder,
         material: row.product.material,
         color: row.product.color,
         dimensions: {
@@ -874,6 +886,7 @@ publicRouter.post(
         effective_price_cents: number;
         primary_image_url: string | null;
         in_stock: boolean;
+        made_to_order: boolean;
         available: true;
         max_qty: number;
         clamped_qty: number;
@@ -889,9 +902,12 @@ publicRouter.post(
           continue;
         }
 
-        const maxQty = maxOrderQty(product.stockQty);
+        const maxQty = maxPurchasableQty(
+          product.stockQty,
+          product.madeToOrder,
+        );
         const clampedQty = Math.min(quantity, maxQty);
-        const inStock = product.stockQty > 0;
+        const inStock = product.madeToOrder || product.stockQty > 0;
         const effectivePriceCents =
           product.salePriceCents ?? product.priceCents;
 
@@ -904,6 +920,7 @@ publicRouter.post(
           effective_price_cents: effectivePriceCents,
           primary_image_url: primaryImages.get(product.id) ?? null,
           in_stock: inStock,
+          made_to_order: product.madeToOrder,
           available: true,
           max_qty: maxQty,
           clamped_qty: clampedQty,
@@ -962,6 +979,7 @@ publicRouter.post(
           id: products.id,
           status: products.status,
           stockQty: products.stockQty,
+          madeToOrder: products.madeToOrder,
           priceCents: products.priceCents,
           salePriceCents: products.salePriceCents,
         })
@@ -976,7 +994,7 @@ publicRouter.post(
         if (
           !product ||
           product.status !== "active" ||
-          product.stockQty < 1
+          (!product.madeToOrder && product.stockQty < 1)
         ) {
           continue;
         }

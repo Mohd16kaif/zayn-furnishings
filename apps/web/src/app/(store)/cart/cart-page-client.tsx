@@ -39,6 +39,7 @@ const MAX_QUANTITY = MAX_ORDER_QTY;
 
 type CartPageClientProps = {
   categories: PublicCategoryNode[];
+  leadTimeText: string;
 };
 
 type CartRow = {
@@ -60,7 +61,10 @@ function quantityLabel(quantity: number): string {
   return `${quantity} ${quantity === 1 ? "piece" : "pieces"}`;
 }
 
-export function CartPageClient({ categories }: CartPageClientProps) {
+export function CartPageClient({
+  categories,
+  leadTimeText,
+}: CartPageClientProps) {
   const { items, setQuantity, remove, restore } = useCart();
   const { toast, showToast, dismissToast } = useStorefrontToast();
   const [validation, setValidation] = useState<CartValidation | null>(null);
@@ -243,6 +247,10 @@ export function CartPageClient({ categories }: CartPageClientProps) {
     (total, item) => total + item.quantity,
     0,
   );
+  const deliveryLeadTime = leadTimeText.trim();
+  const hasMadeToOrderItem = (validation?.items ?? []).some(
+    (item) => item.made_to_order,
+  );
 
   const activeZip = zipEditing ? null : zip ?? savedZip;
   const delivery = validation?.delivery ?? null;
@@ -361,7 +369,7 @@ export function CartPageClient({ categories }: CartPageClientProps) {
               inputMode="numeric"
               autoComplete="postal-code"
               maxLength={5}
-              placeholder="e.g. 10001"
+              placeholder="e.g. 20001"
               value={zipValue}
               onChange={(event) => {
                 setZipValue(event.target.value.replace(/\D/g, ""));
@@ -687,6 +695,15 @@ export function CartPageClient({ categories }: CartPageClientProps) {
             <p className="zf-cart-summary__tax">
               Sales tax is calculated at checkout
             </p>
+
+            {hasMadeToOrderItem && deliveryLeadTime ? (
+              <p
+                className="zf-cart-summary__lead-time"
+                data-testid="cart-lead-time"
+              >
+                {deliveryLeadTime}
+              </p>
+            ) : null}
 
             <div className="zf-cart-summary__total">
               <span>Estimated total</span>

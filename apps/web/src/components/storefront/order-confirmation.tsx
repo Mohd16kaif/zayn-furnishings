@@ -273,6 +273,14 @@ export function OrderConfirmation({ initialOrder }: OrderConfirmationProps) {
 
             <div className="zf-order__section">
               <h2>Delivery</h2>
+              {order.lead_time_text ? (
+                <p
+                  className="zf-order__lead-time"
+                  data-testid="order-lead-time"
+                >
+                  {order.lead_time_text}
+                </p>
+              ) : null}
               {deliveryStatus ? (
                 <p className="zf-order__delivery-status">
                   Delivery status:{" "}

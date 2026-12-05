@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   notificationRow: null as Row | null,
   orderRow: null as Row | null,
   itemRows: [] as Row[],
+  productRows: [] as Row[],
   insertResults: [] as Row[][],
   insertCalls: [] as Array<{ table: unknown; values: Row }>,
   updateCalls: [] as Array<{ table: unknown; values: Row }>,
@@ -13,6 +14,7 @@ const state = vi.hoisted(() => ({
     store_name: "Test Store",
     phone: "",
     email: "owner@example.com",
+    lead_time_text: "",
     free_delivery_threshold_cents: null,
     show_financing: false,
   },
@@ -37,9 +39,8 @@ vi.mock("../src/lib/storeSettings", () => ({
 }));
 
 vi.mock("../src/db/client", async () => {
-  const { notificationsLog, orderItems, orders } = await import(
-    "../src/db/schema"
-  );
+  const { notificationsLog, orderItems, orders, products } =
+    await import("../src/db/schema");
 
   function rowsFor(table: unknown): Row[] {
     if (table === notificationsLog) {
@@ -52,6 +53,10 @@ vi.mock("../src/db/client", async () => {
 
     if (table === orderItems) {
       return state.itemRows;
+    }
+
+    if (table === products) {
+      return state.productRows;
     }
 
     return [];
@@ -155,15 +160,16 @@ function orderRow(overrides: Row = {}): Row {
     shippingName: "Jordan Lee",
     shippingLine1: "123 Example Street",
     shippingLine2: null,
-    shippingCity: "Brooklyn",
-    shippingState: "NY",
-    shippingZip: "11201",
+    shippingCity: "Washington",
+    shippingState: "DC",
+    shippingZip: "20001",
     ...overrides,
   };
 }
 
 function itemRow(): Row {
   return {
+    productId: "product-1",
     nameSnapshot: "Oak Dining Chair",
     quantity: 1,
     lineTotalCents: 124800,
@@ -174,6 +180,7 @@ beforeEach(() => {
   state.notificationRow = null;
   state.orderRow = null;
   state.itemRows = [];
+  state.productRows = [];
   state.insertResults.length = 0;
   state.insertCalls.length = 0;
   state.updateCalls.length = 0;
@@ -182,6 +189,7 @@ beforeEach(() => {
     store_name: "Test Store",
     phone: "",
     email: "owner@example.com",
+    lead_time_text: "",
     free_delivery_threshold_cents: null,
     show_financing: false,
   };
@@ -240,6 +248,34 @@ describe("notification outbox", () => {
     expect(String(update?.values.error)).toContain("bu***@example.com");
     expect(String(update?.values.error)).not.toContain(
       "buyer@example.com",
+    );
+  });
+
+  it("adds the delivery time message for made-to-order orders", async () => {
+    state.settings = {
+      ...state.settings,
+      lead_time_text: "Ready in four to six weeks",
+    };
+    state.notificationRow = notificationRow();
+    state.orderRow = orderRow();
+    state.itemRows = [itemRow()];
+    state.productRows = [{ madeToOrder: true }];
+    state.sender = {
+      name: "resend",
+      send: async (message: Row) => {
+        state.sendMessages.push(message);
+        return { providerMessageId: "pm_lead" };
+      },
+    };
+
+    const result = await dispatchNotification("n1");
+
+    expect(result.status).toBe("sent");
+    expect(String(state.sendMessages[0].html)).toContain(
+      "Delivery time: Ready in four to six weeks",
+    );
+    expect(String(state.sendMessages[0].text)).toContain(
+      "Delivery time: Ready in four to six weeks",
     );
   });
 

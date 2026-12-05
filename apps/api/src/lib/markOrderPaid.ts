@@ -210,6 +210,10 @@ export async function markOrderPaid(
         continue;
       }
 
+      if (product.madeToOrder) {
+        continue;
+      }
+
       const deduction = calculateStockDeduction(
         item.quantity,
         product.stockQty,

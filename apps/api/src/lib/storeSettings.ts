@@ -8,6 +8,7 @@ export type StoreSettingsValues = {
   store_name: string;
   phone: string;
   email: string;
+  lead_time_text: string;
   free_delivery_threshold_cents: number | null;
   show_financing: boolean;
   store_open: boolean;
@@ -21,6 +22,7 @@ export function defaultStoreSettings(
     store_name: API_BRAND.name,
     phone: "",
     email: "",
+    lead_time_text: "",
     free_delivery_threshold_cents: null,
     show_financing: false,
     store_open: defaultStoreOpen(appEnv),
@@ -36,6 +38,7 @@ export function coerceSettingValue(
     case "store_name":
     case "phone":
     case "email":
+    case "lead_time_text":
       return typeof value === "string" ? value : undefined;
     case "free_delivery_threshold_cents":
       if (value === null) {
@@ -83,6 +86,9 @@ export async function readStoreSettings(
         break;
       case "email":
         result.email = value as string;
+        break;
+      case "lead_time_text":
+        result.lead_time_text = value as string;
         break;
       case "free_delivery_threshold_cents":
         result.free_delivery_threshold_cents = value as

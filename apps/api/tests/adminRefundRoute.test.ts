@@ -371,6 +371,18 @@ describe("POST /admin/orders/:orderNumber/refund", () => {
     });
   });
 
+  it("does not restock made-to-order items", async () => {
+    state.products[0] = productRow({ madeToOrder: true });
+
+    const response = await postRefund({ ...baseBody, restock: true });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.restocked).toBe(false);
+    expect(state.products[0].stockQty).toBe(3);
+    expect(state.stockMovements).toHaveLength(0);
+  });
+
   it("does not restock twice when a return movement already exists", async () => {
     state.stockMovements.push({
       id: "movement-existing",

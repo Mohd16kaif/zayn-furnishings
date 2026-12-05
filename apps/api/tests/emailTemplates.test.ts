@@ -42,9 +42,9 @@ describe("email templates", () => {
         name: '<script>alert("name")</script>',
         line1: '<img src=x onerror=alert("address")>',
         line2: null,
-        city: "Brooklyn",
-        state: "NY",
-        zip: "11201",
+        city: "Washington",
+        state: "DC",
+        zip: "20001",
       },
       webOrigin: "http://localhost:3000",
       storeName: API_BRAND.name,
@@ -78,6 +78,48 @@ describe("email templates", () => {
     expect(rendered.subject).toBe("New order ZF-100030 ($1,248.00)");
   });
 
+  it("shows the delivery time message as escaped plain text", () => {
+    const base = {
+      orderNumber: "ZF-100030",
+      items: [
+        { name: "Oak Chair", quantity: 1, lineTotalCents: 10000 },
+      ],
+      subtotalCents: 10000,
+      discountCents: 0,
+      deliveryFeeCents: 0,
+      taxCents: 0,
+      totalCents: 10000,
+      shippingAddress: {
+        name: "Jordan Lee",
+        line1: "1 Main St",
+        line2: null,
+        city: "Washington",
+        state: "DC",
+        zip: "20001",
+      },
+      webOrigin: "http://localhost:3000",
+      storeName: API_BRAND.name,
+    };
+    const withLeadTime = renderOrderConfirmation({
+      ...base,
+      leadTimeText: "Ready in <strong>4 weeks</strong>",
+    });
+    const withoutLeadTime = renderOrderConfirmation({
+      ...base,
+      leadTimeText: null,
+    });
+
+    expect(withLeadTime.html).toContain(
+      "Delivery time: Ready in &lt;strong&gt;4 weeks&lt;/strong&gt;",
+    );
+    expect(withLeadTime.html).not.toContain("<strong>4 weeks</strong>");
+    expect(withLeadTime.text).toContain(
+      "Delivery time: Ready in <strong>4 weeks</strong>",
+    );
+    expect(withoutLeadTime.html).not.toContain("Delivery time:");
+    expect(withoutLeadTime.text).not.toContain("Delivery time:");
+  });
+
   it("hides the discount row when the discount is zero", () => {
     const base = {
       orderNumber: "ZF-100030",
@@ -92,9 +134,9 @@ describe("email templates", () => {
         name: "Jordan Lee",
         line1: "1 Main St",
         line2: null,
-        city: "Brooklyn",
-        state: "NY",
-        zip: "11201",
+        city: "Washington",
+        state: "DC",
+        zip: "20001",
       },
       webOrigin: "http://localhost:3000",
       storeName: API_BRAND.name,
@@ -132,9 +174,9 @@ describe("brand name in every email template", () => {
         name: "Jordan Lee",
         line1: "1 Main St",
         line2: null,
-        city: "Brooklyn",
-        state: "NY",
-        zip: "11201",
+        city: "Washington",
+        state: "DC",
+        zip: "20001",
       },
       webOrigin: "http://localhost:3000",
       storeName: API_BRAND.name,

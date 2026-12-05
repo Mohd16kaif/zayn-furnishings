@@ -44,6 +44,7 @@ type ProductFormState = {
   salePrice: string;
   sku: string;
   stockQty: string;
+  madeToOrder: boolean;
   lowStockThreshold: string;
   width: string;
   depth: string;
@@ -65,6 +66,7 @@ const emptyForm: ProductFormState = {
   salePrice: "",
   sku: "",
   stockQty: "0",
+  madeToOrder: true,
   lowStockThreshold: "2",
   width: "",
   depth: "",
@@ -90,6 +92,7 @@ function formFromProduct(product: AdminProduct): ProductFormState {
         : centsToDollarInput(product.sale_price_cents),
     sku: product.sku ?? "",
     stockQty: String(product.stock_qty),
+    madeToOrder: product.made_to_order,
     lowStockThreshold: String(product.low_stock_threshold),
     width: product.width_in === null ? "" : String(product.width_in),
     depth: product.depth_in === null ? "" : String(product.depth_in),
@@ -323,6 +326,7 @@ export function ProductForm({
       price_cents: price,
       sale_price_cents: sale,
       sku: form.sku.trim(),
+      made_to_order: form.madeToOrder,
       low_stock_threshold: lowStockThreshold,
       width_in: width === "invalid" ? null : width,
       depth_in: depth === "invalid" ? null : depth,
@@ -645,6 +649,26 @@ export function ProductForm({
               aria-invalid={Boolean(fieldErrors.sku)}
             />
           </Field>
+
+          <div className="sm:col-span-2">
+            <label className="flex items-start gap-3 text-sm text-stone-800">
+              <input
+                type="checkbox"
+                checked={form.madeToOrder}
+                onChange={(event) =>
+                  setField("madeToOrder", event.target.checked)
+                }
+                className="mt-0.5 h-4 w-4 rounded border-stone-300"
+              />
+              <span>
+                <span className="font-medium">Made to order</span>
+                <span className="mt-1 block text-xs leading-5 text-stone-500">
+                  Customers can buy this without stock. You order it from the
+                  supplier after payment.
+                </span>
+              </span>
+            </label>
+          </div>
 
           <Field
             label="Low stock threshold"

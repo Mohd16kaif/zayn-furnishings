@@ -4530,6 +4530,30 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   line-height: 1.6;
 }
 
+.zf-pdp__lead-time,
+.zf-cart-summary__lead-time,
+.zf-checkout__lead-time,
+.zf-order__lead-time {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.zf-pdp__lead-time {
+  max-width: 520px;
+  margin-top: 4px;
+}
+
+.zf-cart-summary__lead-time,
+.zf-checkout__lead-time {
+  margin-top: 8px;
+}
+
+.zf-order__lead-time {
+  margin-bottom: 10px;
+}
+
 .zf-pdp__lede {
   max-width: 520px;
   color: var(--muted);

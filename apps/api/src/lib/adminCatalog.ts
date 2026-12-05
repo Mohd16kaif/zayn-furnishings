@@ -354,6 +354,7 @@ export type SerializedProduct = {
   sale_price_cents: number | null;
   sku: string | null;
   stock_qty: number;
+  made_to_order: boolean;
   low_stock_threshold: number;
   width_in: number | null;
   depth_in: number | null;
@@ -416,6 +417,7 @@ export function serializeProduct(
     sale_price_cents: product.salePriceCents,
     sku: product.sku,
     stock_qty: product.stockQty,
+    made_to_order: product.madeToOrder,
     low_stock_threshold: product.lowStockThreshold,
     width_in: toNumber(product.widthIn),
     depth_in: toNumber(product.depthIn),

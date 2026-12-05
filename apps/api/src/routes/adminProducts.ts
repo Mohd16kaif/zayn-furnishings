@@ -95,6 +95,7 @@ const productCreateSchema = z.object({
     .optional(),
   sku: z.string().trim().min(1, "SKU is required.").max(100),
   stock_qty: z.number().int().nonnegative().optional(),
+  made_to_order: z.boolean().optional(),
   low_stock_threshold: z.number().int().nonnegative().optional(),
   width_in: numericField,
   depth_in: numericField,
@@ -254,7 +255,10 @@ adminProductsRouter.get(
 
       if (low_stock) {
         conditions.push(
-          sql`${products.stockQty} <= ${products.lowStockThreshold}`,
+          and(
+            eq(products.madeToOrder, false),
+            sql`${products.stockQty} <= ${products.lowStockThreshold}`,
+          )!,
         );
       }
 
@@ -400,6 +404,7 @@ adminProductsRouter.post(
             salePriceCents: parsed.data.sale_price_cents ?? null,
             sku: parsed.data.sku,
             stockQty,
+            madeToOrder: parsed.data.made_to_order ?? false,
             lowStockThreshold: parsed.data.low_stock_threshold ?? 2,
             widthIn: toNumericString(parsed.data.width_in),
             depthIn: toNumericString(parsed.data.depth_in),
@@ -439,6 +444,7 @@ adminProductsRouter.post(
               "sale_price_cents",
               "sku",
               "stock_qty",
+              "made_to_order",
               "low_stock_threshold",
               "width_in",
               "depth_in",
@@ -543,6 +549,7 @@ adminProductsRouter.patch(
           ["price_cents", "priceCents"],
           ["sale_price_cents", "salePriceCents"],
           ["sku", "sku"],
+          ["made_to_order", "madeToOrder"],
           ["low_stock_threshold", "lowStockThreshold"],
           ["material", "material"],
           ["color", "color"],
@@ -743,6 +750,7 @@ adminProductsRouter.post(
             salePriceCents: existing.salePriceCents,
             sku,
             stockQty: 0,
+            madeToOrder: existing.madeToOrder,
             lowStockThreshold: existing.lowStockThreshold,
             widthIn: existing.widthIn,
             depthIn: existing.depthIn,

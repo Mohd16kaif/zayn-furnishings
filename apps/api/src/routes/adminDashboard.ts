@@ -94,11 +94,13 @@ adminDashboardRouter.get(
 
     const lowStockCondition = and(
       eq(products.status, "active"),
+      eq(products.madeToOrder, false),
       gt(products.stockQty, 0),
       sql`${products.stockQty} <= ${products.lowStockThreshold}`,
     );
     const outOfStockCondition = and(
       eq(products.status, "active"),
+      eq(products.madeToOrder, false),
       eq(products.stockQty, 0),
     );
 

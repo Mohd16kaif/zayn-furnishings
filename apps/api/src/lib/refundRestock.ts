@@ -75,7 +75,7 @@ export async function restockRefundedOrder(
     const product = productsById.get(productId);
     const quantity = quantityByProduct.get(productId) ?? 0;
 
-    if (!product || quantity < 1) {
+    if (!product || product.madeToOrder || quantity < 1) {
       continue;
     }
 

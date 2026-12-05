@@ -362,6 +362,49 @@ export function ProductsClient() {
     );
   }
 
+  async function setProductMadeToOrder(
+    product: AdminProduct,
+    madeToOrder: boolean,
+  ) {
+    if (product.made_to_order === madeToOrder) {
+      return;
+    }
+
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    setBusyId(product.id);
+
+    try {
+      const updated = await adminFetch<AdminProduct>(
+        `/admin/products/${product.id}`,
+        { method: "PATCH", json: { made_to_order: madeToOrder } },
+      );
+
+      setItems((previousItems) =>
+        applyItemPatch(previousItems, product.id, updated),
+      );
+      await revalidateStorefront().catch(() => undefined);
+      showToast(
+        "success",
+        madeToOrder
+          ? "Product is now made to order."
+          : "Product now uses tracked stock.",
+      );
+    } catch (makeToOrderError) {
+      showToast(
+        "error",
+        makeToOrderError instanceof Error
+          ? makeToOrderError.message
+          : "Unable to update the product.",
+      );
+    } finally {
+      inFlight.end();
+      setBusyId(null);
+    }
+  }
+
   function resetFilters() {
     setSearchInput("");
     setSearch("");
@@ -506,8 +549,8 @@ export function ProductsClient() {
         {loadStatus === "loading" ? (
           <SkeletonRegion active label="Loading products">
             <AdminTableSkeleton
-              columns={8}
-              minWidth={1000}
+              columns={9}
+              minWidth={1100}
               mediaColumn
             />
           </SkeletonRegion>
@@ -536,7 +579,7 @@ export function ProductsClient() {
 
         {loadStatus === "ready" && items.length > 0 ? (
           <div className="zf-admin-table-wrap overflow-x-auto">
-            <table className="zf-admin-table min-w-[1000px] w-full text-left text-sm">
+            <table className="zf-admin-table min-w-[1100px] w-full text-left text-sm">
               <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                 <tr>
                   <th className="px-4 py-3 font-medium">Photo</th>
@@ -545,14 +588,17 @@ export function ProductsClient() {
                   <th className="px-4 py-3 font-medium">Category</th>
                   <th className="px-4 py-3 font-medium">Price</th>
                   <th className="px-4 py-3 font-medium">Stock</th>
+                  <th className="px-4 py-3 font-medium">Made to order</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((product) => {
-                  const isSoldOut = product.stock_qty === 0;
+                  const isSoldOut =
+                    !product.made_to_order && product.stock_qty === 0;
                   const isLow =
+                    !product.made_to_order &&
                     product.stock_qty <= product.low_stock_threshold;
 
                   return (
@@ -608,7 +654,11 @@ export function ProductsClient() {
                         ) : null}
                       </td>
                       <td className="px-4 py-3" data-label="Stock">
-                        {isSoldOut ? (
+                        {product.made_to_order ? (
+                          <span className="text-stone-600">
+                            Ordered per sale
+                          </span>
+                        ) : isSoldOut ? (
                           <span className="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-medium text-red-800">
                             Sold out
                           </span>
@@ -621,6 +671,32 @@ export function ProductsClient() {
                             {product.stock_qty} in stock
                           </span>
                         )}
+                      </td>
+                      <td className="px-4 py-3" data-label="Made to order">
+                        <label className="relative inline-flex cursor-pointer items-center">
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={product.made_to_order}
+                            onChange={(event) =>
+                              void setProductMadeToOrder(
+                                product,
+                                event.target.checked,
+                              )
+                            }
+                            disabled={busyId === product.id}
+                            className="peer sr-only"
+                            aria-label={
+                              product.made_to_order
+                                ? `Stop making ${product.name} to order`
+                                : `Make ${product.name} to order`
+                            }
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="relative h-6 w-11 rounded-full bg-stone-300 transition peer-checked:bg-stone-900 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+                          />
+                        </label>
                       </td>
                       <td className="px-4 py-3" data-label="Status">
                         <span

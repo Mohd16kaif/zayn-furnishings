@@ -431,7 +431,7 @@ ordersRouter.post(
           continue;
         }
 
-        if (product.stockQty < quantity) {
+        if (!product.madeToOrder && product.stockQty < quantity) {
           unavailable.push({
             product_id: productId,
             name: product.name,
@@ -922,6 +922,26 @@ ordersRouter.get(
       const totalRefundedCents = paymentRows
         .filter((payment) => payment.status === "refunded")
         .reduce((total, payment) => total + payment.amountCents, 0);
+      const itemProductIds = Array.from(
+        new Set(
+          items
+            .map((item) => item.productId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+      const madeToOrderRows =
+        itemProductIds.length > 0
+          ? await db
+              .select({ madeToOrder: products.madeToOrder })
+              .from(products)
+              .where(inArray(products.id, itemProductIds))
+          : [];
+      const hasMadeToOrderItem = madeToOrderRows.some(
+        (row) => row.madeToOrder,
+      );
+      const leadTimeText = hasMadeToOrderItem
+        ? (await readStoreSettings(db)).lead_time_text.trim()
+        : "";
 
       res.set("Cache-Control", "no-store");
       res.json({
@@ -935,6 +955,7 @@ ordersRouter.get(
         total_cents: order.totalCents,
         total_refunded_cents: totalRefundedCents,
         discount_code: order.discountCode,
+        lead_time_text: leadTimeText || null,
         address: {
           name: order.shippingName,
           line1: order.shippingLine1,

@@ -68,7 +68,11 @@ const EMPTY_ADDRESS: AddressFields = {
   zip: "",
 };
 
-export function CheckoutClient() {
+export function CheckoutClient({
+  leadTimeText,
+}: {
+  leadTimeText: string;
+}) {
   const router = useRouter();
   const { items } = useCart();
   const { customer, setCustomer, signOut } = useCustomer();
@@ -261,6 +265,11 @@ export function CheckoutClient() {
         (item) => validatedById.get(item.productId)?.name ?? item.name,
       );
   }, [items, cartValidation, validatedById]);
+
+  const hasMadeToOrderItem = (cartValidation?.items ?? []).some(
+    (item) => item.made_to_order,
+  );
+  const deliveryLeadTime = leadTimeText.trim();
 
   const summaryItems = useMemo(
     () =>
@@ -1360,6 +1369,15 @@ export function CheckoutClient() {
                   ? "Your total is locked in for this payment."
                   : "Tax is calculated when the secure payment starts."}
               </p>
+
+              {hasMadeToOrderItem && deliveryLeadTime ? (
+                <p
+                  className="zf-checkout__lead-time"
+                  data-testid="checkout-lead-time"
+                >
+                  {deliveryLeadTime}
+                </p>
+              ) : null}
 
               <Link className="zf-checkout__summary-back" href="/cart">
                 Edit cart

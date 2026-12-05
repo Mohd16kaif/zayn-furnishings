@@ -111,6 +111,7 @@ async function insertProduct(
   stockQty: number,
   lowStockThreshold: number,
   status: "active" | "draft" | "archived" = "active",
+  madeToOrder = false,
 ): Promise<string> {
   if (!database) {
     throw new Error("Test database is not configured.");
@@ -125,6 +126,7 @@ async function insertProduct(
       sku: `ATT-${value}`,
       priceCents: 1000,
       stockQty,
+      madeToOrder,
       lowStockThreshold,
       status,
     })
@@ -298,6 +300,8 @@ describeWithDatabase("dashboard attention counts", () => {
     await insertProduct(3, 2);
     await insertProduct(0, 0, "draft");
     await insertProduct(0, 0, "archived");
+    await insertProduct(0, 2, "active", true);
+    await insertProduct(1, 2, "active", true);
 
     const attention = await getAttention();
 

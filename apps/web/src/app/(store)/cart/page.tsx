@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BRAND } from "@/config/brand";
-import { getCategories } from "@/lib/publicApi";
+import { getCategories, getSettings } from "@/lib/publicApi";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { CartPageClient } from "./cart-page-client";
 
@@ -15,7 +15,15 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default async function CartPage() {
-  const { data: categories } = await getCategories();
+  const [{ data: categories }, { data: settings }] = await Promise.all([
+    getCategories(),
+    getSettings(),
+  ]);
 
-  return <CartPageClient categories={categories} />;
+  return (
+    <CartPageClient
+      categories={categories}
+      leadTimeText={settings.lead_time_text}
+    />
+  );
 }

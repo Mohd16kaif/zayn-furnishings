@@ -7,6 +7,7 @@ import {
   orderItems,
   orders,
   payments,
+  products,
   type NotificationLog,
 } from "../db/schema";
 import {
@@ -251,6 +252,23 @@ export async function dispatchNotification(
       .select()
       .from(orderItems)
       .where(eq(orderItems.orderId, order.id));
+    const orderProductIds = Array.from(
+      new Set(
+        items
+          .map((item) => item.productId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const madeToOrderRows =
+      orderProductIds.length > 0
+        ? await db
+            .select({ madeToOrder: products.madeToOrder })
+            .from(products)
+            .where(inArray(products.id, orderProductIds))
+        : [];
+    const hasMadeToOrderItem = madeToOrderRows.some(
+      (row) => row.madeToOrder,
+    );
     const settings = await readStoreSettings(db);
 
     const customerEmail = order.email.trim();
@@ -302,6 +320,9 @@ export async function dispatchNotification(
         },
         webOrigin: env.WEB_ORIGIN,
         storeName: storeDisplayName(settings),
+        leadTimeText: hasMadeToOrderItem
+          ? settings.lead_time_text.trim() || null
+          : null,
       });
     } else if (template === OWNER_NEW_ORDER_TEMPLATE) {
       rendered = renderOwnerNewOrder({

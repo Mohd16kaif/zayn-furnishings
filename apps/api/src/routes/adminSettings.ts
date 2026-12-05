@@ -40,6 +40,10 @@ const settingsUpdateSchema = z
           value === "" || z.string().email().safeParse(value).success,
         "Enter a valid email address.",
       ),
+    lead_time_text: z
+      .string()
+      .trim()
+      .max(120, "Delivery time message must be 120 characters or fewer."),
     free_delivery_threshold_cents: z
       .number()
       .int("Enter a whole number of dollars.")
@@ -108,6 +112,13 @@ adminSettingsRouter.patch(
 
         if (settings.email !== undefined) {
           values.push({ key: "email", value: settings.email });
+        }
+
+        if (settings.lead_time_text !== undefined) {
+          values.push({
+            key: "lead_time_text",
+            value: settings.lead_time_text,
+          });
         }
 
         if (settings.free_delivery_threshold_cents !== undefined) {

@@ -11,6 +11,13 @@ export function maxOrderQty(stockQty: number): number {
   return Math.min(Math.max(0, Math.floor(stockQty)), MAX_ORDER_QTY);
 }
 
+export function maxPurchasableQty(
+  stockQty: number,
+  madeToOrder: boolean,
+): number {
+  return madeToOrder ? MAX_ORDER_QTY : maxOrderQty(stockQty);
+}
+
 export interface PublicCategoryNode {
   id: string;
   name: string;
@@ -28,6 +35,7 @@ export interface PublicStoreSettings {
   free_delivery_threshold_cents: number | null;
   show_financing: boolean;
   store_open: boolean;
+  lead_time_text: string;
 }
 
 export interface PublicContentBlock {
@@ -89,6 +97,7 @@ export interface PublicProductDetail {
   sale_price_cents: number | null;
   in_stock: boolean;
   max_order_qty: number;
+  made_to_order: boolean;
   material: string | null;
   color: string | null;
   dimensions: {
@@ -119,6 +128,7 @@ export interface PublicCartValidatedItem {
   effective_price_cents: number;
   primary_image_url: string | null;
   in_stock: boolean;
+  made_to_order: boolean;
   available: true;
   max_qty: number;
   clamped_qty: number;

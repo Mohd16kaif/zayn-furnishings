@@ -146,6 +146,10 @@ There is no product specs or attributes field, so `dimensions_text` is not
 stored. If any row has a value, the preview and apply responses warn that the
 column was skipped. No migration is made for it in this task.
 
+Imported products are created as made to order, because the owner orders them
+from the supplier after the customer pays. Existing SKUs are still skipped and
+never modified, so a re-import does not change a product the owner edited.
+
 Rows are validated with the existing product rules: required name and SKU,
 length limits, non-negative finite dimensions and the database numeric range.
 Unknown category slugs produce a warning and the product is imported
@@ -174,7 +178,8 @@ The token is an HMAC bound to the file hash and expires after 15 minutes.
 Multipart form with the same CSV in `file` and the token in `preview_token`.
 The whole import runs in one transaction:
 
-- every created product is `draft`, `price_cents = 0`, `stock_qty = 0`
+- every created product is `draft`, `price_cents = 0`, `stock_qty = 0`,
+  `made_to_order = true`
 - no images and no stock movements are written
 - `slug` is the existing `slugify(name + "-" + sku)` with the existing
   collision suffixes

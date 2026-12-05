@@ -231,6 +231,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
   const product = productResult.data;
   const storeName = settingsResult.data.store_name;
+  const leadTimeText = settingsResult.data.lead_time_text.trim();
   const contentBlocks = contentResult.ok
     ? Object.values(contentResult.data).flat()
     : [];
@@ -360,9 +361,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 <span
                   className={`zf-stock ${product.in_stock ? "zf-stock--in" : "zf-stock--out"}`}
                 >
-                  {product.in_stock ? "In stock" : "Sold out"}
+                  {product.made_to_order
+                    ? "Made to order"
+                    : product.in_stock
+                      ? "In stock"
+                      : "Sold out"}
                 </span>
-                {product.max_order_qty > 0 &&
+                {!product.made_to_order &&
+                product.max_order_qty > 0 &&
                 product.max_order_qty <= 5 ? (
                   <span className="zf-pdp__stock-note">
                     Only {product.max_order_qty} left
@@ -385,6 +391,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   max_order_qty: product.max_order_qty,
                 }}
               />
+
+              {product.made_to_order && leadTimeText ? (
+                <p
+                  className="zf-pdp__lead-time"
+                  data-testid="lead-time"
+                >
+                  {leadTimeText}
+                </p>
+              ) : null}
 
               <DeliveryPanel priceCents={effectivePriceCents} />
             </div>

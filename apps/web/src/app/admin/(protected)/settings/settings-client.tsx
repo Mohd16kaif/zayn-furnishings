@@ -44,6 +44,7 @@ export function SettingsClient() {
   const [storeName, setStoreName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [leadTimeText, setLeadTimeText] = useState("");
   const [thresholdDollars, setThresholdDollars] = useState("");
   const [noFreeDelivery, setNoFreeDelivery] = useState(false);
   const [showFinancing, setShowFinancing] = useState(false);
@@ -58,6 +59,7 @@ export function SettingsClient() {
     setStoreName(data.store_name);
     setPhone(data.phone);
     setEmail(data.email);
+    setLeadTimeText(data.lead_time_text);
     setThresholdDollars(
       centsToDollarsInput(data.free_delivery_threshold_cents),
     );
@@ -150,6 +152,7 @@ export function SettingsClient() {
             store_name: storeName.trim(),
             phone: phone.trim(),
             email: email.trim(),
+            lead_time_text: leadTimeText.trim(),
             free_delivery_threshold_cents: thresholdCents,
             show_financing: showFinancing,
             store_open: storeOpen,
@@ -350,6 +353,36 @@ export function SettingsClient() {
                 <p className={helpClass}>Leave blank to hide.</p>
               )}
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-lead-time"
+              className="block text-sm font-medium text-stone-800"
+            >
+              Delivery time message
+            </label>
+            <input
+              id="settings-lead-time"
+              value={leadTimeText}
+              onChange={(event) => setLeadTimeText(event.target.value)}
+              className={inputClass}
+              maxLength={120}
+              disabled={isStaff}
+              aria-invalid={Boolean(fieldErrors.lead_time_text)}
+              placeholder=""
+            />
+            <p className={helpClass} aria-live="polite">
+              {leadTimeText.length}/120 characters
+            </p>
+            <p className={helpClass}>
+              Shown to customers. Write exactly what you can promise.
+            </p>
+            {fieldErrors.lead_time_text ? (
+              <p role="alert" className="mt-1 text-xs text-red-700">
+                {fieldErrors.lead_time_text}
+              </p>
+            ) : null}
           </div>
 
           <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">

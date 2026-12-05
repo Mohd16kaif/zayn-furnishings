@@ -40,6 +40,7 @@ export type OrderConfirmationData = {
   shippingAddress: OrderConfirmationAddress;
   webOrigin: string;
   storeName: string;
+  leadTimeText?: string | null;
 };
 
 function addressLines(address: OrderConfirmationAddress): string[] {
@@ -138,6 +139,12 @@ export function renderOrderConfirmation(
       ${addressHtml}
     </div>
 
+    ${
+      data.leadTimeText
+        ? `<p style="margin:0 0 24px 0;color:${MUTED};line-height:1.7;">Delivery time: ${escapeHtml(data.leadTimeText)}</p>`
+        : ""
+    }
+
     ${renderEmailButton(orderUrl, "View your order")}
 
     <p style="margin:0;color:${MUTED};">
@@ -181,7 +188,7 @@ ${
 
 Delivery address:
 ${addressText}
-
+${data.leadTimeText ? `\nDelivery time: ${data.leadTimeText}\n` : ""}
 View your order: ${orderUrl}
 
 We will email you again when your delivery is scheduled.

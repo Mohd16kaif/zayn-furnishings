@@ -94,6 +94,7 @@ function productRow(
       salePriceCents: null,
       sku: "OAK-1",
       stockQty: 3,
+      madeToOrder: false,
       lowStockThreshold: 2,
       widthIn: null,
       depthIn: null,
@@ -198,6 +199,34 @@ describe("public product quantity visibility", () => {
     expectNoStockFields(body);
   });
 
+  it("keeps made-to-order products purchasable at zero stock without exposing stock", async () => {
+    state.productResults.push([
+      productRow({
+        slug: "made-to-order-sofa",
+        stockQty: 0,
+        madeToOrder: true,
+      }),
+    ]);
+    state.productResults.push([]);
+
+    const response = await fetch(
+      `${baseUrl}/api/public/products/made-to-order-sofa`,
+    );
+    const body = (await response.json()) as {
+      in_stock: boolean;
+      max_order_qty: number;
+      made_to_order: boolean;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      in_stock: true,
+      max_order_qty: 10,
+      made_to_order: true,
+    });
+    expectNoStockFields(body);
+  });
+
   it("returns the real stock quantity as max_order_qty when below ten", async () => {
     state.productResults.push([
       productRow({ stockQty: 3, slug: "oak-chair" }),
@@ -220,11 +249,18 @@ describe("public cart validation quantity clamping", () => {
     const limitedId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const ampleId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const soldOutId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const madeToOrderId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
     state.productResults.push([
       product({ id: limitedId, slug: "limited", stockQty: 3 }),
       product({ id: ampleId, slug: "ample", stockQty: 500 }),
       product({ id: soldOutId, slug: "sold-out", stockQty: 0 }),
+      product({
+        id: madeToOrderId,
+        slug: "made-to-order",
+        stockQty: 0,
+        madeToOrder: true,
+      }),
     ]);
 
     const response = await fetch(`${baseUrl}/api/public/cart/validate`, {
@@ -235,6 +271,7 @@ describe("public cart validation quantity clamping", () => {
           { product_id: limitedId, quantity: 5 },
           { product_id: ampleId, quantity: 10 },
           { product_id: soldOutId, quantity: 2 },
+          { product_id: madeToOrderId, quantity: 3 },
         ],
       }),
     });
@@ -256,11 +293,21 @@ describe("public cart validation quantity clamping", () => {
     const limited = body.items.find((item) => item.id === limitedId);
     const ample = body.items.find((item) => item.id === ampleId);
     const soldOut = body.items.find((item) => item.id === soldOutId);
+    const madeToOrder = body.items.find(
+      (item) => item.id === madeToOrderId,
+    );
 
     expect(limited).toMatchObject({
       max_qty: 3,
       clamped_qty: 3,
       qty_adjusted: true,
+    });
+    expect(madeToOrder).toMatchObject({
+      in_stock: true,
+      made_to_order: true,
+      max_qty: 10,
+      clamped_qty: 3,
+      qty_adjusted: false,
     });
     expect(ample).toMatchObject({
       max_qty: 10,
@@ -269,6 +316,7 @@ describe("public cart validation quantity clamping", () => {
     });
     expect(soldOut).toMatchObject({
       in_stock: false,
+      made_to_order: false,
       max_qty: 0,
       clamped_qty: 0,
       qty_adjusted: true,
@@ -279,7 +327,9 @@ describe("public cart validation quantity clamping", () => {
       expect(item.max_qty).toBeLessThanOrEqual(10);
     }
 
-    expect(body.subtotal_cents).toBe(3 * 10000 + 10 * 10000);
+    expect(body.subtotal_cents).toBe(
+      3 * 10000 + 10 * 10000 + 3 * 10000,
+    );
     expect(body.unavailable).toEqual([]);
     expectNoStockFields(body);
   });

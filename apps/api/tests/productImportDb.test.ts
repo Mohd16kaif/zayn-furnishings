@@ -229,6 +229,7 @@ describeWithDatabase("product import preview and apply", () => {
       status: "draft",
       priceCents: 0,
       stockQty: 0,
+      madeToOrder: true,
       widthIn: "40.50",
       depthIn: "18.25",
       heightIn: "50.25",

@@ -43,6 +43,7 @@ export const DEFAULT_STORE_SETTINGS: PublicStoreSettings = {
   free_delivery_threshold_cents: null,
   show_financing: false,
   store_open: defaultStoreOpen(APP_ENV),
+  lead_time_text: "",
 };
 
 const EMPTY_PRODUCT_LIST: PublicProductList = {
@@ -62,6 +63,7 @@ const EMPTY_PRODUCT_DETAIL: PublicProductDetail = {
   sale_price_cents: null,
   in_stock: false,
   max_order_qty: 0,
+  made_to_order: false,
   material: null,
   color: null,
   dimensions: {
@@ -173,7 +175,8 @@ function isValidSettings(value: unknown): value is PublicStoreSettings {
     (candidate.free_delivery_threshold_cents === null ||
       typeof candidate.free_delivery_threshold_cents === "number") &&
     typeof candidate.show_financing === "boolean" &&
-    typeof candidate.store_open === "boolean"
+    typeof candidate.store_open === "boolean" &&
+    typeof candidate.lead_time_text === "string"
   );
 }
 

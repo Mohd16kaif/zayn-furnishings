@@ -19,6 +19,7 @@ export type AdminStoreSettings = {
   store_name: string;
   phone: string;
   email: string;
+  lead_time_text: string;
   free_delivery_threshold_cents: number | null;
   show_financing: boolean;
   store_open: boolean;
@@ -102,6 +103,7 @@ export type AdminProduct = {
   sale_price_cents: number | null;
   sku: string | null;
   stock_qty: number;
+  made_to_order: boolean;
   low_stock_threshold: number;
   width_in: number | null;
   depth_in: number | null;
