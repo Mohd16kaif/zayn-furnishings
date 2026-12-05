@@ -8,10 +8,13 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { normalizeUsPhone } from "@zayn/shared";
 import type { SessionCustomer } from "@/lib/customer";
 import { BRAND } from "@/config/brand";
+import { focusFieldById } from "@/lib/formErrors";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { useCustomer } from "@/components/design/customer-provider";
+import { FormErrorSummary } from "./form-error-summary";
 
 type SignInProps = {
   onSignedIn?: (customer: SessionCustomer) => void;
@@ -60,6 +63,7 @@ export function SignIn({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<"phone" | "code" | null>(null);
   const [notice, setNotice] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [devMode, setDevMode] = useState(false);
@@ -96,27 +100,33 @@ export function SignIn({
   async function startVerification(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
 
-    if (busy || !inFlight.begin()) {
+    if (busy) {
       return;
     }
 
-    const trimmed = phone.trim();
+    const normalized = normalizeUsPhone(phone);
 
-    if (!trimmed) {
-      setError("Enter your phone number.");
-      phoneRef.current?.focus();
+    if (!normalized) {
+      setError("Enter a 10-digit US phone number.");
+      setErrorField("phone");
+      focusFieldById("signin-phone");
+      return;
+    }
+
+    if (!inFlight.begin()) {
       return;
     }
 
     setBusy(true);
     setError("");
+    setErrorField(null);
     setNotice("");
 
     try {
       const response = await fetch("/api/auth/phone-start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: trimmed }),
+        body: JSON.stringify({ phone: normalized }),
       });
       const data = await readJson(response);
 
@@ -134,6 +144,7 @@ export function SignIn({
                 : 30,
             ),
           );
+          setErrorField(null);
         } else {
           setError(
             errorFor(
@@ -141,11 +152,17 @@ export function SignIn({
               typeof data.error === "string" ? data.error : null,
             ),
           );
+          setErrorField(response.status === 400 ? "phone" : null);
+        }
+
+        if (response.status === 400) {
+          focusFieldById("signin-phone");
         }
 
         return;
       }
 
+      setErrorField(null);
       setStep("code");
       setCode("");
       setCooldown(RESEND_SECONDS);
@@ -166,18 +183,24 @@ export function SignIn({
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (busy || !inFlight.begin()) {
+    if (busy) {
       return;
     }
 
     if (!/^\d{6}$/.test(code)) {
       setError("Enter the 6-digit code from your text message.");
-      codeRef.current?.focus();
+      setErrorField("code");
+      focusFieldById("signin-code");
+      return;
+    }
+
+    if (!inFlight.begin()) {
       return;
     }
 
     setBusy(true);
     setError("");
+    setErrorField(null);
     setNotice("");
 
     try {
@@ -201,12 +224,15 @@ export function SignIn({
                 : 30,
             ),
           );
+          setErrorField(null);
         } else if (response.status === 400) {
           setError(
             typeof data.error === "string"
               ? data.error
               : "That code is incorrect or expired.",
           );
+          setErrorField("code");
+          focusFieldById("signin-code");
         } else {
           setError(
             errorFor(
@@ -214,11 +240,13 @@ export function SignIn({
               typeof data.error === "string" ? data.error : null,
             ),
           );
+          setErrorField(null);
         }
 
         return;
       }
 
+      setErrorField(null);
       const customer = data.customer;
 
       if (
@@ -251,6 +279,7 @@ export function SignIn({
     setStep("phone");
     setCode("");
     setError("");
+    setErrorField(null);
     setNotice("");
     setCooldown(0);
     requestAnimationFrame(() => phoneRef.current?.focus());
@@ -262,6 +291,18 @@ export function SignIn({
 
       {step === "phone" ? (
         <form className="zf-signin__form" onSubmit={startVerification}>
+          {errorField === "phone" && error ? (
+            <FormErrorSummary
+              items={[
+                {
+                  fieldId: "signin-phone",
+                  label: "Phone number",
+                  message: error,
+                },
+              ]}
+            />
+          ) : null}
+
           <div className="zf-field">
             <label className="zf-field__label" htmlFor="signin-phone">
               Phone number
@@ -277,13 +318,29 @@ export function SignIn({
               placeholder="Phone number"
               value={phone}
               disabled={busy}
+              aria-invalid={errorField === "phone"}
+              aria-describedby={
+                errorField === "phone"
+                  ? "signin-phone-help signin-phone-error"
+                  : "signin-phone-help"
+              }
               onChange={(event) => {
                 setPhone(event.target.value);
                 setError("");
+                setErrorField(null);
                 setNotice("");
               }}
             />
-            <p className="zf-field__help">
+            {errorField === "phone" && error ? (
+              <p
+                id="signin-phone-error"
+                className="zf-form__error zf-field__error"
+                role="alert"
+              >
+                {error}
+              </p>
+            ) : null}
+            <p className="zf-field__help" id="signin-phone-help">
               We will text you a 6-digit code.
             </p>
           </div>
@@ -311,7 +368,7 @@ export function SignIn({
           ) : null}
 
           <div className="zf-form__feedback" aria-live="polite">
-            {error ? (
+            {errorField === null && error ? (
               <p className="zf-form__error" role="alert">
                 {error}
               </p>
@@ -331,6 +388,18 @@ export function SignIn({
         </form>
       ) : (
         <form className="zf-signin__form" onSubmit={verify}>
+          {errorField === "code" && error ? (
+            <FormErrorSummary
+              items={[
+                {
+                  fieldId: "signin-code",
+                  label: "6-digit code",
+                  message: error,
+                },
+              ]}
+            />
+          ) : null}
+
           <div className="zf-field">
             <label className="zf-field__label" htmlFor="signin-code">
               6-digit code
@@ -348,12 +417,28 @@ export function SignIn({
               placeholder="000000"
               value={code}
               disabled={busy}
+              aria-invalid={errorField === "code"}
+              aria-describedby={
+                errorField === "code"
+                  ? "signin-code-help signin-code-error"
+                  : "signin-code-help"
+              }
               onChange={(event) => {
                 setCode(event.target.value.replace(/\D/g, "").slice(0, 6));
                 setError("");
+                setErrorField(null);
               }}
             />
-            <p className="zf-field__help">
+            {errorField === "code" && error ? (
+              <p
+                id="signin-code-error"
+                className="zf-form__error zf-field__error"
+                role="alert"
+              >
+                {error}
+              </p>
+            ) : null}
+            <p className="zf-field__help" id="signin-code-help">
               Sent to {phone.trim()}.
             </p>
           </div>
@@ -365,7 +450,7 @@ export function SignIn({
           ) : null}
 
           <div className="zf-form__feedback" aria-live="polite">
-            {error ? (
+            {errorField === null && error ? (
               <p className="zf-form__error" role="alert">
                 {error}
               </p>

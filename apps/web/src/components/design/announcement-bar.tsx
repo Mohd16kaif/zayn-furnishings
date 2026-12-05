@@ -33,9 +33,7 @@ export function AnnouncementBar({
 
   const script = `(function(){try{var key=${JSON.stringify(
     hash,
-  )};if(window.localStorage.getItem("zf-announcement-dismissed")===key){var el=document.getElementById(${JSON.stringify(
-    id,
-  )});if(el){el.style.display="none";}}}catch(e){}})();`;
+  )};var root=document.documentElement;if(window.localStorage.getItem("zf-announcement-dismissed")===key){root.setAttribute("data-zf-announcement-dismissed","true");}else{root.removeAttribute("data-zf-announcement-dismissed");}}catch(e){}})();`;
 
   return (
     <>

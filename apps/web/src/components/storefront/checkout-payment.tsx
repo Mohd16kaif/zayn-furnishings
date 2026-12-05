@@ -9,12 +9,14 @@ import {
 import type { Appearance, Stripe } from "@stripe/stripe-js";
 import { useRouter } from "next/navigation";
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import { formatCents } from "@/lib/money";
+import { scrollElementIntoView } from "@/lib/formErrors";
 import { useTheme } from "../design/theme-provider";
 
 export type CreatedOrder = {
@@ -43,6 +45,13 @@ function PaymentForm({ order }: { order: CreatedOrder }) {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
   const guard = useRef(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (error) {
+      scrollElementIntoView(errorRef.current);
+    }
+  }, [error]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -107,7 +116,7 @@ function PaymentForm({ order }: { order: CreatedOrder }) {
 
       <div className="zf-form__feedback" aria-live="polite">
         {error ? (
-          <p className="zf-form__error" role="alert">
+          <p ref={errorRef} className="zf-form__error" role="alert">
             {error}
           </p>
         ) : null}

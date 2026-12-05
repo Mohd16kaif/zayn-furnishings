@@ -197,6 +197,20 @@ async function main() {
     viewport: { width: 390, height: HEIGHT },
   });
   const page = await context.newPage();
+  const hydrationMessages = [];
+
+  page.on("console", (message) => {
+    const text = message.text();
+
+    if (/hydration|did not match|server rendered HTML/i.test(text)) {
+      hydrationMessages.push(text);
+    }
+  });
+  page.on("pageerror", (error) => {
+    if (/hydration/i.test(error.message)) {
+      hydrationMessages.push(error.message);
+    }
+  });
 
   try {
     // Hidden by default (and after an explicit reset).
@@ -465,6 +479,20 @@ async function main() {
           `header gap stays ${on[width].gap}px at ${width} (bar ${on[width].barHeight}px tall when shown)`,
         );
       }
+    }
+
+    await page.waitForTimeout(500);
+
+    if (hydrationMessages.length === 0) {
+      pass(
+        "no hydration warning with the bar open, closed or after a message change",
+      );
+    } else {
+      fail(
+        `hydration warning detected: ${hydrationMessages
+          .slice(0, 3)
+          .join(" | ")}`,
+      );
     }
   } finally {
     await adminPatch(baseConfig()).catch(() => undefined);

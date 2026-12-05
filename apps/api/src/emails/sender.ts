@@ -38,8 +38,23 @@ function addressOnly(value: string): string {
   return cleanAddress(match?.[1] ?? value);
 }
 
+function cleanDisplayName(value: string): string {
+  return value.replace(/[\r\n"]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function nameFromEmailFrom(value: string): string {
+  const match = /^(.*?)<[^>]*>\s*$/.exec(
+    value.replace(/[\r\n]+/g, " "),
+  );
+
+  return cleanDisplayName(match?.[1] ?? "");
+}
+
 export function formatFromHeader(name: string, emailFrom: string): string {
-  const cleanName = name.replace(/[\r\n"]/g, " ").replace(/\s+/g, " ").trim();
+  // A display name inside EMAIL_FROM wins; otherwise fall back to the Store
+  // name setting. EMAIL_FROM always supplies the address itself.
+  const cleanName =
+    nameFromEmailFrom(emailFrom) || cleanDisplayName(name);
   const address = addressOnly(emailFrom);
 
   return cleanName ? `${cleanName} <${address}>` : address;

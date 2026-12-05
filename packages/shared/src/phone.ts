@@ -1,4 +1,5 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js";
+import { STORE_COUNTRY } from "./store";
 
 const PHONE_INPUT_PATTERN = /^[+\d\s().-]+$/;
 const FAKE_NATIONAL_NUMBERS = new Set([
@@ -20,9 +21,9 @@ export function normalizeUsPhone(input: string): string | null {
     return null;
   }
 
-  const parsed = parsePhoneNumberFromString(trimmed, "US");
+  const parsed = parsePhoneNumberFromString(trimmed, STORE_COUNTRY);
 
-  if (!parsed || parsed.country !== "US" || !parsed.isValid()) {
+  if (!parsed || parsed.country !== STORE_COUNTRY || !parsed.isValid()) {
     return null;
   }
 

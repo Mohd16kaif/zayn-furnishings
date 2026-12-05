@@ -1,4 +1,4 @@
-import { allocateDiscountProportionally } from "@zayn/shared";
+import { allocateDiscountProportionally, STORE_COUNTRY } from "@zayn/shared";
 import type Stripe from "stripe";
 import { STRIPE_API_VERSION, stripe } from "./stripe";
 
@@ -116,7 +116,7 @@ export function buildTaxCalculationParams(
     customer_details: {
       address_source: "shipping",
       address: {
-        country: "US",
+        country: STORE_COUNTRY,
         line1: input.address.line1,
         ...(input.address.line2 ? { line2: input.address.line2 } : {}),
         city: input.address.city,

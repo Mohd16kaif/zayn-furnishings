@@ -19,6 +19,8 @@ import {
 import { BRAND } from "@/config/brand";
 import { useCart } from "@/components/design/cart-provider";
 import { useCustomer } from "@/components/design/customer-provider";
+import { focusFieldById } from "@/lib/formErrors";
+import { FormErrorSummary } from "./form-error-summary";
 import {
   formatDeliveryFee,
   getZipServerSnapshot,
@@ -69,6 +71,33 @@ const EMPTY_ADDRESS: AddressFields = {
   zip: "",
 };
 
+const ADDRESS_FIELD_IDS: Record<keyof AddressFields, string> = {
+  name: "checkout-name",
+  line1: "checkout-line1",
+  line2: "checkout-line2",
+  city: "checkout-city",
+  state: "checkout-state",
+  zip: "checkout-zip",
+};
+
+const CHECKOUT_FIELD_ORDER = [
+  "checkout-email",
+  "checkout-name",
+  "checkout-line1",
+  "checkout-city",
+  "checkout-state",
+  "checkout-zip",
+];
+
+const CHECKOUT_FIELD_LABELS: Record<string, string> = {
+  "checkout-email": "Email",
+  "checkout-name": "Full name",
+  "checkout-line1": "Street address",
+  "checkout-city": "City",
+  "checkout-state": "State",
+  "checkout-zip": "ZIP code",
+};
+
 export function CheckoutClient({
   leadTimeText,
 }: {
@@ -116,7 +145,7 @@ export function CheckoutClient({
   const [stockIssues, setStockIssues] = useState<string[]>([]);
   const [contactError, setContactError] = useState("");
   const [addressError, setAddressError] = useState("");
-  const [zipStateError, setZipStateError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [signingOut, setSigningOut] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(true);
 
@@ -143,6 +172,39 @@ export function CheckoutClient({
     setOrder(null);
     setOrderError("");
   }, []);
+
+  function setFieldError(fieldId: string, message: string) {
+    setFieldErrors((current) => ({ ...current, [fieldId]: message }));
+  }
+
+  function clearFieldError(fieldId: string) {
+    setFieldErrors((current) => {
+      if (!(fieldId in current)) {
+        return current;
+      }
+
+      const next = { ...current };
+      delete next[fieldId];
+      return next;
+    });
+  }
+
+  function showFieldErrors(errors: Record<string, string>) {
+    setFieldErrors(errors);
+    const firstId = CHECKOUT_FIELD_ORDER.find((fieldId) => errors[fieldId]);
+
+    if (firstId) {
+      focusFieldById(firstId);
+    }
+  }
+
+  const fieldErrorItems = CHECKOUT_FIELD_ORDER.filter(
+    (fieldId) => fieldErrors[fieldId],
+  ).map((fieldId) => ({
+    fieldId,
+    label: CHECKOUT_FIELD_LABELS[fieldId] ?? fieldId,
+    message: fieldErrors[fieldId],
+  }));
 
   const itemsBody = useMemo(
     () =>
@@ -474,7 +536,24 @@ export function CheckoutClient({
 
     setAddress((current) => ({ ...current, ...patch }));
     setAddressError("");
-    setZipStateError("");
+
+    const touched = Object.keys(patch) as Array<keyof AddressFields>;
+
+    setFieldErrors((current) => {
+      let next: Record<string, string> | null = null;
+
+      for (const key of touched) {
+        const fieldId = ADDRESS_FIELD_IDS[key];
+
+        if (fieldId && fieldId in current) {
+          next ??= { ...current };
+          delete next[fieldId];
+        }
+      }
+
+      return next ?? current;
+    });
+
     invalidateOrder();
   }
 
@@ -490,37 +569,48 @@ export function CheckoutClient({
 
     if (!customer) {
       setContactError("Sign in to continue to payment.");
+      focusFieldById("signin-phone");
       return;
     }
+
+    const errors: Record<string, string> = {};
 
     if (!EMAIL_PATTERN.test(email.trim())) {
-      setContactError(
-        "Enter a valid email address so we can send your receipt.",
-      );
-      return;
+      errors["checkout-email"] = "Enter a valid email address.";
     }
 
-    if (
-      !address.name.trim() ||
-      !address.line1.trim() ||
-      !address.city.trim() ||
-      address.state.length !== 2
-    ) {
-      setAddressError(
-        "Complete the full delivery address, including state.",
-      );
-      return;
+    if (!address.name.trim()) {
+      errors["checkout-name"] = "Enter your full name.";
+    }
+
+    if (!address.line1.trim()) {
+      errors["checkout-line1"] = "Enter your street address.";
+    }
+
+    if (!address.city.trim()) {
+      errors["checkout-city"] = "Enter your city.";
+    }
+
+    if (address.state.length !== 2) {
+      errors["checkout-state"] = "Select a state.";
     }
 
     if (!ZIP_PATTERN.test(address.zip)) {
-      setAddressError("Enter a 5-digit US ZIP code.");
+      errors["checkout-zip"] = "Enter a 5-digit ZIP code.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      showFieldErrors(errors);
       return;
     }
 
+    setFieldErrors({});
+
     if (!zipMatchesState(address.zip, address.state)) {
-      setZipStateError(
-        "This ZIP code does not match the state you chose.",
-      );
+      showFieldErrors({
+        "checkout-zip":
+          "This ZIP code does not match the state you chose.",
+      });
       return;
     }
 
@@ -528,7 +618,7 @@ export function CheckoutClient({
 
     if (addressRestriction) {
       setDeliveryError(addressRestriction);
-      setAddressError(addressRestriction);
+      showFieldErrors({ "checkout-zip": addressRestriction });
       return;
     }
 
@@ -551,12 +641,12 @@ export function CheckoutClient({
       : await checkDeliveryForZip(address.zip);
 
     if (!usableDelivery?.available) {
-      setAddressError(
-        usableDelivery
+      showFieldErrors({
+        "checkout-zip": usableDelivery
           ? `We do not deliver to ${address.zip} yet.`
           : deliveryError ||
-              "Check delivery for this ZIP before continuing.",
-      );
+            "Check delivery for this ZIP before continuing.",
+      });
       return;
     }
 
@@ -869,6 +959,8 @@ export function CheckoutClient({
 
         <div className="zf-checkout__layout">
           <div className="zf-checkout__steps">
+            <FormErrorSummary items={fieldErrorItems} />
+
             <section
               className="zf-checkout__step"
               aria-labelledby="checkout-contact-title"
@@ -935,13 +1027,29 @@ export function CheckoutClient({
                   required
                   className="zf-input"
                   value={email}
+                  aria-invalid={Boolean(fieldErrors["checkout-email"])}
+                  aria-describedby={
+                    fieldErrors["checkout-email"]
+                      ? "checkout-email-help checkout-email-error"
+                      : "checkout-email-help"
+                  }
                   onChange={(event) => {
                     setEmail(event.target.value);
+                    clearFieldError("checkout-email");
                     setContactError("");
                     invalidateOrder();
                   }}
                 />
-                <p className="zf-field__help">
+                {fieldErrors["checkout-email"] ? (
+                  <p
+                    id="checkout-email-error"
+                    className="zf-form__error zf-field__error"
+                    role="alert"
+                  >
+                    {fieldErrors["checkout-email"]}
+                  </p>
+                ) : null}
+                <p className="zf-field__help" id="checkout-email-help">
                   Your receipt will be sent here.
                 </p>
               </div>
@@ -998,10 +1106,25 @@ export function CheckoutClient({
                     required
                     className="zf-input"
                     value={address.name}
+                    aria-invalid={Boolean(fieldErrors["checkout-name"])}
+                    aria-describedby={
+                      fieldErrors["checkout-name"]
+                        ? "checkout-name-error"
+                        : undefined
+                    }
                     onChange={(event) =>
                       updateAddress({ name: event.target.value })
                     }
                   />
+                  {fieldErrors["checkout-name"] ? (
+                    <p
+                      id="checkout-name-error"
+                      className="zf-form__error zf-field__error"
+                      role="alert"
+                    >
+                      {fieldErrors["checkout-name"]}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="zf-field zf-field--wide">
@@ -1015,10 +1138,25 @@ export function CheckoutClient({
                     required
                     className="zf-input"
                     value={address.line1}
+                    aria-invalid={Boolean(fieldErrors["checkout-line1"])}
+                    aria-describedby={
+                      fieldErrors["checkout-line1"]
+                        ? "checkout-line1-error"
+                        : undefined
+                    }
                     onChange={(event) =>
                       updateAddress({ line1: event.target.value })
                     }
                   />
+                  {fieldErrors["checkout-line1"] ? (
+                    <p
+                      id="checkout-line1-error"
+                      className="zf-form__error zf-field__error"
+                      role="alert"
+                    >
+                      {fieldErrors["checkout-line1"]}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="zf-field zf-field--wide">
@@ -1048,10 +1186,25 @@ export function CheckoutClient({
                     required
                     className="zf-input"
                     value={address.city}
+                    aria-invalid={Boolean(fieldErrors["checkout-city"])}
+                    aria-describedby={
+                      fieldErrors["checkout-city"]
+                        ? "checkout-city-error"
+                        : undefined
+                    }
                     onChange={(event) =>
                       updateAddress({ city: event.target.value })
                     }
                   />
+                  {fieldErrors["checkout-city"] ? (
+                    <p
+                      id="checkout-city-error"
+                      className="zf-form__error zf-field__error"
+                      role="alert"
+                    >
+                      {fieldErrors["checkout-city"]}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="zf-field">
@@ -1065,6 +1218,12 @@ export function CheckoutClient({
                     required
                     className="zf-select"
                     value={address.state}
+                    aria-invalid={Boolean(fieldErrors["checkout-state"])}
+                    aria-describedby={
+                      fieldErrors["checkout-state"]
+                        ? "checkout-state-error"
+                        : undefined
+                    }
                     onChange={(event) =>
                       updateAddress({ state: event.target.value })
                     }
@@ -1076,6 +1235,15 @@ export function CheckoutClient({
                       </option>
                     ))}
                   </select>
+                  {fieldErrors["checkout-state"] ? (
+                    <p
+                      id="checkout-state-error"
+                      className="zf-form__error zf-field__error"
+                      role="alert"
+                    >
+                      {fieldErrors["checkout-state"]}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="zf-field">
@@ -1097,29 +1265,44 @@ export function CheckoutClient({
                       })
                     }
                     onBlur={() => {
-                      if (ZIP_PATTERN.test(address.zip)) {
-                        if (
-                          address.state &&
-                          !zipMatchesState(address.zip, address.state)
-                        ) {
-                          setZipStateError(
-                            "This ZIP code does not match the state you chose.",
+                      if (!ZIP_PATTERN.test(address.zip)) {
+                        if (address.zip) {
+                          setFieldError(
+                            "checkout-zip",
+                            "Enter a 5-digit ZIP code.",
                           );
-                          return;
                         }
-
-                        setZipStateError("");
-                        void checkDeliveryForZip(address.zip);
-                      } else if (address.zip) {
-                        setDeliveryError(
-                          "Enter a 5-digit US ZIP code.",
-                        );
+                        return;
                       }
+
+                      if (
+                        address.state &&
+                        !zipMatchesState(address.zip, address.state)
+                      ) {
+                        setFieldError(
+                          "checkout-zip",
+                          "This ZIP code does not match the state you chose.",
+                        );
+                        return;
+                      }
+
+                      clearFieldError("checkout-zip");
+                      void checkDeliveryForZip(address.zip);
                     }}
+                    aria-invalid={Boolean(fieldErrors["checkout-zip"])}
+                    aria-describedby={
+                      fieldErrors["checkout-zip"]
+                        ? "checkout-zip-error"
+                        : undefined
+                    }
                   />
-                  {zipStateError ? (
-                    <p className="zf-form__error" role="alert">
-                      {zipStateError}
+                  {fieldErrors["checkout-zip"] ? (
+                    <p
+                      id="checkout-zip-error"
+                      className="zf-form__error zf-field__error"
+                      role="alert"
+                    >
+                      {fieldErrors["checkout-zip"]}
                     </p>
                   ) : null}
                 </div>

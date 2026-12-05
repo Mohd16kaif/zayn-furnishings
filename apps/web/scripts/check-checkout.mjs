@@ -114,6 +114,27 @@ async function evaluatePage(page) {
         type: element.getAttribute("type"),
       }));
 
+    const countryControls = Array.from(
+      document.querySelectorAll("main input, main select, main textarea"),
+    ).filter((element) => {
+      const name = (element.getAttribute("name") || "").toLowerCase();
+      const id = (element.id || "").toLowerCase();
+      const autocomplete = (
+        element.getAttribute("autocomplete") || ""
+      ).toLowerCase();
+
+      return (
+        name === "country" ||
+        name === "country_code" ||
+        id.includes("country") ||
+        autocomplete === "country"
+      );
+    });
+    const countryLabels = Array.from(
+      document.querySelectorAll("main label"),
+    ).filter((label) => /^\s*country\b/i.test(label.textContent || ""));
+    const countryFields = countryControls.length + countryLabels.length;
+
     const active = document.activeElement;
     let focusVisible = false;
 
@@ -134,6 +155,7 @@ async function evaluatePage(page) {
       searchTriggers,
       controlCount: controls.length,
       unlabeled,
+      countryFields,
       focusVisible,
       text: document.body.innerText.slice(0, 2000),
     };
@@ -196,6 +218,8 @@ async function checkPage(page, name, width, rows) {
   const accountPass = result.accountIcons === 1;
   const searchPass = result.searchTriggers === 1;
   const labelsPass = result.unlabeled.length === 0;
+  const countryPass =
+    name.path !== "/checkout" || result.countryFields === 0;
   const focusPass = result.focusVisible;
 
   rows.push({
@@ -225,6 +249,12 @@ async function checkPage(page, name, width, rows) {
     );
   }
 
+  if (!countryPass) {
+    console.log(
+      `  unexpected country field @ ${name.label} ${width}: ${result.countryFields}`,
+    );
+  }
+
   await page.screenshot({
     path: path.join(SCREENSHOT_DIR, `${name.file}-${width}.png`),
   });
@@ -237,6 +267,7 @@ async function checkPage(page, name, width, rows) {
       accountPass &&
       searchPass &&
       labelsPass &&
+      countryPass &&
       focusPass,
     text: result.text,
   };
@@ -388,6 +419,90 @@ async function main() {
 
     if (!result.ok) {
       failures += 1;
+    }
+  }
+
+  async function readPhoneError(page) {
+    return page.evaluate(() => {
+      const input = document.getElementById("signin-phone");
+      const error = document.getElementById("signin-phone-error");
+      const summary = document.querySelector(".zf-form-summary");
+      const rect = input?.getBoundingClientRect() ?? null;
+
+      return {
+        activeId: document.activeElement?.id ?? null,
+        error: error?.textContent?.trim() ?? "",
+        summary:
+          summary?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        invalid: input?.getAttribute("aria-invalid") ?? null,
+        inView: rect
+          ? rect.top >= 0 && rect.bottom <= window.innerHeight
+          : false,
+      };
+    });
+  }
+
+  function phoneErrorPass(state) {
+    return (
+      state.activeId === "signin-phone" &&
+      state.error.includes("10-digit US phone number") &&
+      state.summary.includes("1 field needs fixing") &&
+      state.invalid === "true" &&
+      state.inView
+    );
+  }
+
+  await cartPage.setViewportSize({ width: 390, height: HEIGHT });
+  await cartPage.goto(`${BASE_URL}/checkout`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45000,
+  });
+  const phoneReady = await cartPage
+    .locator("#signin-phone")
+    .waitFor({ timeout: 30000 })
+    .then(() => true)
+    .catch(() => false);
+
+  if (!phoneReady) {
+    failures += 1;
+    console.log("  phone validation check could not load checkout");
+  } else {
+    await cartPage
+      .getByRole("button", { name: "Send code" })
+      .click();
+    await cartPage
+      .locator("#signin-phone-error")
+      .waitFor({ timeout: 10000 })
+      .catch(() => undefined);
+    const emptyState = await readPhoneError(cartPage);
+
+    if (phoneErrorPass(emptyState)) {
+      console.log(
+        "  PASS empty phone focuses the field, shows the message and summary",
+      );
+    } else {
+      failures += 1;
+      console.log(
+        `  empty phone validation failed: ${JSON.stringify(emptyState)}`,
+      );
+    }
+
+    await cartPage.locator("#signin-phone").fill("123");
+    await cartPage
+      .getByRole("button", { name: "Send code" })
+      .click();
+    await cartPage.waitForTimeout(200);
+    const badState = await readPhoneError(cartPage);
+
+    if (phoneErrorPass(badState)) {
+      console.log(
+        "  PASS bad phone focuses the field, shows the message and summary",
+      );
+    } else {
+      failures += 1;
+      console.log(
+        `  bad phone validation failed: ${JSON.stringify(badState)}`,
+      );
     }
   }
 

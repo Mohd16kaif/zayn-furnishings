@@ -30,15 +30,39 @@ describe("email sender selection", () => {
     ).toBe("log");
   });
 
-  it("builds a safe From header with the store name", () => {
+  it("uses the display name embedded in EMAIL_FROM", () => {
+    expect(
+      formatFromHeader(
+        API_BRAND.name,
+        "K & M Furniture <orders@example.com>",
+      ),
+    ).toBe("K & M Furniture <orders@example.com>");
+  });
+
+  it("falls back to the store name when EMAIL_FROM is address-only", () => {
+    expect(formatFromHeader(API_BRAND.name, "orders@example.com")).toBe(
+      `${API_BRAND.name} <orders@example.com>`,
+    );
+  });
+
+  it("builds a safe From header with the store-name fallback", () => {
     expect(
       formatFromHeader(
         `${API_BRAND.name}"\r\nBcc: bad@example.com`,
-        "Orders <orders@example.com>",
+        "orders@example.com",
       ),
     ).toBe(
       `${API_BRAND.name} Bcc: bad@example.com <orders@example.com>`,
     );
+  });
+
+  it("sanitizes a display name taken from EMAIL_FROM", () => {
+    expect(
+      formatFromHeader(
+        "Store name",
+        '"KandM"\r\nBcc: bad@example.com <orders@example.com>',
+      ),
+    ).toBe("KandM Bcc: bad@example.com <orders@example.com>");
   });
 
   it("logs without calling the network", async () => {
