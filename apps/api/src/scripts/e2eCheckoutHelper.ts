@@ -159,6 +159,19 @@ async function commandWebhook(paymentIntentId: string): Promise<void> {
   }
 }
 
+async function commandCountOrders(email: string): Promise<void> {
+  if (!db) {
+    fail("DATABASE_URL is required.");
+  }
+
+  const [row] = await db
+    .select({ value: sql<number>`count(*)` })
+    .from(orders)
+    .where(eq(orders.email, email.trim().toLowerCase()));
+
+  console.log(JSON.stringify({ count: Number(row?.value ?? 0) }));
+}
+
 async function commandCleanup(
   phoneInput: string,
   orderNumbers: string[],
@@ -280,6 +293,10 @@ async function main(): Promise<void> {
       if (!args[0]) fail("Usage: webhook <paymentIntentId>");
       await commandWebhook(args[0]);
       break;
+    case "count-orders":
+      if (!args[0]) fail("Usage: count-orders <email>");
+      await commandCountOrders(args[0]);
+      break;
     case "cleanup": {
       const phone = args[0];
       const orderNumbers = (args[1] ?? "")
@@ -296,7 +313,7 @@ async function main(): Promise<void> {
     }
     default:
       fail(
-        "Usage: e2eCheckoutHelper.ts <stock|confirm|decline|webhook|cleanup> ...",
+        "Usage: e2eCheckoutHelper.ts <stock|confirm|decline|webhook|count-orders|cleanup> ...",
       );
   }
 }

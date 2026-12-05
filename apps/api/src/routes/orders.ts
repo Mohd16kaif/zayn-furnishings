@@ -5,9 +5,12 @@ import type Stripe from "stripe";
 import {
   calculateOrderTotals,
   calculateTaxCents,
+  DELIVERY_STATE_RESTRICTION_MESSAGE,
   evaluateDiscountCode,
+  isDeliveryState,
   isUuidV4,
   ORDER_IDEMPOTENCY_KEY_HEADER,
+  stateForZip,
   zipMatchesState,
   type DiscountIneligibilityReason,
   type OrderIdempotencyFingerprintInput,
@@ -364,6 +367,14 @@ ordersRouter.post(
     }
 
     const input = parsed.data;
+    const verifiedState = stateForZip(input.zip);
+
+    if (!verifiedState || !isDeliveryState(verifiedState)) {
+      res.status(422).json({
+        error: DELIVERY_STATE_RESTRICTION_MESSAGE,
+      });
+      return;
+    }
 
     if (!zipMatchesState(input.zip, input.shipping_address.state)) {
       res.status(400).json({

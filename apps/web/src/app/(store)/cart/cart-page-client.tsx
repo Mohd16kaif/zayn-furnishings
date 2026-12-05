@@ -8,7 +8,11 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
-import { MAX_ORDER_QTY, type PublicCategoryNode } from "@zayn/shared";
+import {
+  deliveryRestrictionForZip,
+  MAX_ORDER_QTY,
+  type PublicCategoryNode,
+} from "@zayn/shared";
 import {
   useCart,
   type CartItem,
@@ -417,11 +421,21 @@ export function CartPageClient({
     }
 
     if (!delivery.available) {
+      const restriction = activeZip
+        ? deliveryRestrictionForZip(activeZip)
+        : null;
+
       return (
         <div className="zf-cart-summary__delivery">
-          <p className="zf-cart-summary__delivery-note">
-            Delivery to {activeZip}: not available
-          </p>
+          {restriction ? (
+            <p className="zf-cart-summary__delivery-note zf-cart-summary__delivery-note--error">
+              {restriction}
+            </p>
+          ) : (
+            <p className="zf-cart-summary__delivery-note">
+              Delivery to {activeZip}: not available
+            </p>
+          )}
           <button
             type="button"
             className="zf-delivery__change"

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { loadStripe } from "@stripe/stripe-js";
 import {
+  deliveryRestrictionForZip,
   zipMatchesState,
   type PublicDeliveryCheck,
 } from "@zayn/shared";
@@ -297,6 +298,15 @@ export function CheckoutClient({
         return null;
       }
 
+      const restriction = deliveryRestrictionForZip(trimmed);
+
+      if (restriction) {
+        setDelivery(null);
+        setDeliveryZip(trimmed);
+        setDeliveryError(restriction);
+        return null;
+      }
+
       setZipChecking(true);
       setDeliveryError("");
 
@@ -511,6 +521,14 @@ export function CheckoutClient({
       setZipStateError(
         "This ZIP code does not match the state you chose.",
       );
+      return;
+    }
+
+    const addressRestriction = deliveryRestrictionForZip(address.zip);
+
+    if (addressRestriction) {
+      setDeliveryError(addressRestriction);
+      setAddressError(addressRestriction);
       return;
     }
 

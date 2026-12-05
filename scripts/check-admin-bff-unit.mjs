@@ -284,14 +284,14 @@ function checkoutFingerprintInput(overrides = {}) {
     items: [
       { product_id: "11111111-1111-4111-8111-111111111111", quantity: 1 },
     ],
-    zip: "11201",
+    zip: "20001",
     email: "customer@example.com",
     shipping_address: {
       name: "Jordan Lee",
       line1: "1 Main St",
-      city: "Brooklyn",
-      state: "NY",
-      zip: "11201",
+      city: "Washington",
+      state: "DC",
+      zip: "20001",
     },
     discount_code: "WELCOME10",
     ...overrides,

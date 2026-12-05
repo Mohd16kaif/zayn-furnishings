@@ -28,9 +28,9 @@ const fixture = {
     name: "Jordan Lee",
     line1: "123 Example Street",
     line2: "Apt 4B",
-    city: "Brooklyn",
-    state: "NY",
-    zip: "11201",
+    city: "Washington",
+    state: "DC",
+    zip: "20001",
   },
   items: [
     {

@@ -113,8 +113,8 @@ async function fillCheckout(page, { email, zip }) {
   await page.locator("#checkout-email").fill(email);
   await page.locator("#checkout-name").fill("Idempotency Test");
   await page.locator("#checkout-line1").fill("1 Audit Street");
-  await page.locator("#checkout-city").fill("New York");
-  await page.locator("#checkout-state").selectOption("NY");
+  await page.locator("#checkout-city").fill("Washington");
+  await page.locator("#checkout-state").selectOption("DC");
   await page.locator("#checkout-zip").fill(zip);
 }
 
@@ -215,8 +215,8 @@ async function main() {
     .toString(36)
     .slice(2, 6)}`;
   const email = `idempotency-${suffix}@example.com`;
-  const initialZip = "10001";
-  const changedZip = "10002";
+  const initialZip = "20001";
+  const changedZip = "20002";
   const requestLog = [];
   let createdOrders = [];
   let browser = null;

@@ -117,7 +117,12 @@ export async function firstInStockProduct(apiUrl) {
 export async function createThrowawayCatalog(
   baseUrl,
   token,
-  { prefix = "check", stockQty = 5, salePriceCents = null } = {},
+  {
+    prefix = "check",
+    stockQty = 5,
+    salePriceCents = null,
+    madeToOrder = false,
+  } = {},
 ) {
   const suffix = uniqueSuffix();
   const category = await adminRequest(
@@ -144,6 +149,7 @@ export async function createThrowawayCatalog(
         sku: `${prefix.toUpperCase()}-${suffix}`,
         status: "active",
         stock_qty: stockQty,
+        made_to_order: madeToOrder,
         category_id: category.id,
         ...(salePriceCents === null
           ? {}
@@ -189,6 +195,59 @@ export async function deleteCategory(baseUrl, token, categoryId) {
     "DELETE",
     `/api/admin-proxy/admin/categories/${categoryId}`,
   );
+}
+
+export async function ensureDeliveryZone(
+  baseUrl,
+  token,
+  { zipStart = "20000", zipEnd = "23999", label = "e2e" } = {},
+) {
+  const zones = await adminRequest(
+    baseUrl,
+    token,
+    "GET",
+    "/api/admin-proxy/admin/delivery-zones",
+  );
+  const target = Number(zipStart);
+  const covered = (Array.isArray(zones) ? zones : []).some(
+    (zone) =>
+      zone.is_active &&
+      target >= Number(zone.zip_start) &&
+      target <= Number(zone.zip_end),
+  );
+
+  if (covered) {
+    return { created: false, cleanup: async () => undefined };
+  }
+
+  const suffix = uniqueSuffix();
+  const zone = await adminRequest(
+    baseUrl,
+    token,
+    "POST",
+    "/api/admin-proxy/admin/delivery-zones",
+    {
+      name: `${label} zone ${suffix}`,
+      zip_start: zipStart,
+      zip_end: zipEnd,
+      fee_cents: 0,
+      free_over_cents: null,
+      is_active: true,
+    },
+  );
+
+  return {
+    created: true,
+    zone,
+    async cleanup() {
+      await adminRequest(
+        baseUrl,
+        token,
+        "DELETE",
+        `/api/admin-proxy/admin/delivery-zones/${zone.id}`,
+      ).catch(() => undefined);
+    },
+  };
 }
 
 export async function ensureInStockProduct(baseUrl, apiUrl, token) {

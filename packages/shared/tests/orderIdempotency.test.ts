@@ -13,15 +13,15 @@ function input(
       { product_id: "11111111-1111-4111-8111-111111111111", quantity: 1 },
       { product_id: "22222222-2222-4222-8222-222222222222", quantity: 2 },
     ],
-    zip: "11201",
+    zip: "20001",
     email: "customer@example.com",
     shipping_address: {
       name: "Jordan Lee",
       line1: "1 Main St",
       line2: "",
-      city: "Brooklyn",
-      state: "ny",
-      zip: "11201",
+      city: "Washington",
+      state: "dc",
+      zip: "20001",
     },
     discount_code: "welcome10",
     ...overrides,
@@ -67,7 +67,7 @@ describe("canonicalOrderIdempotencyFingerprint", () => {
       discount_code: " WeLcOmE10 ",
       shipping_address: {
         ...first.shipping_address,
-        state: "NY",
+        state: "DC",
       },
     });
 

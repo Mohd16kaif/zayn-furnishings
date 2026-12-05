@@ -2,6 +2,7 @@ import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DELIVERY_STATE_RESTRICTION_MESSAGE } from "@zayn/shared";
 import { computeOrderIdempotencyFingerprint } from "../src/lib/orderIdempotency";
 import {
   createFakeOrderDb,
@@ -80,16 +81,29 @@ import { setTaxClientForTests } from "../src/lib/stripeTax";
 
 const body = {
   items: [{ product_id: PRODUCT_ID, quantity: 1 }],
-  zip: "11201",
+  zip: "20001",
   email: "customer@example.com",
   shipping_address: {
     name: "Jordan Lee",
     line1: "1 Main St",
-    city: "Brooklyn",
-    state: "NY",
-    zip: "11201",
+    city: "Washington",
+    state: "DC",
+    zip: "20001",
   },
 };
+
+function deliveryBody(zip: string, state: string) {
+  return {
+    ...body,
+    zip,
+    shipping_address: {
+      ...body.shipping_address,
+      city: "Delivery Test",
+      state,
+      zip,
+    },
+  };
+}
 
 function fingerprintFor(value = body): string {
   return computeOrderIdempotencyFingerprint({
@@ -402,6 +416,92 @@ describe("POST /api/orders idempotency", () => {
   });
 });
 
+describe("POST /api/orders made-to-order stock", () => {
+  it("accepts a made-to-order product at zero stock", async () => {
+    state.products[0].madeToOrder = true;
+    state.products[0].stockQty = 0;
+
+    const response = await postOrder();
+
+    expect(response.status).toBe(201);
+    expect(state.orders).toHaveLength(1);
+    expect(state.orderItems[0]).toMatchObject({
+      productId: PRODUCT_ID,
+      quantity: 1,
+    });
+  });
+
+  it("still rejects a normal product at zero stock", async () => {
+    state.products[0].madeToOrder = false;
+    state.products[0].stockQty = 0;
+
+    const response = await postOrder();
+    const responseBody = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(responseBody.unavailable).toEqual([
+      {
+        product_id: PRODUCT_ID,
+        name: "Oak Chair",
+        reason: "insufficient_stock",
+      },
+    ]);
+    expect(state.orders).toHaveLength(0);
+    expect(mock.createPaymentIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/orders delivery area", () => {
+  it.each([
+    ["20001", "DC"],
+    ["21201", "MD"],
+    ["22201", "VA"],
+  ])("accepts a %s ZIP in %s", async (zip, stateCode) => {
+    const response = await postOrder(deliveryBody(zip, stateCode));
+
+    expect(response.status).toBe(201);
+    expect(stateTableOrders()).toHaveLength(1);
+  });
+
+  it.each([
+    ["90210", "CA"],
+    ["10001", "NY"],
+    ["75201", "TX"],
+  ])(
+    "rejects a %s ZIP in %s before Stripe or an order row",
+    async (zip, stateName) => {
+      const response = await postOrder(deliveryBody(zip, stateName));
+      const responseBody = await response.json();
+
+      expect(response.status).toBe(422);
+      expect(responseBody).toEqual({
+        error: DELIVERY_STATE_RESTRICTION_MESSAGE,
+      });
+      expect(stateTableOrders()).toHaveLength(0);
+      expect(mock.createPaymentIntent).not.toHaveBeenCalled();
+      expect(mock.taxCalculate).not.toHaveBeenCalled();
+      expect(mock.computeDeliveryQuote).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a ZIP that cannot be mapped to a state the same way", async () => {
+    const response = await postOrder(deliveryBody("00000", "VA"));
+    const responseBody = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(responseBody).toEqual({
+      error: DELIVERY_STATE_RESTRICTION_MESSAGE,
+    });
+    expect(stateTableOrders()).toHaveLength(0);
+    expect(mock.createPaymentIntent).not.toHaveBeenCalled();
+    expect(mock.computeDeliveryQuote).not.toHaveBeenCalled();
+  });
+});
+
+function stateTableOrders() {
+  return state.orders;
+}
+
 describe("POST /api/orders with Stripe Tax", () => {
   it("keeps today's totals and never calls Stripe Tax when tax is off", async () => {
     const response = await postOrder();
@@ -444,7 +544,7 @@ describe("POST /api/orders with Stripe Tax", () => {
           { reference: PRODUCT_ID, amountCents: 1000, quantity: 1 },
         ],
         shippingCents: 0,
-        address: expect.objectContaining({ state: "NY", zip: "11201" }),
+        address: expect.objectContaining({ state: "DC", zip: "20001" }),
       }),
     );
     expect(state.orders[0]).toMatchObject({

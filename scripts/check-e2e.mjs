@@ -102,6 +102,22 @@ const checks = [
     requiresToken: false,
   },
   {
+    name: "made-to-order and delivery area",
+    cwd: WEB_ROOT,
+    script: path.join(
+      WEB_ROOT,
+      "scripts",
+      "check-made-to-order-dmv.mjs",
+    ),
+    requiresToken: true,
+  },
+  {
+    name: "checkout payment and stock",
+    cwd: WEB_ROOT,
+    script: path.join(WEB_ROOT, "scripts", "e2e-checkout.mjs"),
+    requiresToken: true,
+  },
+  {
     name: "idempotency",
     cwd: REPO_ROOT,
     script: path.join(REPO_ROOT, "scripts", "check-idempotency.mjs"),

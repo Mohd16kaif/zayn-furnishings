@@ -2,7 +2,13 @@ import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import {
+  createThrowawayCatalog,
+  ensureDeliveryZone,
+  mintDevSession,
+} from "../../../scripts/lib/dev-catalog.mjs";
 
 const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
   /\/$/,
@@ -11,8 +17,9 @@ const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
 ).replace(/\/$/, "");
-const REPO_ROOT = path.resolve(process.cwd(), "../..");
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/screenshots");
+const WEB_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const REPO_ROOT = path.resolve(WEB_ROOT, "../..");
+const SCREENSHOT_DIR = path.join(WEB_ROOT, "docs/screenshots");
 const TEST_PHONE = "2025550147";
 const TEST_EMAIL = "checkout-e2e@example.com";
 const TEST_NAME = "Checkout E2E";
@@ -59,34 +66,21 @@ async function fetchJson(url, timeoutMs = 45000) {
   }
 }
 
-async function firstProductWithStock() {
-  const result = await fetchJson(
-    `${API_URL}/api/public/products?page_size=12&in_stock=true`,
-  );
+const ZIP_ADDRESS = {
+  "20001": { city: "Washington", state: "DC" },
+  "21201": { city: "Baltimore", state: "MD" },
+  "22201": { city: "Arlington", state: "VA" },
+  "20850": { city: "Rockville", state: "MD" },
+  "22030": { city: "Fairfax", state: "VA" },
+  "23220": { city: "Richmond", state: "VA" },
+};
 
-  if (!result.ok) {
-    return null;
-  }
-
-  for (const item of result.data?.items ?? []) {
-    try {
-      const stock = helper("stock", item.id);
-
-      if (stock.stock >= 2) {
-        const quantity = stock.stock >= 3 ? 2 : 1;
-
-        return { product: item, quantity, stockBefore: stock.stock };
-      }
-    } catch {
-      // Try the next product.
-    }
-  }
-
-  return null;
+function addressForZip(zip) {
+  return ZIP_ADDRESS[zip] ?? { city: "Washington", state: "DC" };
 }
 
 async function deliveryZip(subtotalCents) {
-  const candidates = ["10001", "90210", "60601", "30301", "75201", "98101"];
+  const candidates = ["20001", "21201", "22201", "20850", "22030", "23220"];
 
   for (const zip of candidates) {
     const result = await fetchJson(
@@ -117,7 +111,14 @@ async function addToCart(page, product, quantity) {
     waitUntil: "domcontentloaded",
     timeout: 45000,
   });
+  await page.waitForTimeout(1_000);
   await page.locator("#pdp-quantity").selectOption(String(quantity));
+  await page.waitForFunction(
+    (expected) =>
+      document.querySelector("#pdp-quantity")?.value === String(expected),
+    quantity,
+    { timeout: 10000 },
+  );
   await page
     .getByRole("button", { name: /^Add .* to cart$/ })
     .click();
@@ -125,11 +126,13 @@ async function addToCart(page, product, quantity) {
 }
 
 async function fillCheckout(page, zip, email = TEST_EMAIL) {
+  const address = addressForZip(zip);
+
   await page.locator("#checkout-email").fill(email);
   await page.locator("#checkout-name").fill(TEST_NAME);
   await page.locator("#checkout-line1").fill("123 Test Avenue");
-  await page.locator("#checkout-city").fill("New York");
-  await page.locator("#checkout-state").selectOption("NY");
+  await page.locator("#checkout-city").fill(address.city);
+  await page.locator("#checkout-state").selectOption(address.state);
   await page.locator("#checkout-zip").fill(zip);
   await page.locator("#checkout-zip").blur();
   await page
@@ -198,6 +201,7 @@ async function startOrder(page, zip, item, quantity) {
     );
   }
 
+  const address = addressForZip(zip);
   const apiResponse = await page.context().request.post(`${BASE_URL}/api/orders`, {
     data: {
       items: [
@@ -211,8 +215,8 @@ async function startOrder(page, zip, item, quantity) {
       shipping_address: {
         name: TEST_NAME,
         line1: "123 Test Avenue",
-        city: "New York",
-        state: "NY",
+        city: address.city,
+        state: address.state,
         zip,
       },
       sms_opt_in: false,
@@ -271,7 +275,7 @@ async function fillCard(frame, number) {
   const postal = frame.locator('input[name="postalCode"]');
 
   if (await postal.count()) {
-    await postal.fill("10001", { timeout: 15000 });
+    await postal.fill("20001", { timeout: 15000 });
   }
 }
 
@@ -295,26 +299,58 @@ async function main() {
     process.exit(2);
   }
 
-  const selection = await firstProductWithStock();
+  const token = process.env.ADMIN_SESSION_TOKEN || mintDevSession();
 
-  if (!selection) {
-    console.error("No in-stock product with readable stock was found.");
+  if (!token) {
+    console.error(
+      "Could not mint a dev admin session for the throwaway catalog.",
+    );
     process.exit(2);
   }
 
-  const { product, quantity, stockBefore } = selection;
+  let normalCatalog = null;
+  let madeToOrderCatalog = null;
+  let zone = null;
+  const browser = await chromium.launch();
+
+  try {
+    zone = await ensureDeliveryZone(BASE_URL, token);
+    normalCatalog = await createThrowawayCatalog(BASE_URL, token, {
+      prefix: "e2e",
+      stockQty: 5,
+    });
+    madeToOrderCatalog = await createThrowawayCatalog(BASE_URL, token, {
+      prefix: "e2e-mto",
+      stockQty: 0,
+      madeToOrder: true,
+    });
+  } catch (error) {
+    await normalCatalog?.cleanup();
+    await zone?.cleanup();
+    await browser.close();
+    console.error(
+      `Could not prepare the throwaway catalog: ${
+        error instanceof Error ? error.message : error
+      }`,
+    );
+    process.exit(2);
+  }
+
+  const product = normalCatalog.product;
+  const madeToOrderProduct = madeToOrderCatalog.product;
+  const quantity = 2;
+  const stockBefore = 5;
   const zip = await deliveryZip(
     (product.sale_price_cents ?? product.price_cents) * quantity,
   );
 
   if (!zip) {
     console.error("No delivery ZIP is currently covered by any zone.");
+    await browser.close();
     process.exit(2);
   }
 
   await mkdir(SCREENSHOT_DIR, { recursive: true });
-
-  const browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
   });
@@ -337,6 +373,10 @@ async function main() {
     payments_ui_message: null,
     dev_mode_note: null,
     account_listed: false,
+    made_to_order_product: madeToOrderProduct.name,
+    made_to_order_stock_before: null,
+    made_to_order_stock_after_paid: null,
+    made_to_order_paid_status: null,
     stock_after_cleanup: null,
     screenshots: [],
   };
@@ -456,6 +496,10 @@ async function main() {
       path.join(SCREENSHOT_DIR, "e2e-account-paid.png"),
     );
 
+    await page.evaluate(() => {
+      window.localStorage.removeItem("zf-cart");
+      window.sessionStorage.removeItem("zf-checkout-idempotency-v1");
+    });
     await addToCart(page, product, 1);
     await page.goto(`${BASE_URL}/checkout`, {
       waitUntil: "domcontentloaded",
@@ -535,12 +579,66 @@ async function main() {
       path.join(SCREENSHOT_DIR, "e2e-order-declined.png"),
     );
 
+    summary.made_to_order_stock_before = helper(
+      "stock",
+      madeToOrderProduct.id,
+    ).stock;
+    await page.evaluate(() => {
+      window.localStorage.setItem("zf-cart", "[]");
+      window.sessionStorage.removeItem("zf-checkout-idempotency-v1");
+    });
+    await addToCart(page, madeToOrderProduct, 1);
+    await page.goto(`${BASE_URL}/checkout`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000,
+    });
+    await page.locator("#checkout-email").waitFor({ timeout: 20000 });
+
+    const madeToOrderStart = await startOrder(
+      page,
+      zip,
+      madeToOrderProduct,
+      1,
+    );
+    const madeToOrderOrder = madeToOrderStart.order;
+    orderNumbers.push(madeToOrderOrder.order_number);
+    const madeToOrderIntentId =
+      madeToOrderOrder.client_secret.split("_secret_")[0];
+
+    helper("confirm", madeToOrderOrder.client_secret);
+    helper("webhook", madeToOrderIntentId);
+    await page.goto(
+      `${BASE_URL}/order/${madeToOrderOrder.order_number}`,
+      {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      },
+    );
+    await page.locator(".zf-order__status--paid").waitFor({
+      timeout: 45000,
+    });
+    summary.made_to_order_paid_status = "paid";
+    summary.made_to_order_stock_after_paid = helper(
+      "stock",
+      madeToOrderProduct.id,
+    ).stock;
+
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "e2e-made-to-order-paid.png"),
+    });
+    summary.screenshots.push(
+      path.join(SCREENSHOT_DIR, "e2e-made-to-order-paid.png"),
+    );
+
     if (
       summary.paid_status !== "paid" ||
       summary.declined_status !== "pending" ||
       summary.stock_after_paid === null ||
       summary.dev_mode_note !== true ||
-      !summary.account_listed
+      !summary.account_listed ||
+      summary.made_to_order_paid_status !== "paid" ||
+      summary.made_to_order_stock_before !== 0 ||
+      summary.made_to_order_stock_after_paid !== 0
     ) {
       throw new Error("One or more end-to-end assertions failed.");
     }
@@ -563,6 +661,9 @@ async function main() {
       summary.stock_after_cleanup = null;
     }
 
+    await normalCatalog?.cleanup();
+    await madeToOrderCatalog?.cleanup();
+    await zone?.cleanup();
     await browser.close();
   }
 

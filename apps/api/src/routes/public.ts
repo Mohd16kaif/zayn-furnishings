@@ -21,6 +21,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import type { PublicDeliveryCheck } from "@zayn/shared";
 import {
+  deliveryRestrictionForZip,
   evaluateDiscountCode,
   maxOrderQty,
   maxPurchasableQty,
@@ -249,6 +250,18 @@ async function computeDeliveryCheck(
   zip: string,
   subtotalCents: number,
 ): Promise<PublicDeliveryCheck> {
+  if (deliveryRestrictionForZip(zip)) {
+    return {
+      available: false,
+      zone: null,
+      subtotal_cents: subtotalCents,
+      fee_cents: null,
+      is_free: false,
+      free_over_cents: null,
+      amount_to_free_cents: null,
+    };
+  }
+
   const { zone, computation } = await computeDeliveryQuote(
     db!,
     zip,

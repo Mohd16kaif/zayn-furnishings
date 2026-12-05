@@ -10,9 +10,9 @@ import {
 const ADDRESS = {
   line1: "1 Main St",
   line2: null,
-  city: "Brooklyn",
-  state: "NY",
-  zip: "11201",
+  city: "Washington",
+  state: "DC",
+  zip: "20001",
 };
 
 function calculationInput(
@@ -88,9 +88,9 @@ describe("buildTaxCalculationParams", () => {
       address: {
         country: "US",
         line1: "1 Main St",
-        city: "Brooklyn",
-        state: "NY",
-        postal_code: "11201",
+        city: "Washington",
+        state: "DC",
+        postal_code: "20001",
       },
     });
   });

@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
+import { deliveryRestrictionForZip } from "@zayn/shared";
 import {
   formatDeliveryFee,
   getZipServerSnapshot,
@@ -20,7 +21,7 @@ function deliveryMessage(
   result: DeliveryResult,
 ): string {
   if (!result.available) {
-    return `We don't deliver to ${zip} yet.`;
+    return deliveryRestrictionForZip(zip) ?? `We don't deliver to ${zip} yet.`;
   }
 
   if (result.is_free) {
@@ -147,7 +148,7 @@ export function DeliveryPanel({ priceCents }: { priceCents: number }) {
               inputMode="numeric"
               autoComplete="postal-code"
               maxLength={5}
-              placeholder="e.g. 10001"
+              placeholder="e.g. 20001"
               value={value}
               disabled={busy}
               onChange={(event) => {

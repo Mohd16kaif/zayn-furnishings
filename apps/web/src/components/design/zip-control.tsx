@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
+import { deliveryRestrictionForZip } from "@zayn/shared";
 import { CloseIcon } from "./icons";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
@@ -94,6 +95,13 @@ export function ZipControl() {
       return;
     }
 
+    const restriction = deliveryRestrictionForZip(zip);
+
+    if (restriction) {
+      setNote(restriction);
+      return;
+    }
+
     if (!inFlight.begin()) {
       return;
     }
@@ -125,7 +133,9 @@ export function ZipControl() {
         return;
       }
 
-      setNote("We don't deliver there yet.");
+      setNote(
+        deliveryRestrictionForZip(zip) ?? "We don't deliver there yet.",
+      );
     } catch {
       setNote("Sorry, we could not check that ZIP. Please try again.");
     } finally {
@@ -180,7 +190,7 @@ export function ZipControl() {
             inputMode="numeric"
             autoComplete="postal-code"
             maxLength={5}
-            placeholder="e.g. 10001"
+            placeholder="e.g. 20001"
             value={value}
             onChange={(event) => setValue(event.target.value.replace(/\D/g, ""))}
             disabled={busy}

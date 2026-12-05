@@ -532,7 +532,7 @@ async function main() {
     "x-storefront-key": "forged-key",
   };
   const zipBody = JSON.stringify({
-    zip: "10001",
+    zip: "20001",
     subtotal_cents: 1000,
   });
   const zipStatuses = [];

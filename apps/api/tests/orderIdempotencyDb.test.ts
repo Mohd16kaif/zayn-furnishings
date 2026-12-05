@@ -124,8 +124,8 @@ beforeAll(async () => {
     .insert(deliveryZones)
     .values({
       name: `Idempotency zone ${suffix}`,
-      zipStart: "11201",
-      zipEnd: "11201",
+      zipStart: "20001",
+      zipEnd: "20001",
       feeCents: 0,
       freeOverCents: null,
       isActive: true,
@@ -228,14 +228,14 @@ describeWithDatabase("order idempotency database behavior", () => {
             },
             body: JSON.stringify({
               items: [{ product_id: productId, quantity: 1 }],
-              zip: "11201",
+              zip: "20001",
               email: "idempotency@example.com",
               shipping_address: {
                 name: "Idempotency Test",
                 line1: "1 Main St",
-                city: "Brooklyn",
-                state: "NY",
-                zip: "11201",
+                city: "Washington",
+                state: "DC",
+                zip: "20001",
               },
             }),
           }),

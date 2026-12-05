@@ -1,6 +1,7 @@
 export * from "./appEnv";
 export * from "./public";
 export * from "./delivery";
+export * from "./deliveryArea";
 export * from "./pricing";
 export * from "./bulkPriceChange";
 export * from "./phone";
