@@ -444,6 +444,7 @@ export function AnnouncementBarEditor() {
               <input
                 id="announcement-starts-at"
                 type="datetime-local"
+                autoComplete="off"
                 value={startsAt}
                 onChange={(event) => setStartsAt(event.target.value)}
                 className={inputClass}
@@ -465,6 +466,7 @@ export function AnnouncementBarEditor() {
               <input
                 id="announcement-ends-at"
                 type="datetime-local"
+                autoComplete="off"
                 value={endsAt}
                 onChange={(event) => setEndsAt(event.target.value)}
                 className={inputClass}
@@ -477,6 +479,10 @@ export function AnnouncementBarEditor() {
               ) : null}
             </div>
           </div>
+
+          <p className={helpClass}>
+            Times are in your browser&apos;s time zone.
+          </p>
 
           <div>
             <p className="text-sm font-medium text-stone-800">Preview</p>

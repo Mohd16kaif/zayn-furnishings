@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -58,11 +59,16 @@ export function AdminShell({
     <div className="min-h-screen bg-stone-50 text-stone-900">
       <div className="flex min-h-screen">
         <aside className="hidden w-64 shrink-0 border-r border-stone-200 bg-white p-6 lg:flex lg:flex-col">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">
-              Zayn Furnishings
-            </p>
-            <p className="mt-1 text-xl font-semibold">Admin</p>
+          <div className="flex min-h-[44px] items-center gap-3">
+            <Image
+              src="/brand/mark-light.png"
+              alt="kandmfurniture"
+              width={512}
+              height={334}
+              className="h-8 w-auto"
+              priority
+            />
+            <p className="text-xl font-semibold">Admin</p>
           </div>
 
           <nav className="mt-8 space-y-1" aria-label="Admin navigation">

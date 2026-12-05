@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { LoginForm } from "./login-form";
 
 export const instant = false;
@@ -13,8 +14,16 @@ export default async function AdminLoginPage({
     <main className="flex min-h-screen items-center justify-center bg-stone-100 px-6 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-stone-400">
-            Zayn Furnishings
+          <Image
+            src="/brand/mark-light.png"
+            alt="kandmfurniture"
+            width={512}
+            height={334}
+            className="mx-auto h-12 w-auto"
+            priority
+          />
+          <p className="mt-4 text-xs font-semibold uppercase tracking-[0.25em] text-stone-400">
+            kandmfurniture
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
             Admin sign in

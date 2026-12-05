@@ -6,7 +6,7 @@ import "./admin.css";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Admin | Zayn Furnishings",
+    absolute: "kandmfurniture Admin",
   },
   robots: {
     index: false,
