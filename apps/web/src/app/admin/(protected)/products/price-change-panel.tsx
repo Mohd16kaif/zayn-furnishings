@@ -29,6 +29,7 @@ import {
   useAdminToast,
 } from "@/components/admin/admin-toast";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { useAdminDialogA11y } from "@/components/admin/admin-dialog";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const fieldClass =
@@ -213,11 +214,7 @@ export function PriceChangePanel({
   const { toasts, showToast, dismissToast } = useAdminToast();
   const inFlight = useInFlightGuard();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const loadHistory = useCallback(async () => {
     setHistoryStatus("loading");
@@ -257,33 +254,12 @@ export function PriceChangePanel({
     };
   }, [open, loadHistory]);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (
-        event.key === "Escape" &&
-        !confirmApplyOpen &&
-        !confirmUndoBatch
-      ) {
-        event.preventDefault();
-        onCloseRef.current();
-      }
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open, confirmApplyOpen, confirmUndoBatch]);
+  useAdminDialogA11y({
+    open,
+    onClose,
+    canClose: !confirmApplyOpen && !confirmUndoBatch,
+    dialogRef,
+  });
 
   const categoryOptions = useMemo(() => {
     const topLevel = categories
@@ -551,15 +527,18 @@ export function PriceChangePanel({
     ROUNDING_OPTIONS.find((option) => option.value === rounding)?.hint ?? "";
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/40 p-2 sm:p-6">
+    <div className="zf-admin-dialog-overlay">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="price-change-title"
-        className="mx-auto w-full max-w-5xl overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl sm:rounded-2xl"
+        tabIndex={-1}
+        className="zf-admin-dialog outline-none"
+        style={{ maxWidth: 720 }}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-stone-200 px-4 py-4 sm:px-6">
-          <div>
+        <div className="zf-admin-dialog__header">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">
               Products
             </p>
@@ -578,13 +557,14 @@ export function PriceChangePanel({
             ref={closeRef}
             type="button"
             onClick={onClose}
+            data-autofocus
             className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
           >
             Close
           </button>
         </div>
 
-        <div className="max-h-[calc(100vh-8rem)] overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+        <div className="zf-admin-dialog__body">
           <ol className="flex flex-wrap gap-2" aria-label="Price change steps">
             {steps.map((entry) => {
               const current = entry.number === activeStep;
@@ -856,14 +836,14 @@ export function PriceChangePanel({
               ) : null}
 
               <div className="zf-admin-table-wrap overflow-x-auto rounded-lg border border-stone-200">
-                <table className="zf-admin-table w-full min-w-[760px] text-left text-sm">
+                <table className="zf-admin-table w-full table-fixed text-left text-sm">
                   <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                     <tr>
-                      <th className="px-3 py-3 font-medium">Product</th>
-                      <th className="px-3 py-3 font-medium">Old price</th>
-                      <th className="px-3 py-3 font-medium">New price</th>
-                      <th className="px-3 py-3 font-medium">Difference</th>
-                      <th className="px-3 py-3 font-medium">Status</th>
+                      <th className="w-[26%] px-3 py-3 font-medium">Product</th>
+                      <th className="w-[17%] px-3 py-3 font-medium">Old price</th>
+                      <th className="w-[17%] px-3 py-3 font-medium">New price</th>
+                      <th className="w-[17%] px-3 py-3 font-medium">Difference</th>
+                      <th className="w-[23%] px-3 py-3 font-medium">Status</th>
                     </tr>
                   </thead>
                   <tbody>

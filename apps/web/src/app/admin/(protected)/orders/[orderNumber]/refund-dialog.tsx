@@ -1,15 +1,14 @@
 "use client";
 
 import {
-  useEffect,
   useId,
-  useRef,
   useState,
   type FormEvent,
 } from "react";
 import { AdminApiError, adminFetch } from "@/lib/adminApi";
 import { REFUND_REASON_OPTIONS } from "@/lib/adminOrderLabels";
 import type { ToastKind } from "@/components/admin/admin-toast";
+import { AdminDialog } from "@/components/admin/admin-dialog";
 import { formatCents } from "@/lib/money";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
@@ -83,10 +82,9 @@ export function RefundDialog({
   onRefunded: (amountCents: number) => void | Promise<void>;
   onToast: (kind: ToastKind, message: string) => void;
 }) {
-  const titleId = useId();
   const noteId = useId();
   const amountId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const formId = useId();
   const [requestId] = useState(() => newRequestId());
   const inFlight = useInFlightGuard();
   const [mode, setMode] = useState<RefundMode>("full");
@@ -97,24 +95,6 @@ export function RefundDialog({
   const [restock, setRestock] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    dialogRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !saving) {
-        onClose();
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [saving, onClose]);
 
   const partialCents =
     mode === "partial" ? parseDollarAmount(amountInput) : remainingCents;
@@ -171,193 +151,184 @@ export function RefundDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-stone-900/40 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) {
-          onClose();
-        }
-      }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-6 shadow-xl outline-none"
-      >
-        <h2 id={titleId} className="text-lg font-semibold text-stone-900">
-          Refund order {orderNumber}
-        </h2>
+    <AdminDialog
+      open
+      onClose={onClose}
+      title={`Refund order ${orderNumber}`}
+      headerExtra={
         <p className="mt-1 text-sm text-stone-600">
           Still refundable: {formatCents(remainingCents)}
         </p>
-
-        <form onSubmit={submit} className="mt-5 space-y-4">
-          <fieldset disabled={saving}>
-            <legend className="text-sm font-medium text-stone-800">
-              Refund type
-            </legend>
-            <div className="mt-2 space-y-2">
-              <label className="flex items-start gap-2 text-sm text-stone-800">
-                <input
-                  type="radio"
-                  name="refund-mode"
-                  value="full"
-                  checked={mode === "full"}
-                  onChange={() => setMode("full")}
-                  className="mt-1"
-                />
-                <span>
-                  Full refund (remaining {formatCents(remainingCents)})
-                </span>
-              </label>
-              <label className="flex items-start gap-2 text-sm text-stone-800">
-                <input
-                  type="radio"
-                  name="refund-mode"
-                  value="partial"
-                  checked={mode === "partial"}
-                  onChange={() => setMode("partial")}
-                  className="mt-1"
-                />
-                <span>Partial refund</span>
-              </label>
-            </div>
-          </fieldset>
-
-          {mode === "partial" ? (
-            <div>
-              <label
-                htmlFor={amountId}
-                className="block text-sm font-medium text-stone-800"
-              >
-                Refund amount in dollars
-              </label>
+      }
+      maxWidth={512}
+      closeOnBackdrop
+      canClose={!saving}
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            disabled={!canSubmit}
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving
+              ? "Sending refund..."
+              : `Refund ${amountValid ? formatCents(amountCents) : ""}`}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="space-y-4">
+        <fieldset disabled={saving}>
+          <legend className="text-sm font-medium text-stone-800">
+            Refund type
+          </legend>
+          <div className="mt-2 space-y-2">
+            <label className="flex items-start gap-2 text-sm text-stone-800">
               <input
-                id={amountId}
-                type="text"
-                inputMode="decimal"
-                value={amountInput}
-                onChange={(event) => setAmountInput(event.target.value)}
-                placeholder="0.00"
-                disabled={saving}
-                className={`${inputClass} mt-1`}
+                type="radio"
+                name="refund-mode"
+                value="full"
+                checked={mode === "full"}
+                onChange={() => setMode("full")}
+                className="mt-1"
               />
-              <p className="mt-1 text-xs text-stone-500">
-                Enter an amount from $0.01 up to{" "}
-                {formatCents(remainingCents)}.
-              </p>
-            </div>
-          ) : null}
-
-          <div>
-            <label
-              htmlFor="refund-reason"
-              className="block text-sm font-medium text-stone-800"
-            >
-              Reason
+              <span>
+                Full refund (remaining {formatCents(remainingCents)})
+              </span>
             </label>
-            <select
-              id="refund-reason"
-              value={reason}
-              onChange={(event) =>
-                setReason(event.target.value as RefundReason)
-              }
-              disabled={saving}
-              className={`${inputClass} mt-1`}
-            >
-              {REFUND_REASON_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            <label className="flex items-start gap-2 text-sm text-stone-800">
+              <input
+                type="radio"
+                name="refund-mode"
+                value="partial"
+                checked={mode === "partial"}
+                onChange={() => setMode("partial")}
+                className="mt-1"
+              />
+              <span>Partial refund</span>
+            </label>
           </div>
+        </fieldset>
 
+        {mode === "partial" ? (
           <div>
             <label
-              htmlFor={noteId}
+              htmlFor={amountId}
               className="block text-sm font-medium text-stone-800"
             >
-              Note
+              Refund amount in dollars
             </label>
-            <textarea
-              id={noteId}
-              rows={3}
-              maxLength={500}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
+            <input
+              id={amountId}
+              type="text"
+              inputMode="decimal"
+              value={amountInput}
+              onChange={(event) => setAmountInput(event.target.value)}
+              placeholder="0.00"
               disabled={saving}
-              placeholder="Why is this refund being issued?"
               className={`${inputClass} mt-1`}
             />
             <p className="mt-1 text-xs text-stone-500">
-              {note.trim().length} of 500 characters
+              Enter an amount from $0.01 up to{" "}
+              {formatCents(remainingCents)}.
             </p>
           </div>
+        ) : null}
 
-          {mode === "full" ? (
-            <div>
-              <label className="flex items-start gap-2 text-sm font-medium text-stone-800">
-                <input
-                  type="checkbox"
-                  checked={restock}
-                  onChange={(event) => setRestock(event.target.checked)}
-                  disabled={saving}
-                  className="mt-1"
-                />
-                <span>Put the items back in stock</span>
-              </label>
-              <p className="mt-1 pl-6 text-xs leading-5 text-stone-500">
-                Tick this only if the items are physically back with you
-              </p>
-            </div>
-          ) : null}
+        <div>
+          <label
+            htmlFor="refund-reason"
+            className="block text-sm font-medium text-stone-800"
+          >
+            Reason
+          </label>
+          <select
+            id="refund-reason"
+            value={reason}
+            onChange={(event) =>
+              setReason(event.target.value as RefundReason)
+            }
+            disabled={saving}
+            className={`${inputClass} mt-1`}
+          >
+            {REFUND_REASON_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
-          {amountValid ? (
-            <p className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm leading-6 text-stone-800">
-              This sends {formatCents(amountCents)} back to the customer&apos;s
-              card. This cannot be undone.
+        <div>
+          <label
+            htmlFor={noteId}
+            className="block text-sm font-medium text-stone-800"
+          >
+            Note
+          </label>
+          <textarea
+            id={noteId}
+            rows={3}
+            maxLength={500}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            disabled={saving}
+            placeholder="Why is this refund being issued?"
+            className={`${inputClass} mt-1`}
+          />
+          <p className="mt-1 text-xs text-stone-500">
+            {note.trim().length} of 500 characters
+          </p>
+        </div>
+
+        {mode === "full" ? (
+          <div>
+            <label className="flex items-start gap-2 text-sm font-medium text-stone-800">
+              <input
+                type="checkbox"
+                checked={restock}
+                onChange={(event) => setRestock(event.target.checked)}
+                disabled={saving}
+                className="mt-1"
+              />
+              <span>Put the items back in stock</span>
+            </label>
+            <p className="mt-1 pl-6 text-xs leading-5 text-stone-500">
+              Tick this only if the items are physically back with you
             </p>
-          ) : (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm leading-6 text-red-800">
-              {mode === "partial" && amountInput.trim()
-                ? `Enter a valid amount up to ${formatCents(
-                    remainingCents,
-                  )}.`
-                : "Enter the refund amount to continue."}
-            </p>
-          )}
-
-          {error ? (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving
-                ? "Sending refund..."
-                : `Refund ${amountValid ? formatCents(amountCents) : ""}`}
-            </button>
           </div>
-        </form>
-      </div>
-    </div>
+        ) : null}
+
+        {amountValid ? (
+          <p className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm leading-6 text-stone-800">
+            This sends {formatCents(amountCents)} back to the customer&apos;s
+            card. This cannot be undone.
+          </p>
+        ) : (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm leading-6 text-red-800">
+            {mode === "partial" && amountInput.trim()
+              ? `Enter a valid amount up to ${formatCents(
+                  remainingCents,
+                )}.`
+              : "Enter the refund amount to continue."}
+          </p>
+        )}
+
+        {error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </AdminDialog>
   );
 }

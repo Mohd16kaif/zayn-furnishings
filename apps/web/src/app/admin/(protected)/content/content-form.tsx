@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import {
   validateContentDateRange,
   validateContentLink,
@@ -11,6 +11,7 @@ import {
   ROOM_TILE_FOCUS_FRAMES,
 } from "@/components/admin/image-focus-editor";
 import { SingleImageUploader } from "@/components/admin/single-image-uploader";
+import { AdminDialog } from "@/components/admin/admin-dialog";
 import type { ToastKind } from "@/components/admin/admin-toast";
 import { DEFAULT_FOCAL_X, DEFAULT_FOCAL_Y } from "@/lib/imageFocus";
 import {
@@ -127,6 +128,7 @@ export function ContentForm({
     {},
   );
   const inFlight = useInFlightGuard();
+  const formId = useId();
 
   const canBeActive = !isHero || Boolean(imageUrl);
 
@@ -257,30 +259,38 @@ export function ContentForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-900/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="content-form-title"
-        className="w-full max-w-2xl rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <h2
-            id="content-form-title"
-            className="text-lg font-semibold text-stone-900"
-          >
-            {block ? `Edit ${tab.singular}` : `Add ${tab.singular}`}
-          </h2>
+    <AdminDialog
+      open
+      onClose={onClose}
+      title={block ? `Edit ${tab.singular}` : `Add ${tab.singular}`}
+      maxWidth={720}
+      canClose={!saving}
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-stone-300 px-3 py-1 text-sm text-stone-600 hover:bg-stone-100"
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
           >
-            Close
+            Cancel
           </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-5" noValidate>
+          <button
+            type="submit"
+            form={formId}
+            disabled={saving}
+            className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {saving ? "Saving..." : `Save ${tab.singular}`}
+          </button>
+        </>
+      }
+    >
+        <form
+          id={formId}
+          onSubmit={handleSubmit}
+          className="space-y-5"
+          noValidate
+        >
           <div>
             <label
               htmlFor="content-title"
@@ -534,24 +544,7 @@ export function ContentForm({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {saving ? "Saving..." : `Save ${tab.singular}`}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </AdminDialog>
   );
 }

@@ -255,6 +255,44 @@ async function openRoomEditor(page, title) {
   return slider;
 }
 
+async function measureEditorDialog(page) {
+  return page.evaluate(() => {
+    const dialog = document.querySelector(".zf-admin-dialog[role='dialog']");
+    const body = dialog?.querySelector(".zf-admin-dialog__body");
+    const save = Array.from(
+      dialog?.querySelectorAll("button") ?? [],
+    ).find(
+      (button) => button.textContent?.trim() === "Save room tile",
+    );
+    const dialogRect = dialog?.getBoundingClientRect();
+    const saveRect = save?.getBoundingClientRect();
+    const bodyStyle = body ? getComputedStyle(body) : null;
+    const before = body?.scrollTop ?? 0;
+
+    if (body) {
+      body.scrollTop = before + 40;
+    }
+
+    return {
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      dialogHeight: dialogRect?.height ?? 0,
+      dialogScrollWidth: dialog?.scrollWidth ?? 0,
+      dialogClientWidth: dialog?.clientWidth ?? 0,
+      pageScrollWidth: document.documentElement.scrollWidth,
+      pageClientWidth: document.documentElement.clientWidth,
+      bodyScrollHeight: body?.scrollHeight ?? 0,
+      bodyClientHeight: body?.clientHeight ?? 0,
+      bodyScrolledTo: body?.scrollTop ?? 0,
+      bodyScrollBefore: before,
+      bodyOverflowY: bodyStyle?.overflowY ?? "",
+      bodyOverscroll: bodyStyle?.overscrollBehavior ?? "",
+      saveTop: saveRect?.top ?? null,
+      saveBottom: saveRect?.bottom ?? null,
+    };
+  });
+}
+
 async function run() {
   if (!ADMIN_TOKEN) {
     fail("photo framing needs an admin session");
@@ -800,6 +838,102 @@ async function run() {
         pass("product photo focus editor fits 390px without horizontal scroll");
       } else {
         fail("product photo focus editor overflows horizontally at 390px");
+      }
+
+      const dialogSizes = [
+        { label: "1366x768", width: 1366, height: 768 },
+        { label: "1366x600", width: 1366, height: 600 },
+        { label: "1024x600", width: 1024, height: 600 },
+        { label: "390x700", width: 390, height: 700 },
+        { label: "200 percent zoom (683x384)", width: 683, height: 384 },
+      ];
+
+      for (const size of dialogSizes) {
+        await page.setViewportSize({
+          width: size.width,
+          height: size.height,
+        });
+        const sizeSlider = await openRoomEditor(page, room.title);
+        const metrics = await measureEditorDialog(page);
+        const fits =
+          metrics.dialogHeight <= metrics.viewportHeight + 1;
+        const noHorizontal =
+          metrics.pageScrollWidth <= metrics.pageClientWidth + 1 &&
+          metrics.dialogScrollWidth <= metrics.dialogClientWidth + 1;
+        const bodyScrolls =
+          (metrics.bodyOverflowY === "auto" ||
+            metrics.bodyOverflowY === "scroll") &&
+          metrics.bodyScrollHeight > metrics.bodyClientHeight + 1 &&
+          metrics.bodyScrolledTo > metrics.bodyScrollBefore;
+        const saveVisible =
+          metrics.saveTop !== null &&
+          metrics.saveBottom !== null &&
+          metrics.saveTop >= -1 &&
+          metrics.saveBottom <= metrics.viewportHeight + 1;
+
+        if (fits) {
+          pass(
+            `${size.label}: dialog height ${Math.round(
+              metrics.dialogHeight,
+            )}px fits viewport ${metrics.viewportHeight}px`,
+          );
+        } else {
+          fail(
+            `${size.label}: dialog height ${Math.round(
+              metrics.dialogHeight,
+            )}px exceeds viewport ${metrics.viewportHeight}px`,
+          );
+        }
+
+        if (bodyScrolls) {
+          pass(`${size.label}: dialog body scrolls`);
+        } else {
+          fail(
+            `${size.label}: dialog body did not scroll (overflow ${metrics.bodyOverflowY}, ${metrics.bodyScrollHeight}/${metrics.bodyClientHeight})`,
+          );
+        }
+
+        if (saveVisible) {
+          pass(`${size.label}: Save button visible without page scroll`);
+        } else {
+          fail(
+            `${size.label}: Save button is not visible (top ${metrics.saveTop}, bottom ${metrics.saveBottom})`,
+          );
+        }
+
+        if (noHorizontal) {
+          pass(`${size.label}: no horizontal scroll`);
+        } else {
+          fail(
+            `${size.label}: horizontal scroll (page ${metrics.pageScrollWidth}/${metrics.pageClientWidth}, dialog ${metrics.dialogScrollWidth}/${metrics.dialogClientWidth})`,
+          );
+        }
+
+        const sizeBefore = await focalValues(sizeSlider);
+        await dragWithMouse(page, sizeSlider, -15, 0);
+        await page.waitForTimeout(350);
+        const sizeAfter = await focalValues(sizeSlider);
+
+        if (
+          sizeAfter.x > sizeBefore.x &&
+          sizeAfter.x >= 0 &&
+          sizeAfter.x <= 100 &&
+          sizeAfter.y === sizeBefore.y
+        ) {
+          pass(`${size.label}: mouse drag changes the focal point`);
+        } else {
+          fail(
+            `${size.label}: mouse drag produced ${JSON.stringify(
+              sizeBefore,
+            )} to ${JSON.stringify(sizeAfter)}`,
+          );
+        }
+
+        await page
+          .getByRole("button", { name: "Close", exact: true })
+          .first()
+          .click();
+        await page.waitForTimeout(200);
       }
     } finally {
       await context.close();

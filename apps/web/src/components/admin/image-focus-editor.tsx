@@ -80,6 +80,9 @@ export function ImageFocusEditor({
   const [announcement, setAnnouncement] = useState("");
   const dragRef = useRef<DragState | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [availableWidth, setAvailableWidth] = useState(0);
+  const [maxStageHeight, setMaxStageHeight] = useState(420);
   const hasMounted = useRef(false);
   const frame =
     frames[Math.min(activeFrameIndex, frames.length - 1)] ?? frames[0];
@@ -105,6 +108,45 @@ export function ImageFocusEditor({
     : (stageAspect / frameAspect) * 100;
   const leftPercent = (x / 100) * (100 - windowWidthPercent);
   const topPercent = (y / 100) * (100 - windowHeightPercent);
+  const cappedStageHeight = Math.min(maxStageHeight, 420);
+  const baseStageWidth = availableWidth > 0 ? availableWidth : 280;
+  let displayWidth = baseStageWidth;
+  let displayHeight =
+    stageAspect > 0 ? displayWidth / stageAspect : displayWidth;
+
+  if (displayHeight > cappedStageHeight) {
+    displayHeight = cappedStageHeight;
+    displayWidth = displayHeight * stageAspect;
+  }
+
+  useEffect(() => {
+    function measure() {
+      const container = containerRef.current;
+
+      if (container) {
+        setAvailableWidth(container.clientWidth);
+      }
+
+      setMaxStageHeight(Math.min(window.innerHeight * 0.5, 420));
+    }
+
+    measure();
+
+    const container = containerRef.current;
+    let observer: ResizeObserver | null = null;
+
+    if (typeof ResizeObserver === "function" && container) {
+      observer = new ResizeObserver(measure);
+      observer.observe(container);
+    }
+
+    window.addEventListener("resize", measure);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -288,70 +330,71 @@ export function ImageFocusEditor({
         </div>
       ) : null}
 
-      <div
-        ref={stageRef}
-        role="slider"
-        tabIndex={disabled ? -1 : 0}
-        aria-label="Photo position"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={x}
-        aria-valuetext={`${x}% from left, ${y}% from top`}
-        aria-disabled={disabled}
-        data-focal-x={x}
-        data-focal-y={y}
-        data-image-ready={imageSize ? "true" : "false"}
-        className={`relative w-full select-none overflow-hidden rounded-lg border border-stone-300 bg-stone-900 ${cursorClass} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900`}
-        style={{
-          aspectRatio: imageSize
-            ? `${imageSize.width} / ${imageSize.height}`
-            : (frame?.ratio ?? "1 / 1"),
-          touchAction: "none",
-        }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endPointer}
-        onPointerCancel={endPointer}
-        onLostPointerCapture={() => {
-          dragRef.current = null;
-          setDragging(false);
-        }}
-        onDragStart={(event) => event.preventDefault()}
-        onKeyDown={handleKeyDown}
-      >
-        <Image
-          src={resolvedSrc}
-          alt=""
-          fill
-          sizes="(max-width: 640px) 90vw, 560px"
-          className="object-cover"
-          draggable={false}
-        />
+      <div ref={containerRef} className="flex w-full justify-center">
         <div
-          data-focus-window=""
-          data-frame-ratio={frame?.ratio ?? "1 / 1"}
-          className="pointer-events-none absolute"
+          ref={stageRef}
+          role="slider"
+          tabIndex={disabled ? -1 : 0}
+          aria-label="Photo position"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={x}
+          aria-valuetext={`${x}% from left, ${y}% from top`}
+          aria-disabled={disabled}
+          data-focal-x={x}
+          data-focal-y={y}
+          data-image-ready={imageSize ? "true" : "false"}
+          className={`relative max-w-full select-none overflow-hidden rounded-lg border border-stone-300 bg-stone-900 ${cursorClass} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900`}
           style={{
-            left: `${leftPercent}%`,
-            top: `${topPercent}%`,
-            width: `${windowWidthPercent}%`,
-            height: `${windowHeightPercent}%`,
-            boxShadow: "0 0 0 9999px rgba(28, 25, 23, 0.55)",
+            width: displayWidth,
+            height: displayHeight,
+            touchAction: "none",
           }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endPointer}
+          onPointerCancel={endPointer}
+          onLostPointerCapture={() => {
+            dragRef.current = null;
+            setDragging(false);
+          }}
+          onDragStart={(event) => event.preventDefault()}
+          onKeyDown={handleKeyDown}
         >
           <Image
             src={resolvedSrc}
             alt=""
             fill
             sizes="(max-width: 640px) 90vw, 560px"
-            className="object-cover"
-            style={{ objectPosition: position }}
+            className="object-contain"
             draggable={false}
           />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 border border-white"
-          />
+          <div
+            data-focus-window=""
+            data-frame-ratio={frame?.ratio ?? "1 / 1"}
+            className="pointer-events-none absolute"
+            style={{
+              left: `${leftPercent}%`,
+              top: `${topPercent}%`,
+              width: `${windowWidthPercent}%`,
+              height: `${windowHeightPercent}%`,
+              boxShadow: "0 0 0 9999px rgba(28, 25, 23, 0.55)",
+            }}
+          >
+            <Image
+              src={resolvedSrc}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 90vw, 560px"
+              className="object-cover"
+              style={{ objectPosition: position }}
+              draggable={false}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 border border-white"
+            />
+          </div>
         </div>
       </div>
 
