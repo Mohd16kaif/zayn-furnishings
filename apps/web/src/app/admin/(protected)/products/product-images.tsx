@@ -427,10 +427,7 @@ export function ProductImages({
         />
       </div>
 
-      <p className="mt-2 text-xs text-stone-600">
-        Drag the photo to choose what stays visible.
-      </p>
-      <p className="mt-1 text-xs text-stone-500">
+      <p className="mt-2 text-xs text-stone-500">
         Recommended: at least 1200px on the long edge. JPG, PNG or WebP, up
         to 8 MB each.
       </p>

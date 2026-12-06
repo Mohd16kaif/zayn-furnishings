@@ -225,10 +225,7 @@ export function SingleImageUploader({
         onChange={(event) => void handleFiles(event.target.files)}
       />
 
-      <p className="mt-2 text-xs text-stone-600">
-        Drag the photo to choose what stays visible.
-      </p>
-      <p className="mt-1 text-xs text-stone-500">{helpText}</p>
+      <p className="mt-2 text-xs text-stone-500">{helpText}</p>
 
       {imageUrl && focusFrames && focusFrames.length > 0 && onFocalChange ? (
         <ImageFocusEditor

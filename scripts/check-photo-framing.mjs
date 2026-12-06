@@ -139,6 +139,122 @@ function hasObjectPosition(body, x, y) {
   ).test(body);
 }
 
+async function focalValues(locator) {
+  return locator.evaluate((element) => ({
+    x: Number(element.getAttribute("data-focal-x")),
+    y: Number(element.getAttribute("data-focal-y")),
+  }));
+}
+
+async function waitForImageReady(page) {
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[role="slider"][aria-label="Photo position"]')
+        ?.getAttribute("data-image-ready") === "true",
+    { timeout: 30_000 },
+  );
+}
+
+async function dragWithMouse(page, locator, deltaX, deltaY) {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+
+  if (!box) {
+    throw new Error("Could not measure the drag area.");
+  }
+
+  const startX = box.x + box.width / 2;
+  const startY = box.y + box.height / 2;
+
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+
+  for (let step = 1; step <= 6; step += 1) {
+    await page.mouse.move(
+      startX + (deltaX * step) / 6,
+      startY + (deltaY * step) / 6,
+      { steps: 1 },
+    );
+  }
+
+  await page.mouse.up();
+}
+
+async function dragWithTouch(page, locator, deltaX, deltaY) {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+
+  if (!box) {
+    throw new Error("Could not measure the drag area.");
+  }
+
+  const startX = box.x + box.width / 2;
+  const startY = box.y + box.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+
+  try {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: startX, y: startY }],
+    });
+
+    for (let step = 1; step <= 6; step += 1) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [
+          {
+            x: startX + (deltaX * step) / 6,
+            y: startY + (deltaY * step) / 6,
+          },
+        ],
+      });
+      await page.waitForTimeout(16);
+    }
+
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  } finally {
+    await cdp.detach();
+  }
+}
+
+async function openRoomEditor(page, title) {
+  const contentResponse = page
+    .waitForResponse(
+      (response) =>
+        response.url().includes("/api/admin-proxy/admin/content") &&
+        response.ok(),
+      { timeout: 30_000 },
+    )
+    .catch(() => null);
+
+  await page.goto(`${BASE_URL}/admin/content`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45_000,
+  });
+  await contentResponse;
+  await page.getByRole("tab", { name: "Shop by room" }).click();
+  await page
+    .getByText(/of 8 room tiles live/)
+    .first()
+    .waitFor({ timeout: 30_000 });
+  const row = page
+    .locator("div")
+    .filter({ hasText: title })
+    .filter({ has: page.getByRole("button", { name: "Edit" }) })
+    .last();
+  await row.getByRole("button", { name: "Edit" }).click();
+  const slider = page
+    .locator('[role="slider"][aria-label="Photo position"]')
+    .first();
+  await slider.waitFor({ timeout: 30_000 });
+  await waitForImageReady(page);
+  return slider;
+}
+
 async function run() {
   if (!ADMIN_TOKEN) {
     fail("photo framing needs an admin session");
@@ -333,17 +449,6 @@ async function run() {
       { focal_x: 10, focal_y: 90 },
     );
 
-    const home = await waitForHtml(
-      "/",
-      /object-position:\s*10%\s+90%/i,
-    );
-
-    if (hasObjectPosition(home.body, 10, 90)) {
-      pass("room tile object-position appears in storefront HTML");
-    } else {
-      fail("room tile object-position did not appear in storefront HTML");
-    }
-
     const productPage = await waitForHtml(
       `/p/${catalog.product.slug}`,
       /object-position:\s*20%\s+80%/i,
@@ -358,7 +463,7 @@ async function run() {
 
     browser = await chromium.launch();
     const context = await browser.newContext({
-      viewport: { width: 390, height: 900 },
+      viewport: { width: 390, height: 844 },
     });
 
     try {
@@ -374,12 +479,25 @@ async function run() {
       ]);
 
       const page = await context.newPage();
+      const contentResponse = page
+        .waitForResponse(
+          (response) =>
+            response.url().includes("/api/admin-proxy/admin/content") &&
+            response.ok(),
+          { timeout: 30_000 },
+        )
+        .catch(() => null);
 
       await page.goto(`${BASE_URL}/admin/content`, {
         waitUntil: "domcontentloaded",
         timeout: 45_000,
       });
+      await contentResponse;
       await page.getByRole("tab", { name: "FAQ" }).click();
+      await page
+        .getByText(/of 20 FAQs live/)
+        .first()
+        .waitFor({ timeout: 30_000 });
       await page.getByText(faq.title).first().waitFor({ timeout: 30_000 });
 
       if ((await page.getByText("No photo").count()) === 0) {
@@ -389,6 +507,10 @@ async function run() {
       }
 
       await page.getByRole("tab", { name: "Info cards" }).click();
+      await page
+        .getByText(/of 6 info cards live/)
+        .first()
+        .waitFor({ timeout: 30_000 });
       await page.getByText(infoCard.title).first().waitFor({ timeout: 30_000 });
 
       if ((await page.getByText("No photo").count()) === 0) {
@@ -398,39 +520,63 @@ async function run() {
       }
 
       await page.getByRole("tab", { name: "Shop by room" }).click();
+      await page
+        .getByText(/of 8 room tiles live/)
+        .first()
+        .waitFor({ timeout: 30_000 });
       const roomRow = page
         .locator("div")
         .filter({ hasText: room.title })
         .filter({ has: page.getByRole("button", { name: "Edit" }) })
         .last();
       await roomRow.getByRole("button", { name: "Edit" }).click();
-      await page
-        .getByText("What stays visible", { exact: true })
-        .first()
-        .waitFor({ timeout: 30_000 });
+      const slider = page
+        .locator('[role="slider"][aria-label="Photo position"]')
+        .first();
+      await slider.waitFor({ timeout: 30_000 });
+      await waitForImageReady(page);
       await page
         .getByText("Drag the photo to choose what stays visible.")
         .first()
         .waitFor({ timeout: 30_000 });
 
+      const desktopSwitch = page
+        .getByRole("button", { name: "Desktop", exact: true })
+        .first();
+      const phoneSwitch = page
+        .getByRole("button", { name: "Phone", exact: true })
+        .first();
+
+      if (
+        (await desktopSwitch.count()) === 1 &&
+        (await phoneSwitch.count()) === 1
+      ) {
+        pass("content focus editor has a Desktop/Phone switch");
+      } else {
+        fail("content focus editor is missing its Desktop/Phone switch");
+      }
+
       const contentLayout = await page.evaluate(() => {
         const reset = Array.from(
           document.querySelectorAll("button"),
         ).find((button) => button.textContent?.includes("Reset to center"));
-        const sliders = Array.from(
-          document.querySelectorAll('input[type="range"]'),
-        );
+        const switches = Array.from(
+          document.querySelectorAll("button"),
+        ).filter((button) => {
+          const text = button.textContent?.trim();
+
+          return text === "Desktop" || text === "Phone";
+        });
 
         return {
           overflow:
             document.documentElement.scrollWidth > window.innerWidth,
           resetHeight: reset ? reset.getBoundingClientRect().height : 0,
-          sliderHeights: sliders.map(
-            (slider) => slider.getBoundingClientRect().height,
+          switchHeights: switches.map(
+            (button) => button.getBoundingClientRect().height,
           ),
-          sliderCount: sliders.length,
-          frameCount: document.querySelectorAll(
-            '[style*="aspect-ratio"]',
+          rangeCount: document.querySelectorAll(
+            'input[type="range"]',
           ).length,
         };
       });
@@ -441,24 +587,160 @@ async function run() {
         fail("content focus editor overflows horizontally at 390px");
       }
 
-      if (contentLayout.sliderCount === 2) {
-        pass("content focus editor has two focus sliders");
+      if (contentLayout.rangeCount === 0) {
+        pass("content focus editor has no sliders");
       } else {
-        fail(
-          `content focus editor has ${contentLayout.sliderCount} sliders, expected 2`,
-        );
+        fail("content focus editor still has sliders");
       }
 
       if (
-        contentLayout.sliderHeights.every((height) => height >= 44) &&
-        contentLayout.resetHeight >= 44
+        contentLayout.resetHeight >= 44 &&
+        contentLayout.switchHeights.every((height) => height >= 44)
       ) {
         pass("content focus editor controls are at least 44px tall");
       } else {
         fail(
-          `content focus editor controls are undersized: sliders ${JSON.stringify(
-            contentLayout.sliderHeights,
+          `content focus editor controls are undersized: switches ${JSON.stringify(
+            contentLayout.switchHeights,
           )}, reset ${contentLayout.resetHeight}`,
+        );
+      }
+
+      const beforeDrag = await focalValues(slider);
+      const scrollBeforeDrag = await page.evaluate(() => ({
+        x: window.scrollX,
+        y: window.scrollY,
+      }));
+
+      await dragWithMouse(page, slider, -15, 0);
+      await page.waitForTimeout(450);
+
+      const afterDrag = await focalValues(slider);
+      const scrollAfterDrag = await page.evaluate(() => ({
+        x: window.scrollX,
+        y: window.scrollY,
+      }));
+
+      if (
+        afterDrag.x > beforeDrag.x &&
+        afterDrag.x >= 0 &&
+        afterDrag.x <= 100 &&
+        afterDrag.y === beforeDrag.y
+      ) {
+        pass("mouse drag changes the focal point");
+      } else {
+        fail(
+          `mouse drag produced unexpected focal values: ${JSON.stringify(
+            beforeDrag,
+          )} to ${JSON.stringify(afterDrag)}`,
+        );
+      }
+
+      if (
+        scrollBeforeDrag.x === scrollAfterDrag.x &&
+        scrollBeforeDrag.y === scrollAfterDrag.y
+      ) {
+        pass("page does not scroll during mouse drag");
+      } else {
+        fail("page scrolled during mouse drag");
+      }
+
+      const liveText = await page
+        .locator('.sr-only[aria-live="polite"]')
+        .first()
+        .textContent();
+
+      if (liveText?.includes("Photo position")) {
+        pass("focus change is announced to screen readers");
+      } else {
+        fail("focus change was not announced to screen readers");
+      }
+
+      await page.getByRole("button", { name: "Reset to center" }).click();
+      const resetValues = await focalValues(slider);
+
+      if (resetValues.x === 50 && resetValues.y === 50) {
+        pass("Reset to center restores 50/50");
+      } else {
+        fail(
+          `Reset to center produced ${JSON.stringify(resetValues)} instead of 50/50`,
+        );
+      }
+
+      await slider.focus();
+      await page.keyboard.press("ArrowRight");
+      const arrowValues = await focalValues(slider);
+
+      if (arrowValues.x === 52 && arrowValues.y === 50) {
+        pass("arrow keys move the focal point by 2");
+      } else {
+        fail(
+          `arrow key produced ${JSON.stringify(arrowValues)} instead of 52/50`,
+        );
+      }
+
+      await page.keyboard.press("Shift+ArrowRight");
+      const shiftArrowValues = await focalValues(slider);
+
+      if (shiftArrowValues.x === 62 && shiftArrowValues.y === 50) {
+        pass("shift arrow keys move the focal point by 10");
+      } else {
+        fail(
+          `shift arrow key produced ${JSON.stringify(
+            shiftArrowValues,
+          )} instead of 62/50`,
+        );
+      }
+
+      const savedValues = await focalValues(slider);
+
+      await page
+        .getByRole("button", { name: "Save room tile" })
+        .click();
+      await page
+        .getByText("Room tile saved.")
+        .first()
+        .waitFor({ timeout: 30_000 });
+      pass("mouse position saved with the existing form save");
+
+      const publicContentAfterMouse = await publicJson(
+        "/api/public/content/home",
+      );
+      const savedRoom = (publicContentAfterMouse.room_tile ?? []).find(
+        (block) => block.id === room.id,
+      );
+
+      if (
+        savedRoom?.focal_x === savedValues.x &&
+        savedRoom?.focal_y === savedValues.y
+      ) {
+        pass("public API returns the mouse-dragged focal values");
+      } else {
+        fail("public API did not return the mouse-dragged focal values");
+      }
+
+      const homeAfterMouse = await waitForHtml(
+        "/",
+        new RegExp(
+          `object-position:\\s*${savedValues.x}%\\s+${savedValues.y}%`,
+          "i",
+        ),
+        150_000,
+      );
+
+      if (
+        hasObjectPosition(
+          homeAfterMouse.body,
+          savedValues.x,
+          savedValues.y,
+        )
+      ) {
+        pass(
+          "room tile object-position after mouse save appears in storefront HTML",
+        );
+      } else {
+        fail(
+          "room tile object-position after mouse save did not appear in storefront HTML",
         );
       }
 
@@ -466,10 +748,49 @@ async function run() {
         waitUntil: "domcontentloaded",
         timeout: 45_000,
       });
+      const productSlider = page
+        .locator('[role="slider"][aria-label="Photo position"]')
+        .first();
+      await productSlider.waitFor({ timeout: 30_000 });
       await page
-        .getByText("What stays visible", { exact: true })
+        .getByText("Drag the photo to choose what stays visible.")
         .first()
         .waitFor({ timeout: 30_000 });
+
+      const cardSwitch = page
+        .getByRole("button", { name: "Card", exact: true })
+        .first();
+      const gallerySwitch = page
+        .getByRole("button", { name: "Gallery", exact: true })
+        .first();
+
+      if (
+        (await cardSwitch.count()) === 1 &&
+        (await gallerySwitch.count()) === 1 &&
+        (await page.locator('input[type="range"]').count()) === 0
+      ) {
+        pass("product focus editor uses the shared drag editor");
+      } else {
+        fail("product focus editor is not using the shared drag editor");
+      }
+
+      const ratioBefore = await page
+        .locator("[data-focus-window]")
+        .first()
+        .getAttribute("data-frame-ratio");
+      await gallerySwitch.click();
+      const ratioAfter = await page
+        .locator("[data-focus-window]")
+        .first()
+        .getAttribute("data-frame-ratio");
+
+      if (ratioBefore === "4 / 5" && ratioAfter === "4 / 3") {
+        pass("product focus editor switches Card/Gallery shapes");
+      } else {
+        fail(
+          `product shape switch produced ${ratioBefore} then ${ratioAfter}`,
+        );
+      }
 
       const productOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth,
@@ -482,6 +803,142 @@ async function run() {
       }
     } finally {
       await context.close();
+    }
+
+    const touchContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+
+    try {
+      await touchContext.addCookies([
+        {
+          name: "zf_admin_session",
+          value: ADMIN_TOKEN,
+          url: BASE_URL,
+          httpOnly: true,
+          sameSite: "Lax",
+          secure: BASE_URL.startsWith("https://"),
+        },
+      ]);
+
+      const page = await touchContext.newPage();
+      const slider = await openRoomEditor(page, room.title);
+      const beforeTouch = await focalValues(slider);
+      const scrollBeforeTouch = await page.evaluate(() => ({
+        x: window.scrollX,
+        y: window.scrollY,
+      }));
+      let touchError = null;
+
+      try {
+        await dragWithTouch(page, slider, 15, 0);
+        await page.waitForTimeout(450);
+      } catch (error) {
+        touchError = error;
+      }
+
+      if (touchError) {
+        fail(
+          `emulated touch drag could not be simulated: ${
+            touchError instanceof Error ? touchError.message : touchError
+          }`,
+        );
+      } else {
+        const afterTouch = await focalValues(slider);
+        const scrollAfterTouch = await page.evaluate(() => ({
+          x: window.scrollX,
+          y: window.scrollY,
+        }));
+
+        if (
+          afterTouch.x < beforeTouch.x &&
+          afterTouch.x >= 0 &&
+          afterTouch.x <= 100 &&
+          afterTouch.y === beforeTouch.y
+        ) {
+          pass("touch drag changes the focal point");
+        } else {
+          fail(
+            `touch drag produced unexpected focal values: ${JSON.stringify(
+              beforeTouch,
+            )} to ${JSON.stringify(afterTouch)}`,
+          );
+        }
+
+        if (
+          scrollBeforeTouch.x === scrollAfterTouch.x &&
+          scrollBeforeTouch.y === scrollAfterTouch.y
+        ) {
+          pass("page does not scroll during touch drag");
+        } else {
+          fail("page scrolled during touch drag");
+        }
+
+        const touchValues = afterTouch;
+
+        await page
+          .getByRole("button", { name: "Save room tile" })
+          .click();
+        await page
+          .getByText("Room tile saved.")
+          .first()
+          .waitFor({ timeout: 30_000 });
+        pass("touch position saved with the existing form save");
+
+        const publicContentAfterTouch = await publicJson(
+          "/api/public/content/home",
+        );
+        const touchedRoom = (
+          publicContentAfterTouch.room_tile ?? []
+        ).find((block) => block.id === room.id);
+
+        if (
+          touchedRoom?.focal_x === touchValues.x &&
+          touchedRoom?.focal_y === touchValues.y
+        ) {
+          pass("public API returns the touch-dragged focal values");
+        } else {
+          fail("public API did not return the touch-dragged focal values");
+        }
+
+        const homeAfterTouch = await waitForHtml(
+          "/",
+          new RegExp(
+            `object-position:\\s*${touchValues.x}%\\s+${touchValues.y}%`,
+            "i",
+          ),
+          150_000,
+        );
+
+        if (
+          hasObjectPosition(
+            homeAfterTouch.body,
+            touchValues.x,
+            touchValues.y,
+          )
+        ) {
+          pass(
+            "room tile object-position after touch save appears in storefront HTML",
+          );
+        } else {
+          fail(
+            "room tile object-position after touch save did not appear in storefront HTML",
+          );
+        }
+
+        const touchOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        );
+
+        if (!touchOverflow) {
+          pass("touch editor fits 390px without horizontal scroll");
+        } else {
+          fail("touch editor overflows horizontally at 390px");
+        }
+      }
+    } finally {
+      await touchContext.close();
     }
   } finally {
     if (browser) {
