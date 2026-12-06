@@ -315,11 +315,12 @@ html[data-zf-theme="dark"] .zf-admin-toast__close:hover {
   }
 }
 
-/* Admin list tables become stacked card-style rows below 640px so the page
-   never needs a sideways scroll. The table markup and desktop layout are
-   unchanged; only the presentation on phones changes. */
+/* Admin list tables become stacked card-style rows below 1024px so tablets
+   and narrow windows never need a sideways scroll. The table markup and
+   desktop layout are unchanged; only the presentation below the sidebar
+   breakpoint changes. */
 
-@media (max-width: 639px) {
+@media (max-width: 1023px) {
   .zf-admin-table-wrap {
     overflow-x: visible;
   }
@@ -391,4 +392,102 @@ html[data-zf-theme="dark"] .zf-admin-toast__close:hover {
   .zf-admin-table td[data-label="Actions"] > div {
     justify-content: flex-start !important;
   }
+}
+
+/* Shared admin dialog shell. The dialog is a flex column capped to the
+   viewport so the header and footer stay put while the body scrolls. dvh
+   is used where supported, with a vh fallback for older browsers. */
+
+.zf-admin-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: rgba(28, 25, 23, 0.4);
+}
+
+@media (min-width: 640px) {
+  .zf-admin-dialog-overlay {
+    padding: 16px;
+  }
+}
+
+.zf-admin-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  border: 1px solid #e7e5e4;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px -24px rgba(28, 25, 23, 0.45);
+}
+
+@media (min-width: 640px) {
+  .zf-admin-dialog {
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+  }
+}
+
+.zf-admin-dialog__header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e7e5e4;
+  background: #ffffff;
+}
+
+@media (min-width: 640px) {
+  .zf-admin-dialog__header {
+    padding: 16px 24px;
+  }
+}
+
+.zf-admin-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+}
+
+@media (min-width: 640px) {
+  .zf-admin-dialog__body {
+    padding: 16px 24px;
+  }
+}
+
+.zf-admin-dialog__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 20px;
+  border-top: 1px solid #e7e5e4;
+  background: #ffffff;
+}
+
+@media (min-width: 640px) {
+  .zf-admin-dialog__footer {
+    padding: 16px 24px;
+  }
+}
+
+/* The shared 44px link rule makes links inline-flex. The desktop sidebar
+   needs each item to be its own full-width row instead. */
+
+.zf-admin-shell a.zf-admin-sidebar-link {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
 }

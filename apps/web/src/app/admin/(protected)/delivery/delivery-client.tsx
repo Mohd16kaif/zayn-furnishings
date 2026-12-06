@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useState,
   type FormEvent,
 } from "react";
@@ -24,6 +25,7 @@ import {
   type DeliveryResult,
 } from "@/lib/deliveryClient";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { AdminDialog } from "@/components/admin/admin-dialog";
 import {
   AdminToast,
   useAdminToast,
@@ -323,16 +325,24 @@ export function DeliveryClient() {
             </p>
           ) : (
             <div className="zf-admin-table-wrap overflow-x-auto">
-              <table className="zf-admin-table min-w-full divide-y divide-stone-200 text-sm">
+              <table className="zf-admin-table w-full table-fixed divide-y divide-stone-200 text-sm">
+                <colgroup>
+                  <col className="w-[18%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[22%]" />
+                  <col className="w-[12%]" />
+                  {!isStaff ? <col className="w-[20%]" /> : null}
+                </colgroup>
                 <thead className="bg-stone-50 text-left text-xs font-medium uppercase tracking-wide text-stone-500">
                   <tr>
-                    <th className="px-4 py-3">Zone</th>
-                    <th className="px-4 py-3">ZIP range</th>
-                    <th className="px-4 py-3">Fee</th>
-                    <th className="px-4 py-3">Free over</th>
-                    <th className="px-4 py-3">Status</th>
+                    <th className="px-3 py-3">Zone</th>
+                    <th className="px-3 py-3">ZIP range</th>
+                    <th className="px-3 py-3">Fee</th>
+                    <th className="px-3 py-3">Free over</th>
+                    <th className="px-3 py-3">Status</th>
                     {!isStaff ? (
-                      <th className="px-4 py-3 text-right">Actions</th>
+                      <th className="px-3 py-3 text-right">Actions</th>
                     ) : null}
                   </tr>
                 </thead>
@@ -345,25 +355,25 @@ export function DeliveryClient() {
                     return (
                       <tr key={zone.id} className="align-top">
                         <td
-                          className="px-4 py-3 font-medium text-stone-900"
+                          className="break-words px-3 py-3 font-medium text-stone-900"
                           data-label="Zone"
                         >
                           {zone.name}
                         </td>
                         <td
-                          className="px-4 py-3 text-stone-600"
+                          className="px-3 py-3 text-stone-600"
                           data-label="ZIP range"
                         >
                           {zipRange(zone)}
                         </td>
                         <td
-                          className="px-4 py-3 text-stone-600"
+                          className="px-3 py-3 text-stone-600"
                           data-label="Fee"
                         >
                           {formatAdminDollars(zone.fee_cents)}
                         </td>
                         <td
-                          className="px-4 py-3 text-stone-600"
+                          className="px-3 py-3 text-stone-600"
                           data-label="Free over"
                         >
                           <span>
@@ -380,7 +390,7 @@ export function DeliveryClient() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-4 py-3" data-label="Status">
+                        <td className="px-3 py-3" data-label="Status">
                           {zone.is_active ? (
                             <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
                               Active
@@ -392,7 +402,7 @@ export function DeliveryClient() {
                           )}
                         </td>
                         {!isStaff ? (
-                          <td className="px-4 py-3" data-label="Actions">
+                          <td className="px-3 py-3" data-label="Actions">
                             <div className="flex flex-wrap justify-end gap-2">
                               <button
                                 type="button"
@@ -629,6 +639,7 @@ function ZoneForm({
     {},
   );
   const inFlight = useInFlightGuard();
+  const formId = useId();
 
   const customFreeOverCents = dollarsToCents(freeOverDollars);
   const customFreeDiffers =
@@ -740,30 +751,38 @@ function ZoneForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-900/40 p-4 sm:items-center">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="zone-form-title"
-        className="w-full max-w-2xl rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <h2
-            id="zone-form-title"
-            className="text-lg font-semibold text-stone-900"
-          >
-            {zone ? "Edit delivery zone" : "Add delivery zone"}
-          </h2>
+    <AdminDialog
+      open
+      onClose={onClose}
+      title={zone ? "Edit delivery zone" : "Add delivery zone"}
+      maxWidth={672}
+      canClose={!saving}
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-stone-300 px-3 py-1 text-sm text-stone-600 hover:bg-stone-100"
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
           >
-            Close
+            Cancel
           </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+          <button
+            type="submit"
+            form={formId}
+            disabled={saving}
+            className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? "Saving..." : "Save zone"}
+          </button>
+        </>
+      }
+    >
+        <form
+          id={formId}
+          onSubmit={handleSubmit}
+          className="space-y-4"
+          noValidate
+        >
           <div>
             <label
               htmlFor="zone-name"
@@ -946,24 +965,7 @@ function ZoneForm({
             Active
           </label>
 
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving ? "Saving..." : "Save zone"}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </AdminDialog>
   );
 }

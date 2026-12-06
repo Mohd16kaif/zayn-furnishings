@@ -82,7 +82,13 @@ function StockTable({
         <p className="mt-4 text-sm text-stone-500">{emptyLabel}</p>
       ) : (
         <div className="zf-admin-table-wrap mt-4 overflow-x-auto">
-          <table className="zf-admin-table min-w-[420px] w-full text-left text-sm">
+          <table className="zf-admin-table w-full table-fixed text-left text-sm">
+            <colgroup>
+              <col className="w-[44%]" />
+              <col className="w-[24%]" />
+              <col className="w-[14%]" />
+              <col className="w-[18%]" />
+            </colgroup>
             <thead>
               <tr className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
                 <th className="pb-2 pr-4 font-medium">Product</th>
@@ -97,12 +103,15 @@ function StockTable({
               {group.items.map((item) => (
                 <tr key={item.id}>
                   <td
-                    className="py-3 pr-4 font-medium text-stone-900"
+                    className="break-words py-3 pr-4 font-medium text-stone-900"
                     data-label="Product"
                   >
                     {item.name}
                   </td>
-                  <td className="py-3 pr-4 text-stone-600" data-label="SKU">
+                  <td
+                    className="break-words py-3 pr-4 text-stone-600"
+                    data-label="SKU"
+                  >
                     {item.sku ?? "No SKU"}
                   </td>
                   <td className="py-3 pr-4 text-stone-600" data-label="Stock">

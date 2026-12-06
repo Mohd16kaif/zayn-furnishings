@@ -1159,7 +1159,12 @@ export function OrderDetailClient({
               </p>
             ) : (
               <div className="zf-admin-table-wrap mt-4 overflow-x-auto">
-                <table className="zf-admin-table min-w-[520px] w-full text-left text-sm">
+                <table className="zf-admin-table w-full table-fixed text-left text-sm">
+                  <colgroup>
+                    <col className="w-[65%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[23%]" />
+                  </colgroup>
                   <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                     <tr>
                       <th className="px-3 py-2 font-medium">Item</th>
@@ -1191,7 +1196,7 @@ export function OrderDetailClient({
                               </div>
                             )}
                             <div className="min-w-0">
-                              <p className="font-medium text-stone-900">
+                              <p className="break-words font-medium text-stone-900">
                                 {item.name}
                               </p>
                               <p className="mt-0.5 text-xs text-stone-500">

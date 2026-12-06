@@ -435,16 +435,25 @@ export function OrdersClient() {
 
           {loadStatus === "ready" && items.length > 0 ? (
             <div className="zf-admin-table-wrap overflow-x-auto">
-              <table className="zf-admin-table min-w-[900px] w-full text-left text-sm">
+              <table className="zf-admin-table w-full table-fixed text-left text-sm">
+                <colgroup>
+                  <col className="w-[16%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[20%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[17%]" />
+                </colgroup>
                 <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Order</th>
-                    <th className="px-4 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3 font-medium">Customer</th>
-                    <th className="px-4 py-3 font-medium">Items</th>
-                    <th className="px-4 py-3 font-medium">Total</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Delivery</th>
+                    <th className="px-3 py-3 font-medium">Order</th>
+                    <th className="px-3 py-3 font-medium">Date</th>
+                    <th className="px-3 py-3 font-medium">Customer</th>
+                    <th className="px-3 py-3 font-medium">Items</th>
+                    <th className="px-3 py-3 font-medium">Total</th>
+                    <th className="px-3 py-3 font-medium">Status</th>
+                    <th className="px-3 py-3 font-medium">Delivery</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -457,11 +466,11 @@ export function OrdersClient() {
                         onClick={() => router.push(href)}
                         className="cursor-pointer border-t border-stone-100 align-top hover:bg-stone-50"
                       >
-                        <td className="px-4 py-3" data-label="Order">
+                        <td className="px-3 py-3" data-label="Order">
                           <Link
                             href={href}
                             onClick={(event) => event.stopPropagation()}
-                            className="font-medium text-stone-900 underline decoration-stone-300 underline-offset-4 hover:decoration-stone-900"
+                            className="break-words font-medium text-stone-900 underline decoration-stone-300 underline-offset-4 hover:decoration-stone-900"
                           >
                             {order.order_number}
                           </Link>
@@ -472,33 +481,33 @@ export function OrdersClient() {
                           ) : null}
                         </td>
                         <td
-                          className="px-4 py-3 text-stone-600"
+                          className="px-3 py-3 text-stone-600"
                           data-label="Date"
                         >
                           {formatAdminDate(order.created_at)}
                         </td>
-                        <td className="px-4 py-3" data-label="Customer">
-                          <p className="font-medium text-stone-900">
+                        <td className="px-3 py-3" data-label="Customer">
+                          <p className="break-words font-medium text-stone-900">
                             {order.customer_name ?? "Guest"}
                           </p>
-                          <p className="mt-0.5 text-xs text-stone-500">
+                          <p className="mt-0.5 break-words text-xs text-stone-500">
                             {order.customer_phone ?? "No phone"}
                           </p>
                         </td>
                         <td
-                          className="px-4 py-3 text-stone-600"
+                          className="px-3 py-3 text-stone-600"
                           data-label="Items"
                         >
                           {order.item_count} item
                           {order.item_count === 1 ? "" : "s"}
                         </td>
                         <td
-                          className="px-4 py-3 font-medium text-stone-900"
+                          className="px-3 py-3 font-medium text-stone-900"
                           data-label="Total"
                         >
                           {formatCents(order.total_cents)}
                         </td>
-                        <td className="px-4 py-3" data-label="Status">
+                        <td className="px-3 py-3" data-label="Status">
                           <span
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${orderStatusBadgeClass(
                               order.status,
@@ -508,7 +517,7 @@ export function OrdersClient() {
                           </span>
                         </td>
                         <td
-                          className="px-4 py-3 text-stone-600"
+                          className="px-3 py-3 text-stone-600"
                           data-label="Delivery"
                         >
                           {deliveryStatusLabel(order.delivery_status)}

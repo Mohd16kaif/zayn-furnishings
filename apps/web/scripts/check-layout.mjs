@@ -78,6 +78,16 @@ async function evaluateChecks(page) {
     const overflow =
       document.documentElement.scrollWidth <= viewportWidth;
 
+    const tableOverflows = Array.from(
+      document.querySelectorAll(".zf-admin-table-wrap"),
+    )
+      .map((element, index) => ({
+        index,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      }))
+      .filter((entry) => entry.scrollWidth > entry.clientWidth + 1);
+
     let offenders = [];
 
     if (!overflow) {
@@ -193,6 +203,7 @@ async function evaluateChecks(page) {
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
       offenders,
+      tableOverflows,
       cartLinks,
       searchTriggers,
       searchInputs,
@@ -502,7 +513,11 @@ async function main() {
   }
 
   for (const entry of adminRoutes) {
-    pages.push({ ...entry, widths: [390], admin: true });
+    pages.push({
+      ...entry,
+      widths: [390, 1024, 1280, 1366, 1536, 1920],
+      admin: true,
+    });
   }
 
   const page = await context.newPage();
@@ -529,8 +544,9 @@ async function main() {
       const result = await evaluateChecks(page);
 
       const adminPage = entry.admin === true;
+      const tableOverflow = (result.tableOverflows?.length ?? 0) > 0;
       const overflowPass = adminPage
-        ? result.scrollWidth <= result.clientWidth + 1
+        ? result.scrollWidth <= result.clientWidth + 1 && !tableOverflow
         : result.overflow;
       const cartPass = adminPage ? true : result.cartLinks === 1;
       const searchPass = adminPage ? true : result.searchTriggers === 1;
@@ -594,6 +610,12 @@ async function main() {
       if (!overflowPass) {
         console.log(
           `  overflow offenders @ ${entry.name} ${width}: ${JSON.stringify(result.offenders)}`,
+        );
+      }
+
+      if (adminPage && tableOverflow) {
+        console.log(
+          `  table container overflows @ ${entry.name} ${width}: ${JSON.stringify(result.tableOverflows)}`,
         );
       }
 

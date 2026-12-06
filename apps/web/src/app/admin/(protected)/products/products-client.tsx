@@ -549,8 +549,8 @@ export function ProductsClient() {
         {loadStatus === "loading" ? (
           <SkeletonRegion active label="Loading products">
             <AdminTableSkeleton
-              columns={9}
-              minWidth={1100}
+              columns={6}
+              minWidth={640}
               mediaColumn
             />
           </SkeletonRegion>
@@ -579,18 +579,23 @@ export function ProductsClient() {
 
         {loadStatus === "ready" && items.length > 0 ? (
           <div className="zf-admin-table-wrap overflow-x-auto">
-            <table className="zf-admin-table min-w-[1100px] w-full text-left text-sm">
+            <table className="zf-admin-table w-full table-fixed text-left text-sm">
+              <colgroup>
+                <col className="w-[27%]" />
+                <col className="w-[12%]" />
+                <col className="w-[13%]" />
+                <col className="w-[10%]" />
+                <col className="w-[10%]" />
+                <col className="w-[28%]" />
+              </colgroup>
               <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Photo</th>
-                  <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">SKU</th>
-                  <th className="px-4 py-3 font-medium">Category</th>
-                  <th className="px-4 py-3 font-medium">Price</th>
-                  <th className="px-4 py-3 font-medium">Stock</th>
-                  <th className="px-4 py-3 font-medium">Made to order</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 text-right font-medium">Actions</th>
+                  <th className="px-3 py-3 font-medium">Product</th>
+                  <th className="px-3 py-3 font-medium">Price</th>
+                  <th className="px-3 py-3 font-medium">Stock</th>
+                  <th className="px-3 py-3 font-medium">Made to order</th>
+                  <th className="px-3 py-3 font-medium">Status</th>
+                  <th className="px-3 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -606,44 +611,40 @@ export function ProductsClient() {
                       key={product.id}
                       className="border-t border-stone-100 align-top"
                     >
-                      <td className="px-4 py-3" data-label="Photo">
-                        {product.primary_image_url ? (
-                          <Image
-                            src={resolveMediaImageSrc(product.primary_image_url) ?? product.primary_image_url}
-                            alt={product.name}
-                            width={48}
-                            height={48}
-                            className="h-12 w-12 rounded-lg border border-stone-200 object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 text-center text-[10px] leading-tight text-stone-400">
-                            No photo
+                      <td className="px-3 py-3" data-label="Product">
+                        <div className="flex items-start gap-3">
+                          {product.primary_image_url ? (
+                            <Image
+                              src={resolveMediaImageSrc(product.primary_image_url) ?? product.primary_image_url}
+                              alt={product.name}
+                              width={48}
+                              height={48}
+                              className="h-12 w-12 shrink-0 rounded-lg border border-stone-200 object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 text-center text-[10px] leading-tight text-stone-400">
+                              No photo
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="break-words font-medium text-stone-900">
+                              {product.name}
+                            </p>
+                            {product.is_featured ? (
+                              <span className="mt-1 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-stone-600">
+                                Featured
+                              </span>
+                            ) : null}
+                            <p className="mt-1 break-words text-xs text-stone-600">
+                              SKU: {product.sku ?? "—"}
+                            </p>
+                            <p className="break-words text-xs text-stone-500">
+                              {product.category_name ?? "Uncategorized"}
+                            </p>
                           </div>
-                        )}
+                        </div>
                       </td>
-                      <td className="px-4 py-3" data-label="Name">
-                        <p className="font-medium text-stone-900">
-                          {product.name}
-                        </p>
-                        {product.is_featured ? (
-                          <span className="mt-1 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-stone-600">
-                            Featured
-                          </span>
-                        ) : null}
-                      </td>
-                      <td
-                        className="px-4 py-3 text-stone-600"
-                        data-label="SKU"
-                      >
-                        {product.sku ?? "—"}
-                      </td>
-                      <td
-                        className="px-4 py-3 text-stone-600"
-                        data-label="Category"
-                      >
-                        {product.category_name ?? "Uncategorized"}
-                      </td>
-                      <td className="px-4 py-3" data-label="Price">
+                      <td className="px-3 py-3" data-label="Price">
                         <span className="font-medium text-stone-900">
                           {formatCents(product.price_cents)}
                         </span>
@@ -653,7 +654,7 @@ export function ProductsClient() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3" data-label="Stock">
+                      <td className="px-3 py-3" data-label="Stock">
                         {product.made_to_order ? (
                           <span className="text-stone-600">
                             Ordered per sale
@@ -672,7 +673,7 @@ export function ProductsClient() {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3" data-label="Made to order">
+                      <td className="px-3 py-3" data-label="Made to order">
                         <label className="relative inline-flex cursor-pointer items-center">
                           <input
                             type="checkbox"
@@ -698,21 +699,21 @@ export function ProductsClient() {
                           />
                         </label>
                       </td>
-                      <td className="px-4 py-3" data-label="Status">
+                      <td className="px-3 py-3" data-label="Status">
                         <span
                           className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusBadge(product.status)}`}
                         >
                           {statusLabel(product.status)}
                         </span>
                       </td>
-                      <td className="px-4 py-3" data-label="Actions">
-                        <div className="flex flex-wrap justify-end gap-2">
+                      <td className="px-3 py-3" data-label="Actions">
+                        <div className="grid grid-cols-2 gap-2">
                           {product.status !== "archived" ? (
                             <button
                               type="button"
                               onClick={() => void toggleProductStatus(product)}
                               disabled={busyId === product.id}
-                              className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-2 py-1.5 text-center text-xs font-medium leading-tight text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
                               aria-label={
                                 product.status === "active"
                                   ? `Move ${product.name} to draft`
@@ -726,7 +727,7 @@ export function ProductsClient() {
                           ) : null}
                           <Link
                             href={`/admin/products/${product.id}`}
-                            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                            className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-2 py-1.5 text-center text-xs font-medium leading-tight text-stone-700 hover:bg-stone-100"
                           >
                             Edit
                           </Link>
@@ -734,7 +735,7 @@ export function ProductsClient() {
                             type="button"
                             onClick={() => void duplicateProduct(product)}
                             disabled={busyId === product.id}
-                            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-2 py-1.5 text-center text-xs font-medium leading-tight text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             Duplicate
                           </button>
@@ -742,7 +743,7 @@ export function ProductsClient() {
                             type="button"
                             onClick={() => setConfirmProduct(product)}
                             disabled={busyId === product.id}
-                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex min-h-11 items-center justify-center rounded-lg border border-red-200 px-2 py-1.5 text-center text-xs font-medium leading-tight text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             Delete
                           </button>
