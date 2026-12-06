@@ -482,19 +482,21 @@ export function ContentClient() {
                     className="flex flex-col gap-4 border-b border-stone-100 px-4 py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3">
-                      {block.image_url ? (
-                        <Image
-                          src={resolveMediaImageSrc(block.image_url) ?? block.image_url}
-                          alt=""
-                          width={96}
-                          height={72}
-                          className="h-16 w-24 shrink-0 rounded-lg object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-[10px] uppercase tracking-wide text-stone-400">
-                          No photo
-                        </div>
-                      )}
+                      {tab.showImage ? (
+                        block.image_url ? (
+                          <Image
+                            src={resolveMediaImageSrc(block.image_url) ?? block.image_url}
+                            alt=""
+                            width={96}
+                            height={72}
+                            className="h-16 w-24 shrink-0 rounded-lg object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-[10px] uppercase tracking-wide text-stone-400">
+                            No photo
+                          </div>
+                        )
+                      ) : null}
                       <div className="min-w-0">
                         <p className="truncate font-medium text-stone-900">
                           {block.title ?? "Untitled"}
