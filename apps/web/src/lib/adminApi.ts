@@ -61,6 +61,8 @@ export type AdminCategory = {
   parent_id: string | null;
   image_url: string | null;
   image_storage_path: string | null;
+  focal_x: number;
+  focal_y: number;
   description: string | null;
   sort_order: number;
   is_active: boolean;
@@ -85,6 +87,8 @@ export type AdminContentBlock = {
   body: string | null;
   image_url: string | null;
   storage_path: string | null;
+  focal_x: number;
+  focal_y: number;
   button_text: string | null;
   link_url: string | null;
   sort_order: number;
@@ -101,6 +105,8 @@ export type AdminProductImage = {
   url: string;
   storage_path: string | null;
   alt_text: string | null;
+  focal_x: number;
+  focal_y: number;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -131,6 +137,8 @@ export type AdminProduct = {
   seo_description: string | null;
   images: AdminProductImage[];
   primary_image_url: string | null;
+  primary_image_focal_x: number;
+  primary_image_focal_y: number;
   created_at: string;
   updated_at: string;
 };

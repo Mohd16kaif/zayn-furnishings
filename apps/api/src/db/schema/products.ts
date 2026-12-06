@@ -62,9 +62,21 @@ export const productImages = pgTable(
     url: text("url").notNull(),
     storagePath: text("storage_path"),
     altText: text("alt_text"),
+    focalX: integer("focal_x").default(50).notNull(),
+    focalY: integer("focal_y").default(50).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
   },
-  (table) => [index("product_images_product_id_idx").on(table.productId)],
+  (table) => [
+    check(
+      "product_images_focal_x_range",
+      sql`${table.focalX} between 0 and 100`,
+    ),
+    check(
+      "product_images_focal_y_range",
+      sql`${table.focalY} between 0 and 100`,
+    ),
+    index("product_images_product_id_idx").on(table.productId),
+  ],
 );
 
 export type Product = typeof products.$inferSelect;

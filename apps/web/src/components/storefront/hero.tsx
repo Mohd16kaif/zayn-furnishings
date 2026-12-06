@@ -16,6 +16,8 @@ export type HeroSlide = {
   secondaryText?: string | null;
   secondaryLink?: string | null;
   image?: string | null;
+  focalX?: number;
+  focalY?: number;
 };
 
 const AUTO_ADVANCE_MS = 7000;
@@ -116,6 +118,8 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
               priority={index === 0}
               tone={2}
               label="Hero"
+              focalX={item.focalX}
+              focalY={item.focalY}
             />
           </div>
         ))}

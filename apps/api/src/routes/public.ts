@@ -43,7 +43,10 @@ import {
   type DeliveryZoneRow,
 } from "../lib/deliveryPricing";
 import { resolveMediaUrl } from "../lib/mediaUrls";
-import { primaryImagesByProduct } from "../lib/productImages";
+import {
+  primaryImagesByProduct,
+  type PrimaryProductImage,
+} from "../lib/productImages";
 import {
   storefrontKeyMatches,
   trustedVisitorIp,
@@ -140,7 +143,7 @@ type PublicProductRow = {
 
 function serializePublicProductCard(
   row: PublicProductRow,
-  primaryImageUrl: string | null,
+  primaryImage: PrimaryProductImage | null,
 ) {
   return {
     id: row.product.id,
@@ -149,7 +152,9 @@ function serializePublicProductCard(
     price_cents: row.product.priceCents,
     sale_price_cents: row.product.salePriceCents,
     in_stock: row.product.madeToOrder || row.product.stockQty > 0,
-    primary_image_url: primaryImageUrl,
+    primary_image_url: primaryImage?.url ?? null,
+    primary_image_focal_x: primaryImage?.focalX ?? 50,
+    primary_image_focal_y: primaryImage?.focalY ?? 50,
     category_name: row.categoryName,
     category_slug: row.categorySlug,
     material: row.product.material,
@@ -337,6 +342,8 @@ publicRouter.get(
         name: string;
         slug: string;
         image_url: string | null;
+        focal_x: number;
+        focal_y: number;
         description: string | null;
         sort_order: number;
         product_count: number;
@@ -354,6 +361,8 @@ publicRouter.get(
             category.imageStoragePath,
             category.imageUrl,
           ),
+          focal_x: category.focalX ?? 50,
+          focal_y: category.focalY ?? 50,
           description: category.description,
           sort_order: category.sortOrder,
           product_count: ownCount.get(category.id) ?? 0,
@@ -394,6 +403,8 @@ publicRouter.get(
         name: string;
         slug: string;
         image_url: string | null;
+        focal_x: number;
+        focal_y: number;
         description: string | null;
         product_count: number;
         children: SerializedNode[];
@@ -405,6 +416,8 @@ publicRouter.get(
           name: node.name,
           slug: node.slug,
           image_url: node.image_url,
+          focal_x: node.focal_x,
+          focal_y: node.focal_y,
           description: node.description,
           product_count: node.product_count,
           children: node.children.map(serializeNode),
@@ -469,14 +482,21 @@ publicRouter.get(
 
       res.set("Cache-Control", "public, max-age=30");
       res.json({
-        products: productRows.map((row) => ({
-          name: row.product.name,
-          slug: row.product.slug,
-          price_cents: row.product.priceCents,
-          sale_price_cents: row.product.salePriceCents,
-          primary_image_url: images.get(row.product.id) ?? null,
-          in_stock: row.product.madeToOrder || row.product.stockQty > 0,
-        })),
+        products: productRows.map((row) => {
+          const primary = images.get(row.product.id);
+
+          return {
+            name: row.product.name,
+            slug: row.product.slug,
+            price_cents: row.product.priceCents,
+            sale_price_cents: row.product.salePriceCents,
+            primary_image_url: primary?.url ?? null,
+            primary_image_focal_x: primary?.focalX ?? 50,
+            primary_image_focal_y: primary?.focalY ?? 50,
+            in_stock:
+              row.product.madeToOrder || row.product.stockQty > 0,
+          };
+        }),
         categories: categoryRows,
       });
     } catch (error) {
@@ -735,6 +755,8 @@ publicRouter.get(
           url: productImages.url,
           storagePath: productImages.storagePath,
           altText: productImages.altText,
+          focalX: productImages.focalX,
+          focalY: productImages.focalY,
           sortOrder: productImages.sortOrder,
         })
         .from(productImages)
@@ -824,6 +846,8 @@ publicRouter.get(
           id: image.id,
           url: resolveMediaUrl(image.storagePath, image.url) ?? image.url,
           alt_text: image.altText,
+          focal_x: image.focalX ?? 50,
+          focal_y: image.focalY ?? 50,
           sort_order: image.sortOrder,
         })),
         category: row.categoryName
@@ -899,6 +923,8 @@ publicRouter.post(
         sale_price_cents: number | null;
         effective_price_cents: number;
         primary_image_url: string | null;
+        primary_image_focal_x: number;
+        primary_image_focal_y: number;
         in_stock: boolean;
         made_to_order: boolean;
         available: true;
@@ -925,6 +951,8 @@ publicRouter.post(
         const effectivePriceCents =
           product.salePriceCents ?? product.priceCents;
 
+        const primaryImage = primaryImages.get(product.id);
+
         items.push({
           id: product.id,
           slug: product.slug,
@@ -932,7 +960,9 @@ publicRouter.post(
           price_cents: product.priceCents,
           sale_price_cents: product.salePriceCents,
           effective_price_cents: effectivePriceCents,
-          primary_image_url: primaryImages.get(product.id) ?? null,
+          primary_image_url: primaryImage?.url ?? null,
+          primary_image_focal_x: primaryImage?.focalX ?? 50,
+          primary_image_focal_y: primaryImage?.focalY ?? 50,
           in_stock: inStock,
           made_to_order: product.madeToOrder,
           available: true,
@@ -1089,6 +1119,8 @@ publicRouter.get(
           body: contentBlocks.body,
           imageUrl: contentBlocks.imageUrl,
           storagePath: contentBlocks.storagePath,
+          focalX: contentBlocks.focalX,
+          focalY: contentBlocks.focalY,
           buttonText: contentBlocks.buttonText,
           linkUrl: contentBlocks.linkUrl,
           sortOrder: contentBlocks.sortOrder,
@@ -1118,6 +1150,8 @@ publicRouter.get(
           subtitle: string | null;
           body: string | null;
           image_url: string | null;
+          focal_x: number;
+          focal_y: number;
           button_text: string | null;
           link_url: string | null;
           sort_order: number;
@@ -1135,6 +1169,8 @@ publicRouter.get(
           image_url:
             resolveMediaUrl(block.storagePath, block.imageUrl) ??
             block.imageUrl,
+          focal_x: block.focalX ?? 50,
+          focal_y: block.focalY ?? 50,
           button_text: block.buttonText,
           link_url: block.linkUrl,
           sort_order: block.sortOrder,

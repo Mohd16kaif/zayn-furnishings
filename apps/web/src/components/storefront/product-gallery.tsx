@@ -12,6 +12,8 @@ export type ProductGalleryImage = {
   id: string;
   url: string;
   alt_text: string | null;
+  focal_x: number;
+  focal_y: number;
 };
 
 export function ProductGallery({
@@ -141,6 +143,8 @@ export function ProductGallery({
             priority
             tone={2}
             label={name}
+            focalX={current.focal_x}
+            focalY={current.focal_y}
           />
         </button>
       ) : (
@@ -174,6 +178,8 @@ export function ProductGallery({
                     sizes="96px"
                     tone={2}
                     label={name}
+                    focalX={image.focal_x}
+                    focalY={image.focal_y}
                   />
                 </button>
               </li>
@@ -220,6 +226,8 @@ export function ProductGallery({
                 sizes="92vw"
                 tone={2}
                 label={name}
+                focalX={current.focal_x}
+                focalY={current.focal_y}
               />
             </div>
 

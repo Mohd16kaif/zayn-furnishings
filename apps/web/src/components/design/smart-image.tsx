@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { focalObjectPosition } from "@/lib/imageFocus";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 
 type SmartImageProps = {
@@ -12,6 +13,8 @@ type SmartImageProps = {
   tone?: 1 | 2 | 3 | 4 | 5 | 6;
   className?: string;
   label?: string;
+  focalX?: number | null;
+  focalY?: number | null;
 };
 
 export function SmartImage({
@@ -22,6 +25,8 @@ export function SmartImage({
   tone = 1,
   className = "",
   label = "Photo",
+  focalX,
+  focalY,
 }: SmartImageProps) {
   const [failed, setFailed] = useState(false);
   const resolvedSrc = resolveMediaImageSrc(src);
@@ -37,6 +42,7 @@ export function SmartImage({
           sizes={sizes}
           priority={priority}
           className="zf-image"
+          style={{ objectPosition: focalObjectPosition(focalX, focalY) }}
           onError={() => setFailed(true)}
         />
       ) : (

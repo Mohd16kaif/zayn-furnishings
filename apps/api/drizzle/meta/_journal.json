@@ -127,6 +127,13 @@
       "when": 1796461800319,
       "tag": "0017_slippery_blade",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796541033290,
+      "tag": "0018_calm_grandmaster",
+      "breakpoints": true
     }
   ]
 }

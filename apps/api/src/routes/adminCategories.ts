@@ -14,6 +14,12 @@ import {
   type Executor,
 } from "../lib/adminCatalog";
 import {
+  DEFAULT_FOCAL_X,
+  DEFAULT_FOCAL_Y,
+  focalPointFields,
+  sendFocalPointValidationError,
+} from "../lib/focalPoints";
+import {
   deleteImageObjects,
   detectImageType,
   processImage,
@@ -31,6 +37,7 @@ const categoryCreateSchema = z.object({
   is_active: z.boolean().optional(),
   seo_title: z.string().trim().max(200).nullable().optional(),
   seo_description: z.string().trim().max(500).nullable().optional(),
+  ...focalPointFields,
 });
 
 const categoryUpdateSchema = categoryCreateSchema
@@ -58,6 +65,8 @@ function serializeCategory(category: Category, productCount: number) {
       category.imageUrl,
     ),
     image_storage_path: category.imageStoragePath,
+    focal_x: category.focalX ?? DEFAULT_FOCAL_X,
+    focal_y: category.focalY ?? DEFAULT_FOCAL_Y,
     description: category.description,
     sort_order: category.sortOrder,
     is_active: category.isActive,
@@ -172,7 +181,7 @@ adminCategoriesRouter.post(
     const parsed = categoryCreateSchema.safeParse(req.body);
 
     if (!parsed.success) {
-      sendValidationError(res, parsed.error);
+      sendFocalPointValidationError(res, parsed.error);
       return;
     }
 
@@ -194,6 +203,8 @@ adminCategoriesRouter.post(
             name: parsed.data.name,
             slug,
             parentId,
+            focalX: parsed.data.focal_x ?? DEFAULT_FOCAL_X,
+            focalY: parsed.data.focal_y ?? DEFAULT_FOCAL_Y,
             description: parsed.data.description ?? null,
             isActive: parsed.data.is_active ?? true,
             seoTitle: parsed.data.seo_title ?? null,
@@ -215,6 +226,8 @@ adminCategoriesRouter.post(
               "is_active",
               "seo_title",
               "seo_description",
+              "focal_x",
+              "focal_y",
             ],
           },
         });
@@ -290,7 +303,7 @@ adminCategoriesRouter.patch(
     const parsed = categoryUpdateSchema.safeParse(req.body);
 
     if (!parsed.success) {
-      sendValidationError(res, parsed.error);
+      sendFocalPointValidationError(res, parsed.error);
       return;
     }
 
@@ -370,6 +383,22 @@ adminCategoriesRouter.patch(
         ) {
           updates.seoDescription = parsed.data.seo_description;
           changed.push("seo_description");
+        }
+
+        if (
+          parsed.data.focal_x !== undefined &&
+          parsed.data.focal_x !== existing.focalX
+        ) {
+          updates.focalX = parsed.data.focal_x;
+          changed.push("focal_x");
+        }
+
+        if (
+          parsed.data.focal_y !== undefined &&
+          parsed.data.focal_y !== existing.focalY
+        ) {
+          updates.focalY = parsed.data.focal_y;
+          changed.push("focal_y");
         }
 
         if (changed.length > 0) {

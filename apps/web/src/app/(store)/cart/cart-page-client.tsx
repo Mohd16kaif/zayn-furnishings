@@ -24,6 +24,10 @@ import {
   StorefrontToast,
   useStorefrontToast,
 } from "@/components/storefront/storefront-toast";
+import {
+  DEFAULT_FOCAL_X,
+  DEFAULT_FOCAL_Y,
+} from "@/lib/imageFocus";
 import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import type {
   CartValidatedItem,
@@ -51,6 +55,8 @@ type CartRow = {
   displayName: string;
   slug: string;
   imageUrl: string | null;
+  focalX: number;
+  focalY: number;
   unitPriceCents: number;
   originalPriceCents: number | null;
   onSale: boolean;
@@ -195,6 +201,8 @@ export function CartPageClient({
           displayName: server.name,
           slug: server.slug,
           imageUrl: server.primary_image_url,
+          focalX: server.primary_image_focal_x,
+          focalY: server.primary_image_focal_y,
           unitPriceCents: server.effective_price_cents,
           originalPriceCents: onSale ? server.price_cents : null,
           onSale,
@@ -212,6 +220,8 @@ export function CartPageClient({
           displayName: item.name,
           slug: item.slug,
           imageUrl: item.image_url,
+          focalX: DEFAULT_FOCAL_X,
+          focalY: DEFAULT_FOCAL_Y,
           unitPriceCents: item.price_cents,
           originalPriceCents: null,
           onSale: false,
@@ -225,13 +235,15 @@ export function CartPageClient({
 
       return {
         item,
-        displayName: item.name,
-        slug: item.slug,
-        imageUrl: item.image_url,
-        unitPriceCents: item.price_cents,
-        originalPriceCents: null,
-        onSale: false,
-        unavailable: false,
+          displayName: item.name,
+          slug: item.slug,
+          imageUrl: item.image_url,
+          focalX: DEFAULT_FOCAL_X,
+          focalY: DEFAULT_FOCAL_Y,
+          unitPriceCents: item.price_cents,
+          originalPriceCents: null,
+          onSale: false,
+          unavailable: false,
         soldOut: false,
         included: true,
         maxQty: MAX_QUANTITY,
@@ -565,10 +577,12 @@ export function CartPageClient({
                     <SmartImage
                       src={row.imageUrl ?? undefined}
                       alt={`${row.displayName} product photo`}
-                      sizes="(max-width: 640px) 88px, 120px"
-                      tone={2}
-                      label={row.displayName}
-                    />
+                  sizes="(max-width: 640px) 88px, 120px"
+                  tone={2}
+                  label={row.displayName}
+                  focalX={row.focalX}
+                  focalY={row.focalY}
+                />
                   </div>
 
                   <div className="zf-cart-item__body">

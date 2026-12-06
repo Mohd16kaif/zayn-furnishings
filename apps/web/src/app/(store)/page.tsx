@@ -172,6 +172,8 @@ export default async function HomePage() {
       title: block.title as string,
       subtitle: block.subtitle,
       image: block.image_url,
+      focalX: block.focal_x,
+      focalY: block.focal_y,
       buttonText: block.button_text,
       buttonLink: block.link_url,
     }));
@@ -215,6 +217,8 @@ export default async function HomePage() {
             : `${count} ${count === 1 ? "piece" : "pieces"}`,
         tone: toneFor(index),
         image: block.image_url,
+        focalX: block.focal_x,
+        focalY: block.focal_y,
       };
     });
 
@@ -230,6 +234,8 @@ export default async function HomePage() {
           buttonText: promoBlock.button_text,
           linkUrl: promoBlock.link_url,
           image: promoBlock.image_url,
+          focalX: promoBlock.focal_x,
+          focalY: promoBlock.focal_y,
         }
       : null;
 
@@ -259,6 +265,8 @@ export default async function HomePage() {
       salePriceCents: product.sale_price_cents,
       inStock: product.in_stock,
       imageUrl: product.primary_image_url,
+      focalX: product.primary_image_focal_x,
+      focalY: product.primary_image_focal_y,
       tone: toneFor(index),
     }),
   );

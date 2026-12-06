@@ -11,6 +11,8 @@ export type RoomTile = {
   count?: string | null;
   tone: RoomTone;
   image?: string | null;
+  focalX?: number;
+  focalY?: number;
 };
 
 export function Rooms({
@@ -51,6 +53,8 @@ export function Rooms({
                     sizes="(max-width: 760px) 50vw, (max-width: 1023px) 40vw, 33vw"
                     tone={room.tone}
                     label={room.name}
+                    focalX={room.focalX}
+                    focalY={room.focalY}
                   />
                 </div>
                 <span className="zf-room__shade" aria-hidden="true" />

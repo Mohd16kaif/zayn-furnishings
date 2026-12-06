@@ -816,6 +816,8 @@ export function Navbar({
                                       sizes="(max-width: 1179px) 0px, 280px"
                                       tone={2}
                                       label={category.name}
+                                      focalX={category.focal_x}
+                                      focalY={category.focal_y}
                                     />
                                   </div>
                                   <div className="zf-mega__tile-body">

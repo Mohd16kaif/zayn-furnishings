@@ -6,8 +6,13 @@ import {
   validateContentLink,
   type ContentType,
 } from "@zayn/shared";
+import {
+  HERO_FOCUS_FRAMES,
+  ROOM_TILE_FOCUS_FRAMES,
+} from "@/components/admin/image-focus-editor";
 import { SingleImageUploader } from "@/components/admin/single-image-uploader";
 import type { ToastKind } from "@/components/admin/admin-toast";
+import { DEFAULT_FOCAL_X, DEFAULT_FOCAL_Y } from "@/lib/imageFocus";
 import {
   AdminApiError,
   adminFetch,
@@ -115,6 +120,8 @@ export function ContentForm({
   const [imageUrl, setImageUrl] = useState<string | null>(
     block?.image_url ?? null,
   );
+  const [focalX, setFocalX] = useState(block?.focal_x ?? DEFAULT_FOCAL_X);
+  const [focalY, setFocalY] = useState(block?.focal_y ?? DEFAULT_FOCAL_Y);
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>(
     {},
@@ -205,6 +212,11 @@ export function ContentForm({
 
     if (isInfoCard || isFaq) {
       payload.body = body.trim();
+    }
+
+    if (showImage) {
+      payload.focal_x = focalX;
+      payload.focal_y = focalY;
     }
 
     try {
@@ -409,9 +421,22 @@ export function ContentForm({
                     alt={title.trim() || tab.singular}
                     helpText={
                       isHero
-                        ? "Wide photo, at least 1600px wide. JPG, PNG, or WebP, up to 8 MB."
-                        : "About 1200px wide works best. JPG, PNG, or WebP, up to 8 MB."
+                        ? "Recommended: a wide photo at least 1600px wide. JPG, PNG, or WebP, up to 8 MB."
+                        : "Recommended: about 1200px wide. JPG, PNG, or WebP, up to 8 MB."
                     }
+                    focusFrames={
+                      isHero
+                        ? HERO_FOCUS_FRAMES
+                        : isRoomTile
+                          ? ROOM_TILE_FOCUS_FRAMES
+                          : undefined
+                    }
+                    focalX={focalX}
+                    focalY={focalY}
+                    onFocalChange={(x, y) => {
+                      setFocalX(x);
+                      setFocalY(y);
+                    }}
                     disabled={saving}
                     onChanged={(nextUrl) => {
                       setImageUrl(nextUrl);

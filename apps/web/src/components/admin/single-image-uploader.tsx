@@ -4,10 +4,15 @@ import Image from "next/image";
 import { useRef, useState, type DragEvent } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import {
+  ImageFocusEditor,
+  type FocusFrame,
+} from "@/components/admin/image-focus-editor";
+import {
   AdminApiError,
   adminFetch,
   adminUpload,
 } from "@/lib/adminApi";
+import { DEFAULT_FOCAL_X, DEFAULT_FOCAL_Y } from "@/lib/imageFocus";
 import type { ToastKind } from "@/components/admin/admin-toast";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
@@ -29,6 +34,10 @@ export function SingleImageUploader({
   helpText,
   alt,
   disabled = false,
+  focalX = DEFAULT_FOCAL_X,
+  focalY = DEFAULT_FOCAL_Y,
+  focusFrames,
+  onFocalChange,
   onChanged,
   onToast,
 }: {
@@ -37,6 +46,10 @@ export function SingleImageUploader({
   helpText: string;
   alt: string;
   disabled?: boolean;
+  focalX?: number;
+  focalY?: number;
+  focusFrames?: FocusFrame[];
+  onFocalChange?: (x: number, y: number) => void;
   onChanged: (imageUrl: string | null) => void;
   onToast: (kind: ToastKind, message: string) => void;
 }) {
@@ -212,7 +225,21 @@ export function SingleImageUploader({
         onChange={(event) => void handleFiles(event.target.files)}
       />
 
-      <p className="mt-2 text-xs text-stone-500">{helpText}</p>
+      <p className="mt-2 text-xs text-stone-600">
+        Drag the photo to choose what stays visible.
+      </p>
+      <p className="mt-1 text-xs text-stone-500">{helpText}</p>
+
+      {imageUrl && focusFrames && focusFrames.length > 0 && onFocalChange ? (
+        <ImageFocusEditor
+          imageUrl={imageUrl}
+          frames={focusFrames}
+          focalX={focalX}
+          focalY={focalY}
+          disabled={busy}
+          onChange={onFocalChange}
+        />
+      ) : null}
 
       {uploading ? (
         <div className="mt-3" aria-live="polite">

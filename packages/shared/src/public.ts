@@ -25,6 +25,8 @@ export interface PublicCategoryNode {
   name: string;
   slug: string;
   image_url: string | null;
+  focal_x: number;
+  focal_y: number;
   description: string | null;
   product_count: number;
   children: PublicCategoryNode[];
@@ -48,6 +50,8 @@ export interface PublicContentBlock {
   subtitle: string | null;
   body: string | null;
   image_url: string | null;
+  focal_x: number;
+  focal_y: number;
   button_text: string | null;
   link_url: string | null;
   sort_order: number;
@@ -63,6 +67,8 @@ export interface PublicProductCard {
   sale_price_cents: number | null;
   in_stock: boolean;
   primary_image_url: string | null;
+  primary_image_focal_x: number;
+  primary_image_focal_y: number;
   category_name: string | null;
   category_slug: string | null;
   material: string | null;
@@ -88,6 +94,8 @@ export interface PublicProductImage {
   id: string;
   url: string;
   alt_text: string | null;
+  focal_x: number;
+  focal_y: number;
   sort_order: number;
 }
 
@@ -130,6 +138,8 @@ export interface PublicCartValidatedItem {
   sale_price_cents: number | null;
   effective_price_cents: number;
   primary_image_url: string | null;
+  primary_image_focal_x: number;
+  primary_image_focal_y: number;
   in_stock: boolean;
   made_to_order: boolean;
   available: true;

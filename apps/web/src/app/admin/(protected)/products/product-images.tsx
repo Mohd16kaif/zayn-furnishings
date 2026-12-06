@@ -4,11 +4,20 @@ import Image from "next/image";
 import { useRef, useState, type DragEvent } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import {
+  ImageFocusEditor,
+  PRODUCT_FOCUS_FRAMES,
+} from "@/components/admin/image-focus-editor";
+import {
   adminFetch,
   adminUpload,
   AdminApiError,
   type AdminProductImage,
 } from "@/lib/adminApi";
+import {
+  DEFAULT_FOCAL_X,
+  DEFAULT_FOCAL_Y,
+  focalObjectPosition,
+} from "@/lib/imageFocus";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 import type { ToastKind } from "@/components/admin/admin-toast";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
@@ -46,6 +55,16 @@ export function ProductImages({
   const [altDrafts, setAltDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       initialImages.map((image) => [image.id, image.alt_text ?? ""]),
+    ),
+  );
+  const [focusDrafts, setFocusDrafts] = useState<
+    Record<string, { x: number; y: number }>
+  >(() =>
+    Object.fromEntries(
+      initialImages.map((image) => [
+        image.id,
+        { x: image.focal_x, y: image.focal_y },
+      ]),
     ),
   );
   const [altErrors, setAltErrors] = useState<Record<string, string>>({});
@@ -151,6 +170,16 @@ export function ProductImages({
         }
         return next;
       });
+      setFocusDrafts((previous) => {
+        const next = { ...previous };
+        for (const image of uploaded) {
+          next[image.id] = {
+            x: image.focal_x ?? DEFAULT_FOCAL_X,
+            y: image.focal_y ?? DEFAULT_FOCAL_Y,
+          };
+        }
+        return next;
+      });
       onToast(
         "success",
         `${uploaded.length} photo${uploaded.length === 1 ? "" : "s"} added.`,
@@ -232,8 +261,12 @@ export function ProductImages({
     void persistOrder(next);
   }
 
-  async function saveAltText(image: AdminProductImage) {
+  async function saveImageDetails(image: AdminProductImage) {
     const value = (altDrafts[image.id] ?? "").trim();
+    const focus = focusDrafts[image.id] ?? {
+      x: image.focal_x,
+      y: image.focal_y,
+    };
 
     if (value.length > 200) {
       setAltErrors((previous) => ({
@@ -259,7 +292,11 @@ export function ProductImages({
         `/admin/products/${productId}/images/${image.id}`,
         {
           method: "PATCH",
-          json: { alt_text: value || null },
+          json: {
+            alt_text: value || null,
+            focal_x: focus.x,
+            focal_y: focus.y,
+          },
         },
       );
 
@@ -270,7 +307,11 @@ export function ProductImages({
         ...previous,
         [image.id]: updated.alt_text ?? "",
       }));
-      onToast("success", "Photo description saved.");
+      setFocusDrafts((previous) => ({
+        ...previous,
+        [image.id]: { x: updated.focal_x, y: updated.focal_y },
+      }));
+      onToast("success", "Photo details saved.");
     } catch (error) {
       const message = errorMessage(
         error,
@@ -281,7 +322,7 @@ export function ProductImages({
         ...previous,
         [image.id]: message,
       }));
-      onToast("error", `Could not save the description: ${message}`);
+      onToast("error", `Could not save the photo details: ${message}`);
     } finally {
       inFlight.end();
       setSavingAltId(null);
@@ -304,6 +345,11 @@ export function ProductImages({
         previous.filter((item) => item.id !== image.id),
       );
       setAltDrafts((previous) => {
+        const next = { ...previous };
+        delete next[image.id];
+        return next;
+      });
+      setFocusDrafts((previous) => {
         const next = { ...previous };
         delete next[image.id];
         return next;
@@ -381,6 +427,14 @@ export function ProductImages({
         />
       </div>
 
+      <p className="mt-2 text-xs text-stone-600">
+        Drag the photo to choose what stays visible.
+      </p>
+      <p className="mt-1 text-xs text-stone-500">
+        Recommended: at least 1200px on the long edge. JPG, PNG or WebP, up
+        to 8 MB each.
+      </p>
+
       {uploading ? (
         <div className="mt-3" aria-live="polite">
           <div
@@ -423,7 +477,14 @@ export function ProductImages({
         <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {images.map((image, index) => {
             const draft = altDrafts[image.id] ?? "";
-            const isSaved = draft === (image.alt_text ?? "");
+            const focus = focusDrafts[image.id] ?? {
+              x: image.focal_x,
+              y: image.focal_y,
+            };
+            const isSaved =
+              draft === (image.alt_text ?? "") &&
+              focus.x === image.focal_x &&
+              focus.y === image.focal_y;
 
             return (
               <div
@@ -437,6 +498,12 @@ export function ProductImages({
                     width={400}
                     height={400}
                     className="h-48 w-full object-cover"
+                    style={{
+                      objectPosition: focalObjectPosition(
+                        focus.x,
+                        focus.y,
+                      ),
+                    }}
                   />
                   {index === 0 ? (
                     <span className="absolute left-2 top-2 rounded-full bg-stone-900 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white">
@@ -446,6 +513,20 @@ export function ProductImages({
                 </div>
 
                 <div className="space-y-3 p-3">
+                  <ImageFocusEditor
+                    imageUrl={image.url}
+                    frames={PRODUCT_FOCUS_FRAMES}
+                    focalX={focus.x}
+                    focalY={focus.y}
+                    disabled={actionsDisabled || savingAltId === image.id}
+                    onChange={(x, y) =>
+                      setFocusDrafts((previous) => ({
+                        ...previous,
+                        [image.id]: { x, y },
+                      }))
+                    }
+                  />
+
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -504,7 +585,7 @@ export function ProductImages({
                       </span>
                       <button
                         type="button"
-                        onClick={() => void saveAltText(image)}
+                        onClick={() => void saveImageDetails(image)}
                         disabled={savingAltId === image.id || isSaved}
                         className={buttonClass}
                       >
@@ -512,7 +593,7 @@ export function ProductImages({
                           ? "Saving..."
                           : isSaved
                             ? "Saved"
-                            : "Save description"}
+                            : "Save photo details"}
                       </button>
                     </div>
                     {altErrors[image.id] ? (

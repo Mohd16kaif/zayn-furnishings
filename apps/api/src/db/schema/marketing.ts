@@ -44,6 +44,8 @@ export const contentBlocks = pgTable(
     body: text("body"),
     imageUrl: text("image_url"),
     storagePath: text("storage_path"),
+    focalX: integer("focal_x").default(50).notNull(),
+    focalY: integer("focal_y").default(50).notNull(),
     buttonText: text("button_text"),
     linkUrl: text("link_url"),
     sortOrder: integer("sort_order").default(0).notNull(),
@@ -52,6 +54,14 @@ export const contentBlocks = pgTable(
     isActive: boolean("is_active").default(true).notNull(),
   },
   (table) => [
+    check(
+      "content_blocks_focal_x_range",
+      sql`${table.focalX} between 0 and 100`,
+    ),
+    check(
+      "content_blocks_focal_y_range",
+      sql`${table.focalY} between 0 and 100`,
+    ),
     index("content_blocks_type_idx").on(table.type),
     index("content_blocks_is_active_idx").on(table.isActive),
     index("content_blocks_sort_order_idx").on(table.sortOrder),

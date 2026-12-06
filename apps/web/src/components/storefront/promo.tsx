@@ -9,6 +9,8 @@ export type PromoCard = {
   buttonText?: string | null;
   linkUrl?: string | null;
   image?: string | null;
+  focalX?: number;
+  focalY?: number;
 };
 
 export function Promo({
@@ -30,6 +32,8 @@ export function Promo({
             sizes="100vw"
             tone={3}
             label="Showcase"
+            focalX={card.focalX}
+            focalY={card.focalY}
           />
         </div>
       ) : null}

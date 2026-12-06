@@ -104,6 +104,8 @@ export type SearchSuggestProduct = {
   price_cents: number;
   sale_price_cents: number | null;
   primary_image_url: string | null;
+  primary_image_focal_x: number;
+  primary_image_focal_y: number;
   in_stock: boolean;
 };
 

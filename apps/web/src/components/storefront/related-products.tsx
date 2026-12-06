@@ -45,6 +45,8 @@ export function RelatedProducts({
                 salePriceCents: product.sale_price_cents,
                 inStock: product.in_stock,
                 imageUrl: product.primary_image_url,
+                focalX: product.primary_image_focal_x,
+                focalY: product.primary_image_focal_y,
                 tone: TONES[index % TONES.length],
               }}
             />

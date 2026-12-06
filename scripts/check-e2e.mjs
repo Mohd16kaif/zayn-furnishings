@@ -142,6 +142,12 @@ const checks = [
     requiresToken: true,
   },
   {
+    name: "photo framing",
+    cwd: REPO_ROOT,
+    script: path.join(REPO_ROOT, "scripts", "check-photo-framing.mjs"),
+    requiresToken: true,
+  },
+  {
     name: "launch basics (closed store)",
     cwd: REPO_ROOT,
     script: path.join(REPO_ROOT, "scripts", "check-launch-basics.mjs"),

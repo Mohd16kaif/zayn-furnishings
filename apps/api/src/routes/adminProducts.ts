@@ -45,6 +45,10 @@ import {
   processImage,
   uploadImageObject,
 } from "../lib/imagePipeline";
+import {
+  focalPointFields,
+  sendFocalPointValidationError,
+} from "../lib/focalPoints";
 import { primaryImagesByProduct } from "../lib/productImages";
 import { requireAdmin } from "../middleware/requireAdmin";
 
@@ -75,9 +79,15 @@ const imageReorderSchema = z
   .min(1)
   .max(MAX_IMAGES_PER_PRODUCT);
 
-const imageAltTextSchema = z.object({
-  alt_text: z.string().trim().max(200).nullable(),
-});
+const imageDetailsSchema = z
+  .object({
+    alt_text: z.string().trim().max(200).nullable().optional(),
+    ...focalPointFields,
+  })
+  .refine(
+    (value) => Object.keys(value).length > 0,
+    "Choose at least one change.",
+  );
 
 const statusSchema = z.enum(["draft", "active", "archived"]);
 const numericField = z.number().finite().nonnegative().nullable().optional();
@@ -284,12 +294,15 @@ adminProductsRouter.get(
       );
 
       res.json({
-        items: rows.map((row) =>
-          serializeProduct(row.product, row.categoryName, {
-            primaryImageUrl:
-              primaryImageByProduct.get(row.product.id) ?? null,
-          }),
-        ),
+        items: rows.map((row) => {
+          const primary = primaryImageByProduct.get(row.product.id);
+
+          return serializeProduct(row.product, row.categoryName, {
+            primaryImageUrl: primary?.url ?? null,
+            primaryImageFocalX: primary?.focalX,
+            primaryImageFocalY: primary?.focalY,
+          });
+        }),
         total: Number(totalRow?.value ?? 0),
         page,
         page_size,
@@ -1181,10 +1194,10 @@ adminProductsRouter.patch(
       return;
     }
 
-    const parsed = imageAltTextSchema.safeParse(req.body);
+    const parsed = imageDetailsSchema.safeParse(req.body);
 
     if (!parsed.success) {
-      sendValidationError(res, parsed.error);
+      sendFocalPointValidationError(res, parsed.error);
       return;
     }
 
@@ -1210,15 +1223,42 @@ adminProductsRouter.patch(
         return;
       }
 
-      const altText = parsed.data.alt_text?.trim()
-        ? parsed.data.alt_text
-        : null;
+      const updates: Partial<typeof productImages.$inferInsert> = {};
+      const changed: string[] = [];
 
-      const [updated] = await db
-        .update(productImages)
-        .set({ altText, updatedAt: new Date() })
-        .where(eq(productImages.id, existing.id))
-        .returning();
+      if (parsed.data.alt_text !== undefined) {
+        updates.altText = parsed.data.alt_text?.trim()
+          ? parsed.data.alt_text
+          : null;
+        changed.push("alt_text");
+      }
+
+      if (
+        parsed.data.focal_x !== undefined &&
+        parsed.data.focal_x !== existing.focalX
+      ) {
+        updates.focalX = parsed.data.focal_x;
+        changed.push("focal_x");
+      }
+
+      if (
+        parsed.data.focal_y !== undefined &&
+        parsed.data.focal_y !== existing.focalY
+      ) {
+        updates.focalY = parsed.data.focal_y;
+        changed.push("focal_y");
+      }
+
+      let updated = existing;
+
+      if (changed.length > 0) {
+        updates.updatedAt = new Date();
+        [updated] = await db
+          .update(productImages)
+          .set(updates)
+          .where(eq(productImages.id, existing.id))
+          .returning();
+      }
 
       await db.transaction(async (tx) => {
         await writeAudit(tx, {
@@ -1226,7 +1266,7 @@ adminProductsRouter.patch(
           action: "product.image.update",
           entity: "product",
           entityId: existing.productId,
-          details: { fields: ["alt_text"] },
+          details: { fields: changed },
         });
       });
 

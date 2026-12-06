@@ -17,6 +17,8 @@ export type ProductCardData = {
   salePriceLabel?: string;
   inStock?: boolean;
   imageUrl?: string | null;
+  focalX?: number;
+  focalY?: number;
   tone?: ProductTone;
 };
 
@@ -37,6 +39,8 @@ export function ProductCard({
     salePriceLabel,
     inStock = true,
     imageUrl,
+    focalX,
+    focalY,
     tone = 1,
   } = product;
 
@@ -55,6 +59,8 @@ export function ProductCard({
           sizes="(max-width: 560px) 78vw, 320px"
           tone={tone}
           label="Product"
+          focalX={focalX}
+          focalY={focalY}
         />
         {inStock === false ? (
           <span className="zf-product__badge">Sold out</span>

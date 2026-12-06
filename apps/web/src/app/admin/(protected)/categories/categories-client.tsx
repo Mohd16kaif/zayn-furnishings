@@ -7,9 +7,11 @@ import {
   useAdminToast,
   type ToastKind,
 } from "@/components/admin/admin-toast";
+import { CATEGORY_FOCUS_FRAMES } from "@/components/admin/image-focus-editor";
 import { SingleImageUploader } from "@/components/admin/single-image-uploader";
 import { AdminRowsSkeleton } from "@/components/admin/admin-list-skeleton";
 import { SkeletonRegion } from "@/components/design/skeleton";
+import { DEFAULT_FOCAL_X, DEFAULT_FOCAL_Y } from "@/lib/imageFocus";
 import {
   adminFetch,
   AdminApiError,
@@ -475,6 +477,8 @@ function CategoryForm({
     editing?.seo_description ?? "",
   );
   const [slug, setSlug] = useState(editing?.slug ?? "");
+  const [focalX, setFocalX] = useState(editing?.focal_x ?? DEFAULT_FOCAL_X);
+  const [focalY, setFocalY] = useState(editing?.focal_y ?? DEFAULT_FOCAL_Y);
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const inFlight = useInFlightGuard();
@@ -504,6 +508,8 @@ function CategoryForm({
       is_active: isActive,
       seo_title: seoTitle.trim() || null,
       seo_description: seoDescription.trim() || null,
+      focal_x: focalX,
+      focal_y: focalY,
       ...(editing && slug.trim() ? { slug: slug.trim() } : {}),
     };
 
@@ -682,7 +688,14 @@ function CategoryForm({
                   endpoint={`/admin/categories/${editing.id}/image`}
                   imageUrl={editing.image_url}
                   alt={name.trim() || "Category"}
-                  helpText="Used in the shop menu and homepage. Wide photo, about 1200px. JPG, PNG, or WebP, up to 8 MB."
+                  helpText="Recommended: a wide photo about 1200px wide. JPG, PNG, or WebP, up to 8 MB."
+                  focusFrames={CATEGORY_FOCUS_FRAMES}
+                  focalX={focalX}
+                  focalY={focalY}
+                  onFocalChange={(x, y) => {
+                    setFocalX(x);
+                    setFocalY(y);
+                  }}
                   disabled={saving}
                   onChanged={(imageUrl) =>
                     onImageChanged(editing.id, imageUrl)

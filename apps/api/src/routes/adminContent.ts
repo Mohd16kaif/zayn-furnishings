@@ -16,10 +16,15 @@ import { contentBlocks, type ContentBlock } from "../db/schema";
 import {
   HttpError,
   sendError,
-  sendValidationError,
   writeAudit,
   type Executor,
 } from "../lib/adminCatalog";
+import {
+  DEFAULT_FOCAL_X,
+  DEFAULT_FOCAL_Y,
+  focalPointFields,
+  sendFocalPointValidationError,
+} from "../lib/focalPoints";
 import {
   deleteImageObjects,
   detectImageType,
@@ -89,6 +94,7 @@ const contentCreateSchema = z.object({
   ends_at: optionalDate,
   sort_order: z.number().int().min(0).optional(),
   is_active: z.boolean().optional(),
+  ...focalPointFields,
 });
 
 const contentUpdateSchema = z
@@ -107,6 +113,7 @@ const contentUpdateSchema = z
     ends_at: optionalDate,
     sort_order: z.number().int().min(0).optional(),
     is_active: z.boolean().optional(),
+    ...focalPointFields,
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "Choose at least one field to update.",
@@ -135,6 +142,8 @@ function serializeContentBlock(block: ContentBlock) {
     body: block.body,
     image_url: resolveMediaUrl(block.storagePath, block.imageUrl),
     storage_path: block.storagePath,
+    focal_x: block.focalX ?? DEFAULT_FOCAL_X,
+    focal_y: block.focalY ?? DEFAULT_FOCAL_Y,
     button_text: block.buttonText,
     link_url: block.linkUrl,
     sort_order: block.sortOrder,
@@ -259,7 +268,7 @@ adminContentRouter.get(
     const parsed = listQuerySchema.safeParse(req.query);
 
     if (!parsed.success) {
-      sendValidationError(res, parsed.error);
+      sendFocalPointValidationError(res, parsed.error);
       return;
     }
 
@@ -300,7 +309,7 @@ adminContentRouter.post(
     const parsed = contentCreateSchema.safeParse(req.body);
 
     if (!parsed.success) {
-      sendValidationError(res, parsed.error);
+      sendFocalPointValidationError(res, parsed.error);
       return;
     }
 
@@ -337,6 +346,8 @@ adminContentRouter.post(
             title: data.title,
             subtitle: data.subtitle ?? null,
             body: data.body ?? null,
+            focalX: data.focal_x ?? DEFAULT_FOCAL_X,
+            focalY: data.focal_y ?? DEFAULT_FOCAL_Y,
             buttonText: data.button_text ?? null,
             linkUrl: data.link_url ?? null,
             sortOrder: data.sort_order ?? 0,
@@ -370,7 +381,7 @@ adminContentRouter.post(
     const parsed = reorderSchema.safeParse(req.body);
 
     if (!parsed.success) {
-      sendValidationError(res, parsed.error);
+      sendFocalPointValidationError(res, parsed.error);
       return;
     }
 
@@ -455,7 +466,7 @@ adminContentRouter.patch(
     const parsed = contentUpdateSchema.safeParse(req.body);
 
     if (!parsed.success) {
-      sendValidationError(res, parsed.error);
+      sendFocalPointValidationError(res, parsed.error);
       return;
     }
 
@@ -586,6 +597,22 @@ adminContentRouter.patch(
         ) {
           updates.isActive = data.is_active;
           changed.push("is_active");
+        }
+
+        if (
+          data.focal_x !== undefined &&
+          data.focal_x !== existing.focalX
+        ) {
+          updates.focalX = data.focal_x;
+          changed.push("focal_x");
+        }
+
+        if (
+          data.focal_y !== undefined &&
+          data.focal_y !== existing.focalY
+        ) {
+          updates.focalY = data.focal_y;
+          changed.push("focal_y");
         }
 
         if (changed.length > 0) {

@@ -323,6 +323,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 id: image.id,
                 url: image.url,
                 alt_text: image.alt_text,
+                focal_x: image.focal_x,
+                focal_y: image.focal_y,
               }))}
             />
 

@@ -657,7 +657,7 @@ ordersRouter.post(
               productId: line.product.id,
               nameSnapshot: line.product.name,
               skuSnapshot: line.product.sku,
-              imageUrlSnapshot: images.get(line.product.id) ?? null,
+              imageUrlSnapshot: images.get(line.product.id)?.url ?? null,
               unitPriceCents: line.unitPriceCents,
               quantity: line.quantity,
               lineTotalCents: line.lineTotalCents,

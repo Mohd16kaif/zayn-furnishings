@@ -340,6 +340,8 @@ export type SerializedProductImage = {
   url: string;
   storage_path: string | null;
   alt_text: string | null;
+  focal_x: number;
+  focal_y: number;
   sort_order: number;
   created_at: Date;
   updated_at: Date;
@@ -370,6 +372,8 @@ export type SerializedProduct = {
   seo_description: string | null;
   images: SerializedProductImage[];
   primary_image_url: string | null;
+  primary_image_focal_x: number;
+  primary_image_focal_y: number;
   created_at: Date;
   updated_at: Date;
 };
@@ -383,6 +387,8 @@ export function serializeProductImage(
     url: resolveMediaUrl(image.storagePath, image.url) ?? image.url,
     storage_path: image.storagePath,
     alt_text: image.altText,
+    focal_x: image.focalX,
+    focal_y: image.focalY,
     sort_order: image.sortOrder,
     created_at: image.createdAt,
     updated_at: image.updatedAt,
@@ -404,6 +410,8 @@ export function serializeProduct(
   options: {
     images?: SerializedProductImage[];
     primaryImageUrl?: string | null;
+    primaryImageFocalX?: number;
+    primaryImageFocalY?: number;
   } = {},
 ): SerializedProduct {
   const images = options.images ?? [];
@@ -434,6 +442,10 @@ export function serializeProduct(
     images,
     primary_image_url:
       options.primaryImageUrl ?? images[0]?.url ?? null,
+    primary_image_focal_x:
+      options.primaryImageFocalX ?? images[0]?.focal_x ?? 50,
+    primary_image_focal_y:
+      options.primaryImageFocalY ?? images[0]?.focal_y ?? 50,
     created_at: product.createdAt,
     updated_at: product.updatedAt,
   };
