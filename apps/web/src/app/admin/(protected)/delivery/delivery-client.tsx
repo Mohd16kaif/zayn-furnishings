@@ -27,6 +27,12 @@ import {
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import {
+  AdminRowActions,
+  adminRowActionButtonClass,
+  adminRowActionDangerClass,
+  adminRowActionDisabledClass,
+} from "@/components/admin/admin-row-actions";
+import {
   AdminToast,
   useAdminToast,
   type ToastKind,
@@ -327,12 +333,12 @@ export function DeliveryClient() {
             <div className="zf-admin-table-wrap overflow-x-auto">
               <table className="zf-admin-table w-full table-fixed divide-y divide-stone-200 text-sm">
                 <colgroup>
-                  <col className="w-[18%]" />
                   <col className="w-[16%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[11%]" />
+                  <col className="w-[21%]" />
                   <col className="w-[12%]" />
-                  <col className="w-[22%]" />
-                  <col className="w-[12%]" />
-                  {!isStaff ? <col className="w-[20%]" /> : null}
+                  {!isStaff ? <col className="w-[26%]" /> : null}
                 </colgroup>
                 <thead className="bg-stone-50 text-left text-xs font-medium uppercase tracking-wide text-stone-500">
                   <tr>
@@ -403,11 +409,11 @@ export function DeliveryClient() {
                         </td>
                         {!isStaff ? (
                           <td className="px-3 py-3" data-label="Actions">
-                            <div className="flex flex-wrap justify-end gap-2">
+                            <AdminRowActions>
                               <button
                                 type="button"
                                 onClick={() => openEdit(zone)}
-                                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                                className={adminRowActionButtonClass}
                               >
                                 Edit
                               </button>
@@ -415,7 +421,7 @@ export function DeliveryClient() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => void toggleActive(zone)}
-                                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                className={`${adminRowActionButtonClass} ${adminRowActionDisabledClass}`}
                               >
                                 {zone.is_active
                                   ? "Deactivate"
@@ -425,11 +431,11 @@ export function DeliveryClient() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => setConfirmZone(zone)}
-                                className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                className={`${adminRowActionDangerClass} ${adminRowActionDisabledClass}`}
                               >
                                 Delete
                               </button>
-                            </div>
+                            </AdminRowActions>
                           </td>
                         ) : null}
                       </tr>

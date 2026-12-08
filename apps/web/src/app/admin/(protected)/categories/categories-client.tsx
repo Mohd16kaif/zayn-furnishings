@@ -11,6 +11,12 @@ import {
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import {
+  AdminRowActions,
+  adminRowActionWrapButtonClass,
+  adminRowActionWrapDangerClass,
+  adminRowActionDisabledClass,
+} from "@/components/admin/admin-row-actions";
+import {
   AdminToast,
   useAdminToast,
   type ToastKind,
@@ -301,12 +307,12 @@ export function CategoriesClient() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <AdminRowActions layout="wrap">
           <button
             type="button"
             onClick={() => void move(category, -1)}
             disabled={busy || index <= 0}
-            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${adminRowActionWrapButtonClass} ${adminRowActionDisabledClass}`}
             aria-label={`Move ${category.name} up`}
           >
             Move up
@@ -315,7 +321,7 @@ export function CategoriesClient() {
             type="button"
             onClick={() => void move(category, 1)}
             disabled={busy || index === siblings.length - 1}
-            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${adminRowActionWrapButtonClass} ${adminRowActionDisabledClass}`}
             aria-label={`Move ${category.name} down`}
           >
             Move down
@@ -326,7 +332,7 @@ export function CategoriesClient() {
               void setCategoryActive(category, !category.is_active)
             }
             disabled={busy}
-            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${adminRowActionWrapButtonClass} ${adminRowActionDisabledClass}`}
             aria-label={
               category.is_active
                 ? `Hide ${category.name}`
@@ -338,7 +344,7 @@ export function CategoriesClient() {
           <button
             type="button"
             onClick={() => openEdit(category)}
-            className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+            className={adminRowActionWrapButtonClass}
           >
             Edit
           </button>
@@ -346,11 +352,11 @@ export function CategoriesClient() {
             type="button"
             onClick={() => setConfirmCategory(category)}
             disabled={busy}
-            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className={`${adminRowActionWrapDangerClass} ${adminRowActionDisabledClass}`}
           >
             Delete
           </button>
-        </div>
+        </AdminRowActions>
       </div>
     );
   }

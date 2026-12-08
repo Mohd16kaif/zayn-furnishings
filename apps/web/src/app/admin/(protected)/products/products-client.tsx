@@ -15,6 +15,12 @@ import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 import { formatCents } from "@/lib/money";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import {
+  AdminRowActions,
+  adminRowActionButtonClass,
+  adminRowActionDangerClass,
+  adminRowActionDisabledClass,
+} from "@/components/admin/admin-row-actions";
 import { AdminToast, useAdminToast } from "@/components/admin/admin-toast";
 import { AdminTableSkeleton } from "@/components/admin/admin-list-skeleton";
 import { SkeletonRegion } from "@/components/design/skeleton";
@@ -745,13 +751,13 @@ export function ProductsClient() {
                         </div>
                       </td>
                       <td className="px-3 py-3" data-label="Actions">
-                        <div className="grid grid-cols-2 gap-2">
+                        <AdminRowActions>
                           {product.status !== "archived" ? (
                             <button
                               type="button"
                               onClick={() => void toggleProductStatus(product)}
                               disabled={busyId === product.id}
-                              className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-2 py-1.5 text-center text-xs font-medium leading-tight text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                              className={`${adminRowActionButtonClass} ${adminRowActionDisabledClass}`}
                               aria-label={
                                 product.status === "active"
                                   ? `Move ${product.name} to draft`
@@ -765,7 +771,7 @@ export function ProductsClient() {
                           ) : null}
                           <Link
                             href={`/admin/products/${product.id}`}
-                            className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-2 py-1.5 text-center text-xs font-medium leading-tight text-stone-700 hover:bg-stone-100"
+                            className={adminRowActionButtonClass}
                           >
                             Edit
                           </Link>
@@ -773,7 +779,7 @@ export function ProductsClient() {
                             type="button"
                             onClick={() => void duplicateProduct(product)}
                             disabled={busyId === product.id}
-                            className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-2 py-1.5 text-center text-xs font-medium leading-tight text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            className={`${adminRowActionButtonClass} ${adminRowActionDisabledClass}`}
                           >
                             Duplicate
                           </button>
@@ -781,11 +787,11 @@ export function ProductsClient() {
                             type="button"
                             onClick={() => setConfirmProduct(product)}
                             disabled={busyId === product.id}
-                            className="flex min-h-11 items-center justify-center rounded-lg border border-red-200 px-2 py-1.5 text-center text-xs font-medium leading-tight text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            className={`${adminRowActionDangerClass} ${adminRowActionDisabledClass}`}
                           >
                             Delete
                           </button>
-                        </div>
+                        </AdminRowActions>
                       </td>
                     </tr>
                   );

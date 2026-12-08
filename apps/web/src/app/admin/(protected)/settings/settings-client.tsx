@@ -231,7 +231,7 @@ export function SettingsClient() {
   }
 
   return (
-    <div className="max-w-3xl">
+    <div data-settings-content>
       <p className="text-sm font-medium uppercase tracking-[0.2em] text-stone-400">
         Store
       </p>
@@ -273,11 +273,12 @@ export function SettingsClient() {
       ) : null}
 
       {status === "ready" && settings ? (
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="mt-6 space-y-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
-        >
+        <form onSubmit={handleSubmit} noValidate className="mt-6">
+          <div className="grid items-start gap-6 xl:grid-cols-2">
+            <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-stone-900">
+                Store details
+              </h2>
           <div>
             <label
               htmlFor="settings-store-name"
@@ -384,7 +385,12 @@ export function SettingsClient() {
               </p>
             ) : null}
           </div>
+            </section>
 
+            <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-stone-900">
+                Delivery pricing
+              </h2>
           <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
             <p className="text-sm font-medium text-stone-800">
               Free delivery
@@ -442,7 +448,12 @@ export function SettingsClient() {
               </p>
             ) : null}
           </div>
+            </section>
 
+            <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-stone-900">
+                Store status
+              </h2>
           <div className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
             <div>
               <label
@@ -546,9 +557,11 @@ export function SettingsClient() {
               />
             </label>
           </div>
+            </section>
+          </div>
 
           {!isStaff ? (
-            <div className="flex justify-end">
+            <div className="mt-6 flex justify-end rounded-2xl border border-stone-200 bg-white px-6 py-4 shadow-sm">
               <button
                 type="submit"
                 disabled={saving}

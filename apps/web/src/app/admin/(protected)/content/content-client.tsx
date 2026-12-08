@@ -4,6 +4,12 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import {
+  AdminRowActions,
+  adminRowActionWrapButtonClass,
+  adminRowActionWrapDangerClass,
+  adminRowActionDisabledClass,
+} from "@/components/admin/admin-row-actions";
+import {
   AdminToast,
   useAdminToast,
 } from "@/components/admin/admin-toast";
@@ -514,12 +520,12 @@ export function ContentClient() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <AdminRowActions layout="wrap">
                       <button
                         type="button"
                         onClick={() => void move(block, -1)}
                         disabled={busy || index === 0}
-                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className={`${adminRowActionWrapButtonClass} ${adminRowActionDisabledClass}`}
                         aria-label={`Move ${block.title ?? "item"} up`}
                       >
                         Move up
@@ -528,7 +534,7 @@ export function ContentClient() {
                         type="button"
                         onClick={() => void move(block, 1)}
                         disabled={busy || index === tabBlocks.length - 1}
-                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className={`${adminRowActionWrapButtonClass} ${adminRowActionDisabledClass}`}
                         aria-label={`Move ${block.title ?? "item"} down`}
                       >
                         Move down
@@ -536,7 +542,7 @@ export function ContentClient() {
                       <button
                         type="button"
                         onClick={() => openEdit(block)}
-                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                        className={adminRowActionWrapButtonClass}
                       >
                         Edit
                       </button>
@@ -544,7 +550,7 @@ export function ContentClient() {
                         type="button"
                         onClick={() => void toggleVisibility(block)}
                         disabled={busy}
-                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className={`${adminRowActionWrapButtonClass} ${adminRowActionDisabledClass}`}
                       >
                         {block.is_active ? "Hide" : "Show"}
                       </button>
@@ -553,12 +559,12 @@ export function ContentClient() {
                           type="button"
                           onClick={() => setConfirmBlock(block)}
                           disabled={busy}
-                          className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                          className={`${adminRowActionWrapDangerClass} ${adminRowActionDisabledClass}`}
                         >
                           Delete
                         </button>
                       ) : null}
-                    </div>
+                    </AdminRowActions>
                   </div>
                 );
               })

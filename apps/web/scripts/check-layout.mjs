@@ -627,6 +627,58 @@ async function main() {
     }
   }
 
+  if (ADMIN_TOKEN) {
+    await page.setViewportSize({ width: 1536, height: HEIGHT });
+    await page.goto(`${BASE_URL}/admin/settings`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000,
+    });
+    await page
+      .waitForSelector(".zf-admin-shell", { timeout: 15000 })
+      .catch(() => undefined);
+    await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+    await page.waitForTimeout(250);
+
+    const settingsWidth = await page.evaluate(() => {
+      const content = document.querySelector(".zf-admin-content");
+      const settings = document.querySelector("[data-settings-content]");
+
+      if (!content || !settings) {
+        return null;
+      }
+
+      const style = window.getComputedStyle(content);
+      const available =
+        content.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      const rect = settings.getBoundingClientRect();
+
+      return {
+        available,
+        width: rect.width,
+        ratio: available > 0 ? rect.width / available : 0,
+      };
+    });
+
+    if (!settingsWidth || settingsWidth.ratio < 0.9) {
+      failures += 1;
+      console.log(
+        `  settings content width ${JSON.stringify(
+          settingsWidth,
+        )} is below 90% of the available content area at 1536`,
+      );
+    } else {
+      console.log(
+        `  PASS settings content width ${Math.round(
+          settingsWidth.width,
+        )}px is ${(settingsWidth.ratio * 100).toFixed(
+          1,
+        )}% of ${Math.round(settingsWidth.available)}px at 1536`,
+      );
+    }
+  }
+
   let productFirstScreen = null;
 
   if (productPath) {

@@ -136,7 +136,7 @@ export function AdminShell({
             </button>
           </header>
 
-          <div className="flex-1 p-6 lg:p-10">
+          <div className="zf-admin-content flex-1 p-6 lg:p-10">
             <nav
               className="mb-3 flex flex-wrap gap-2 lg:hidden"
               aria-label="Admin navigation"
