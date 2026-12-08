@@ -145,6 +145,16 @@ const productQuerySchema = z.object({
       }
       return undefined;
     }, z.boolean().optional()),
+  price_needed: z
+    .preprocess((value) => {
+      if (value === "true" || value === true) {
+        return true;
+      }
+      if (value === "false" || value === false) {
+        return false;
+      }
+      return undefined;
+    }, z.boolean().optional()),
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -238,8 +248,15 @@ adminProductsRouter.get(
       return;
     }
 
-    const { search, category_id, status, low_stock, page, page_size } =
-      parsed.data;
+    const {
+      search,
+      category_id,
+      status,
+      low_stock,
+      price_needed,
+      page,
+      page_size,
+    } = parsed.data;
 
     try {
       const conditions: SQL[] = [];
@@ -268,6 +285,15 @@ adminProductsRouter.get(
           and(
             eq(products.madeToOrder, false),
             sql`${products.stockQty} <= ${products.lowStockThreshold}`,
+          )!,
+        );
+      }
+
+      if (price_needed) {
+        conditions.push(
+          and(
+            eq(products.status, "draft"),
+            eq(products.priceCents, 0),
           )!,
         );
       }

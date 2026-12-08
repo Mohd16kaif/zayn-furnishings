@@ -62,6 +62,7 @@ export function ProductsClient() {
   const [categoryId, setCategoryId] = useState("");
   const [status, setStatus] = useState("");
   const [lowStock, setLowStock] = useState(false);
+  const [priceNeeded, setPriceNeeded] = useState(false);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -111,6 +112,10 @@ export function ProductsClient() {
 
       if (params.get("low_stock") === "true") {
         setLowStock(true);
+      }
+
+      if (params.get("price_needed") === "true") {
+        setPriceNeeded(true);
       }
 
       const statusParam = params.get("status");
@@ -176,6 +181,9 @@ export function ProductsClient() {
     if (lowStock) {
       params.set("low_stock", "true");
     }
+    if (priceNeeded) {
+      params.set("price_needed", "true");
+    }
 
     try {
       const data = await adminFetch<ProductListResponse>(
@@ -192,7 +200,7 @@ export function ProductsClient() {
       );
       setLoadStatus("error");
     }
-  }, [page, search, categoryId, status, lowStock]);
+  }, [page, search, categoryId, status, lowStock, priceNeeded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -411,6 +419,7 @@ export function ProductsClient() {
     setCategoryId("");
     setStatus("");
     setLowStock(false);
+    setPriceNeeded(false);
     setPage(1);
   }
 
@@ -515,9 +524,18 @@ export function ProductsClient() {
             </label>
             <select
               id="product-status-filter"
-              value={status}
+              value={priceNeeded ? "price_needed" : status}
               onChange={(event) => {
-                setStatus(event.target.value);
+                const next = event.target.value;
+
+                if (next === "price_needed") {
+                  setPriceNeeded(true);
+                  setStatus("");
+                } else {
+                  setPriceNeeded(false);
+                  setStatus(next);
+                }
+
                 setPage(1);
               }}
               className={`${inputClass} mt-1`}
@@ -526,6 +544,7 @@ export function ProductsClient() {
               <option value="draft">Draft</option>
               <option value="active">Active</option>
               <option value="archived">Archived</option>
+              <option value="price_needed">Price needed</option>
             </select>
           </div>
 
@@ -708,11 +727,22 @@ export function ProductsClient() {
                         </label>
                       </td>
                       <td className="px-3 py-3" data-label="Status">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusBadge(product.status)}`}
-                        >
-                          {statusLabel(product.status)}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${statusBadge(product.status)}`}
+                          >
+                            {statusLabel(product.status)}
+                          </span>
+                          {product.status === "draft" &&
+                          product.price_cents === 0 ? (
+                            <span
+                              data-testid="price-needed-badge"
+                              className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-800"
+                            >
+                              Price needed
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-3 py-3" data-label="Actions">
                         <div className="grid grid-cols-2 gap-2">

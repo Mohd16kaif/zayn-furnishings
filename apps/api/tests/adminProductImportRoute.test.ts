@@ -369,6 +369,73 @@ describeWithDatabase("admin product import route", () => {
   });
 });
 
+describeWithDatabase("admin product list price-needed filter", () => {
+  it("keeps counts and pagination correct for draft products with no price", async () => {
+    async function create(
+      suffix: string,
+      priceCents: number,
+      status: "draft" | "active" | "archived",
+    ) {
+      const response = await postJson("/admin/products", {
+        name: `${PREFIX}-PN-${suffix}`,
+        price_cents: priceCents,
+        sku: `${PREFIX}-PN-${suffix}`,
+        status,
+      });
+
+      expect(response.status).toBe(201);
+
+      return (await response.json()) as { id: string };
+    }
+
+    const first = await create("FIRST", 0, "draft");
+    const second = await create("SECOND", 0, "draft");
+
+    await create("PRICED", 500, "draft");
+    await create("ACTIVE", 100, "active");
+    await create("ARCHIVED", 0, "archived");
+
+    const search = encodeURIComponent(`${PREFIX}-PN-`);
+    const pageOneResponse = await fetch(
+      `${baseUrl}/admin/products?search=${search}&price_needed=true&page=1&page_size=1`,
+      { headers: headers() },
+    );
+    const pageOne = (await pageOneResponse.json()) as {
+      total: number;
+      items: Array<{ id: string }>;
+    };
+
+    expect(pageOneResponse.status).toBe(200);
+    expect(pageOne.total).toBe(2);
+    expect(pageOne.items).toHaveLength(1);
+    expect([first.id, second.id]).toContain(pageOne.items[0].id);
+
+    const pageTwoResponse = await fetch(
+      `${baseUrl}/admin/products?search=${search}&price_needed=true&page=2&page_size=1`,
+      { headers: headers() },
+    );
+    const pageTwo = (await pageTwoResponse.json()) as {
+      total: number;
+      items: Array<{ id: string }>;
+    };
+
+    expect(pageTwoResponse.status).toBe(200);
+    expect(pageTwo.total).toBe(2);
+    expect(pageTwo.items).toHaveLength(1);
+    expect([first.id, second.id]).toContain(pageTwo.items[0].id);
+    expect(pageTwo.items[0].id).not.toBe(pageOne.items[0].id);
+
+    const unfilteredResponse = await fetch(
+      `${baseUrl}/admin/products?search=${search}&price_needed=false&page_size=100`,
+      { headers: headers() },
+    );
+    const unfiltered = (await unfilteredResponse.json()) as { total: number };
+
+    expect(unfilteredResponse.status).toBe(200);
+    expect(unfiltered.total).toBe(5);
+  });
+});
+
 describeWithDatabase("publish price guard on every status path", () => {
   it("blocks creating an active product below $1.00", async () => {
     const response = await postJson(

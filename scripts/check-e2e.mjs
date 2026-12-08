@@ -84,6 +84,12 @@ const checks = [
     requiresToken: true,
   },
   {
+    name: "product import and price needed",
+    cwd: REPO_ROOT,
+    script: path.join(REPO_ROOT, "scripts", "check-product-import.mjs"),
+    requiresToken: true,
+  },
+  {
     name: "perceived speed",
     cwd: REPO_ROOT,
     script: path.join(REPO_ROOT, "scripts", "check-perceived-speed.mjs"),
