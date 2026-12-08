@@ -95,6 +95,7 @@ function serializeImportRow(row: ProductImportRow) {
     reason: row.reason,
     warnings: row.warnings,
     category_slug: row.values?.categorySlug ?? null,
+    blocking: row.status === "error",
   };
 }
 
@@ -134,7 +135,10 @@ adminProductImportRouter.post(
 
       res.json({
         rows: serializeImportRows(preview.rows),
-        totals: preview.totals,
+        totals: {
+          ...preview.totals,
+          blocking: preview.totals.error,
+        },
         warnings: preview.warnings,
         preview_token: previewToken,
         file_hash: preview.fileHash,

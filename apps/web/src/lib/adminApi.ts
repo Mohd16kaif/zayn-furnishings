@@ -150,6 +150,48 @@ export type ProductListResponse = {
   page_size: number;
 };
 
+export type AdminProductImportRowStatus =
+  | "create"
+  | "skip_existing_sku"
+  | "error";
+
+export type AdminProductImportRow = {
+  line: number;
+  sku: string;
+  name: string;
+  status: AdminProductImportRowStatus;
+  reason: string | null;
+  warnings: string[];
+  category_slug: string | null;
+  blocking: boolean;
+};
+
+export type AdminProductImportTotals = {
+  rows: number;
+  create: number;
+  skip_existing_sku: number;
+  error: number;
+  warnings: number;
+  blocking: number;
+};
+
+export type AdminProductImportPreview = {
+  rows: AdminProductImportRow[];
+  totals: AdminProductImportTotals;
+  warnings: string[];
+  preview_token: string;
+  file_hash: string;
+};
+
+export type AdminProductImportResult = {
+  created: number;
+  skipped: number;
+  errors: number;
+  warnings: string[];
+  rows: AdminProductImportRow[];
+  file_hash: string;
+};
+
 export type AdminOrderStatus = OrderStatus;
 
 export type AdminOrderListItem = {

@@ -327,6 +327,31 @@ describeWithDatabase("admin product import route", () => {
     });
   });
 
+  it("marks error rows as blocking in the preview response", async () => {
+    const buffer = csv(
+      `${HEADER}\n` +
+        `${PREFIX}-BLOCK-OK,Good Row,,Black,,1,2,3,\n` +
+        `${PREFIX}-BLOCK-BAD,\n`,
+    );
+    const response = await postForm(
+      "/admin/products/import/preview",
+      formData(buffer),
+    );
+    const body = (await response.json()) as {
+      totals: { create: number; error: number; blocking: number };
+      rows: Array<{ status: string; blocking: boolean }>;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.totals).toMatchObject({ create: 1, error: 1, blocking: 1 });
+    expect(
+      body.rows.find((row) => row.status === "error")?.blocking,
+    ).toBe(true);
+    expect(
+      body.rows.find((row) => row.status === "create")?.blocking,
+    ).toBe(false);
+  });
+
   it("rejects malformed and oversize CSV uploads", async () => {
     const malformed = await postForm(
       "/admin/products/import/preview",

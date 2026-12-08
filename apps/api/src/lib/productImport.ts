@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
+  PRODUCT_IMPORT_COLUMNS,
+  PRODUCT_IMPORT_MAX_BYTES,
+  PRODUCT_IMPORT_MAX_ROWS,
+} from "@zayn/shared";
+import {
   categories,
   products,
 } from "../db/schema";
@@ -14,20 +19,11 @@ import {
   type Executor,
 } from "./adminCatalog";
 
-export const PRODUCT_IMPORT_MAX_ROWS = 1000;
-export const PRODUCT_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
-
-export const PRODUCT_IMPORT_COLUMNS = [
-  "sku",
-  "name",
-  "category_slug",
-  "colour",
-  "material",
-  "width_in",
-  "depth_in",
-  "height_in",
-  "dimensions_text",
-] as const;
+export {
+  PRODUCT_IMPORT_COLUMNS,
+  PRODUCT_IMPORT_MAX_BYTES,
+  PRODUCT_IMPORT_MAX_ROWS,
+};
 
 export type ProductImportRowStatus =
   | "create"
