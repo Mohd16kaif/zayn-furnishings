@@ -3755,6 +3755,12 @@ a.zf-product {
   padding-block: clamp(24px, 4vw, 44px) clamp(56px, 7vw, 96px);
 }
 
+@media (max-width: 639px) {
+  .zf-catalog:not(.zf-notfound) {
+    padding-top: 12px;
+  }
+}
+
 .zf-catalog__header {
   display: grid;
   gap: 12px;
@@ -3860,7 +3866,7 @@ a.zf-product {
   border-radius: 999px;
   background: var(--bg);
   color: var(--ink);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   white-space: nowrap;
   text-transform: uppercase;
@@ -3872,7 +3878,7 @@ a.zf-product {
 
 .zf-subcategory-chip span {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .zf-subcategory-chip:hover {
@@ -4231,14 +4237,22 @@ a.zf-product {
 }
 
 .zf-empty .zf-catalog__subcategories {
-  justify-content: center;
+  justify-content: safe center;
 }
 
 .zf-category-suggestions {
   display: grid;
   gap: 16px;
   margin-top: 8px;
+  width: 100%;
+  min-width: 0;
   justify-items: center;
+}
+
+.zf-category-suggestions .zf-catalog__subcategories {
+  width: 100%;
+  max-width: 100%;
+  padding-inline: 16px;
 }
 
 .zf-category-suggestions h2 {
