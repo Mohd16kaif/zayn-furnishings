@@ -5,6 +5,7 @@ html:has(.zf) {
   --zf-header-height: 0px;
   background: #ffffff;
   scroll-behavior: smooth;
+  overflow-anchor: none;
   scroll-padding-top: var(--zf-header-height);
 }
 
