@@ -123,6 +123,15 @@ Rules:
 - No images, descriptions, prices, stock, collection codes, incoming dates or
   incoming quantities are written to the import CSV.
 
+## Global warehouse CSV converter
+
+`scripts/catalog/convert-global-csv.py` converts
+`_originals/catalog/global.csv` into import-ready batches under
+`_originals/catalog/import/`. It is offline and deterministic, writes no
+supplier data outside `_originals/` and maps categories through one editable
+table in the script. See `docs/CATALOG_CONVERSION.md` for the mapping rules,
+output limits and the unit-test command.
+
 ## Import CSV format
 
 The API accepts UTF-8 (a BOM is allowed), comma separated text with a header
