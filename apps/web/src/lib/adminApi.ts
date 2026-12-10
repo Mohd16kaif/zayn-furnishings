@@ -117,6 +117,7 @@ export type AdminProduct = {
   name: string;
   slug: string;
   description: string | null;
+  key_features: string[] | null;
   price_cents: number;
   sale_price_cents: number | null;
   sku: string | null;
@@ -126,9 +127,12 @@ export type AdminProduct = {
   width_in: number | null;
   depth_in: number | null;
   height_in: number | null;
+  dimensions_text: string | null;
   weight_lb: number | null;
   material: string | null;
   color: string | null;
+  style: string | null;
+  assembly_required: boolean | null;
   status: "draft" | "active" | "archived";
   category_id: string | null;
   category_name: string | null;

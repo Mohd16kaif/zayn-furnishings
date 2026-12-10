@@ -126,7 +126,7 @@ Rules:
 ## Import CSV format
 
 The API accepts UTF-8 (a BOM is allowed), comma separated text with a header
-row. The limits are 2 MB and 1000 product rows. Header names are case
+row. The limits are 5 MB and 1000 product rows. Header names are case
 insensitive. Unknown columns are rejected, and both `sku` and `name` are
 required.
 
@@ -140,11 +140,25 @@ required.
 | `width_in` | no | `products.width_in` |
 | `depth_in` | no | `products.depth_in` |
 | `height_in` | no | `products.height_in` |
-| `dimensions_text` | no | Not stored; see below |
+| `dimensions_text` | no | `products.dimensions_text` |
+| `description` | no | `products.description` |
+| `price` | no | `products.price_cents` |
+| `key_features` | no | `products.key_features` |
+| `style` | no | `products.style` |
+| `assembly_required` | no | `products.assembly_required` |
+| `image_urls` | no | `products.pending_image_urls` |
 
-There is no product specs or attributes field, so `dimensions_text` is not
-stored. If any row has a value, the preview and apply responses warn that the
-column was skipped. No migration is made for it in this task.
+`price` is dollars with optional cents, for example `404` or `404.00`, from 0
+to 100000. A blank price is stored as 0. It is converted to integer cents
+before it is written. `description` is limited to 5000 characters.
+`key_features` holds up to 8 items of at most 200 characters, separated by a
+pipe (`|`). `assembly_required` accepts `yes`, `no` or blank.
+`image_urls` holds up to 4 https URLs separated by a pipe (`|`), main image
+first. HTML and control characters are stripped from imported text.
+
+The pending image URLs are stored only as source data for a later
+image-download step. The import creates no `product_images` rows; the pending
+URLs are not exposed by any public API and are not rendered on the storefront.
 
 Imported products are created as made to order, because the owner orders them
 from the supplier after the customer pays. Existing SKUs are still skipped and
@@ -178,8 +192,10 @@ The token is an HMAC bound to the file hash and expires after 15 minutes.
 Multipart form with the same CSV in `file` and the token in `preview_token`.
 The whole import runs in one transaction:
 
-- every created product is `draft`, `price_cents = 0`, `stock_qty = 0`,
-  `made_to_order = true`
+- every created product is `draft`, `stock_qty = 0`, `made_to_order = true`
+- `price_cents` is the imported price, or 0 when the price cell is blank
+- description, key features, style, dimensions text, assembly and the pending
+  image source URLs are stored when present
 - no images and no stock movements are written
 - `slug` is the existing `slugify(name + "-" + sku)` with the existing
   collision suffixes

@@ -59,7 +59,7 @@ function validateFile(file: File): string | null {
   }
 
   if (file.size > PRODUCT_IMPORT_MAX_BYTES) {
-    return "The CSV must be 2 MB or smaller.";
+    return "The CSV must be 5 MB or smaller.";
   }
 
   return null;
@@ -96,7 +96,7 @@ function rowKey(row: AdminProductImportRow): string {
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof AdminApiError) {
     if (error.status === 413) {
-      return "The CSV must be 2 MB or smaller.";
+      return "The CSV must be 5 MB or smaller.";
     }
 
     if (error.status === 403) {
@@ -309,6 +309,12 @@ export function ImportProductsClient() {
               {OPTIONAL_COLUMNS.join(", ")}
             </span>
             . Existing SKUs are never changed.
+          </p>
+          <p className="mt-2 text-sm leading-6 text-stone-600">
+            Description up to 5,000 characters. Price in dollars, for example
+            404 or 404.00. Separate key features with a pipe (|) for up to 8
+            features. Image URLs must be https and separated with a pipe (|),
+            up to 4. Assembly required is yes or no.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -644,7 +650,8 @@ export function ImportProductsClient() {
         </h2>
         <p className="mt-2 text-sm leading-6 text-stone-600">
           Only rows marked &quot;Will create&quot; are imported. Products are
-          created as drafts with a price of $0.00 until you set one.
+          created as drafts and stay hidden until you publish them. Publishing
+          needs a price of at least $1.00.
         </p>
         {preview && blocking > 0 ? (
           <p className="mt-2 text-sm text-amber-800">

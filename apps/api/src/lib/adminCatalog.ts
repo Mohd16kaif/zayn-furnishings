@@ -352,6 +352,7 @@ export type SerializedProduct = {
   name: string;
   slug: string;
   description: string | null;
+  key_features: string[] | null;
   price_cents: number;
   sale_price_cents: number | null;
   sku: string | null;
@@ -361,9 +362,12 @@ export type SerializedProduct = {
   width_in: number | null;
   depth_in: number | null;
   height_in: number | null;
+  dimensions_text: string | null;
   weight_lb: number | null;
   material: string | null;
   color: string | null;
+  style: string | null;
+  assembly_required: boolean | null;
   status: Product["status"];
   category_id: string | null;
   category_name: string | null;
@@ -421,6 +425,7 @@ export function serializeProduct(
     name: product.name,
     slug: product.slug,
     description: product.description,
+    key_features: product.keyFeatures,
     price_cents: product.priceCents,
     sale_price_cents: product.salePriceCents,
     sku: product.sku,
@@ -430,9 +435,12 @@ export function serializeProduct(
     width_in: toNumber(product.widthIn),
     depth_in: toNumber(product.depthIn),
     height_in: toNumber(product.heightIn),
+    dimensions_text: product.dimensionsText,
     weight_lb: toNumber(product.weightLb),
     material: product.material,
     color: product.color,
+    style: product.style,
+    assembly_required: product.assemblyRequired,
     status: product.status,
     category_id: product.categoryId,
     category_name: categoryName,

@@ -332,7 +332,7 @@ async function main() {
       buffer: Buffer.alloc(PRODUCT_IMPORT_MAX_BYTES + 1, 0x41),
     });
     await page
-      .getByText("The CSV must be 2 MB or smaller.")
+      .getByText("The CSV must be 5 MB or smaller.")
       .waitFor({ timeout: 5000 });
     check(
       await previewButton.isDisabled(),

@@ -16,6 +16,12 @@ import {
 
 const HEADER = PRODUCT_IMPORT_COLUMNS.join(",");
 
+function csvRow(values: Record<string, string>): string {
+  return PRODUCT_IMPORT_COLUMNS.map((column) => values[column] ?? "").join(
+    ",",
+  );
+}
+
 function csv(body: string): Buffer {
   return Buffer.from(body, "utf8");
 }
@@ -94,7 +100,7 @@ describe("product import CSV parsing", () => {
 
   it("rejects an unknown column and a missing required column", () => {
     expect(() =>
-      parseProductImportCsv(csv("sku,name,price\nA,Name,10\n")),
+      parseProductImportCsv(csv("sku,name,bogus\nA,Name,10\n")),
     ).toThrowError(expect.objectContaining({ status: 400 }));
 
     expect(() =>
@@ -108,7 +114,7 @@ describe("product import CSV parsing", () => {
     ).toThrowError(expect.objectContaining({ status: 400 }));
 
     expect(() =>
-      parseProductImportCsv(csv(`${HEADER}\nA,B,sofas,,,1,2,3,,extra\n`)),
+      parseProductImportCsv(csv("sku,name\nA,B,extra\n")),
     ).toThrowError(expect.objectContaining({ status: 400 }));
 
     expect(() =>
@@ -138,7 +144,7 @@ describe("product import CSV parsing", () => {
     );
   });
 
-  it("rejects a file over 2 MB", async () => {
+  it("rejects a file over 5 MB", async () => {
     await expectHttpStatus(
       () =>
         parseProductImportCsv(
@@ -200,7 +206,7 @@ describe("product import CSV parsing", () => {
     expect(preview.rows[4].reason).toContain("9,999.99");
   });
 
-  it("warns about an unknown category, dimensions_text and trims values", async () => {
+  it("warns about an unknown category and stores dimensions_text", async () => {
     const body =
       `${HEADER}\n` +
       '  AC-9  ,  Accent Chair  ,missing-category,Walnut,Oak,20,21,,"25 X 21""H"\n';
@@ -223,9 +229,201 @@ describe("product import CSV parsing", () => {
     expect(preview.rows[0].warnings.join(" ")).toContain(
       "was not found",
     );
-    expect(preview.rows[0].warnings.join(" ")).toContain(
-      "dimensions_text",
+  });
+
+  it("parses the optional product data columns", async () => {
+    const body = `${HEADER}\n${csvRow({
+      sku: "  AC-10  ",
+      name: "  Accent Chair  ",
+      colour: "Walnut",
+      material: "Oak",
+      width_in: "20",
+      depth_in: "21",
+      height_in: "22",
+      dimensions_text: "25W x 21D",
+      description: "A <b>sturdy</b> chair.",
+      price: "404.5",
+      key_features: "Solid wood | Hand finished | <i>Easy care</i>",
+      style: "Modern",
+      assembly_required: "yes",
+      image_urls:
+        "https://example.com/main.jpg|https://example.com/detail.jpg",
+    })}\n`;
+
+    const preview = await previewProductImport(
+      emptyExecutor(),
+      csv(body),
     );
+
+    expect(preview.rows[0].status).toBe("create");
+    expect(preview.rows[0].values).toMatchObject({
+      sku: "AC-10",
+      name: "Accent Chair",
+      description: "A sturdy chair.",
+      priceCents: 40450,
+      keyFeatures: ["Solid wood", "Hand finished", "Easy care"],
+      style: "Modern",
+      assemblyRequired: true,
+      dimensionsText: "25W x 21D",
+      imageUrls: [
+        "https://example.com/main.jpg",
+        "https://example.com/detail.jpg",
+      ],
+    });
+  });
+
+  it("defaults a blank price to zero and accepts 0 and 100000", async () => {
+    const rows = [
+      csvRow({ sku: "BLANK-1", name: "Blank Price", colour: "Black" }),
+      csvRow({
+        sku: "ZERO-1",
+        name: "Zero Price",
+        colour: "Black",
+        price: "0",
+      }),
+      csvRow({
+        sku: "MAX-1",
+        name: "Max Price",
+        colour: "Black",
+        price: "100000",
+      }),
+      csvRow({
+        sku: "CENTS-1",
+        name: "Cents Price",
+        colour: "Black",
+        price: "404.5",
+      }),
+    ];
+
+    const preview = await previewProductImport(
+      emptyExecutor(),
+      csv(`${HEADER}\n${rows.join("\n")}\n`),
+    );
+
+    expect(preview.rows.map((row) => row.values?.priceCents)).toEqual([
+      0,
+      0,
+      10000000,
+      40450,
+    ]);
+  });
+
+  it("rejects a bad price, too many image URLs and bad assembly", async () => {
+    const rows = [
+      csvRow({ sku: "BAD-PRICE", name: "Name", price: "not-a-price" }),
+      csvRow({ sku: "BAD-PRICE-2", name: "Name", price: "-1" }),
+      csvRow({ sku: "BAD-PRICE-3", name: "Name", price: "100000.01" }),
+      csvRow({
+        sku: "BAD-IMAGES-2",
+        name: "Name",
+        image_urls: [
+          "https://example.com/1.jpg",
+          "https://example.com/2.jpg",
+          "https://example.com/3.jpg",
+          "https://example.com/4.jpg",
+          "https://example.com/5.jpg",
+        ].join("|"),
+      }),
+      csvRow({
+        sku: "BAD-IMAGE-HTTP",
+        name: "Name",
+        image_urls: "http://example.com/1.jpg",
+      }),
+      csvRow({
+        sku: "BAD-ASSEMBLY",
+        name: "Name",
+        assembly_required: "x",
+      }),
+    ];
+
+    const preview = await previewProductImport(
+      emptyExecutor(),
+      csv(`${HEADER}\n${rows.join("\n")}\n`),
+    );
+
+    expect(preview.rows.map((row) => row.status)).toEqual([
+      "error",
+      "error",
+      "error",
+      "error",
+      "error",
+      "error",
+    ]);
+    expect(preview.rows[0].reason).toContain("Price must be a number");
+    expect(preview.rows[1].reason).toContain("Price must be a number");
+    expect(preview.rows[2].reason).toContain("$100,000.00");
+    expect(preview.rows[3].reason).toContain("at most 4");
+    expect(preview.rows[4].reason).toContain("https");
+    expect(preview.rows[5].reason).toContain("yes, no, or blank");
+  });
+
+  it("rejects too many or too long key features and a long description", async () => {
+    const features = Array.from(
+      { length: 9 },
+      (_, index) => `Feature ${index}`,
+    ).join("|");
+    const rows = [
+      csvRow({ sku: "FEATURE-9", name: "Name", key_features: features }),
+      csvRow({
+        sku: "FEATURE-LONG",
+        name: "Name",
+        key_features: "F".repeat(201),
+      }),
+      csvRow({
+        sku: "DESC-LONG",
+        name: "Name",
+        description: "D".repeat(5001),
+      }),
+    ];
+
+    const preview = await previewProductImport(
+      emptyExecutor(),
+      csv(`${HEADER}\n${rows.join("\n")}\n`),
+    );
+
+    expect(preview.rows.map((row) => row.status)).toEqual([
+      "error",
+      "error",
+      "error",
+    ]);
+    expect(preview.rows[0].reason).toContain("at most 8");
+    expect(preview.rows[1].reason).toContain("200 characters");
+    expect(preview.rows[2].reason).toContain("5000 characters");
+  });
+
+  it("flags duplicate SKUs in a synthetic file with mixed errors", async () => {
+    const fiveUrls = [
+      "https://example.com/1.jpg",
+      "https://example.com/2.jpg",
+      "https://example.com/3.jpg",
+      "https://example.com/4.jpg",
+      "https://example.com/5.jpg",
+    ].join("|");
+    const rows = [
+      csvRow({ sku: "MIX-1", name: "First", colour: "Black" }),
+      csvRow({ sku: "MIX-1", name: "Duplicate", colour: "Black" }),
+      csvRow({ sku: "MIX-2", name: "Bad Price", price: "abc" }),
+      csvRow({
+        sku: "MIX-3",
+        name: "Five Images",
+        image_urls: fiveUrls,
+      }),
+    ];
+
+    const preview = await previewProductImport(
+      emptyExecutor(),
+      csv(`${HEADER}\n${rows.join("\n")}\n`),
+    );
+
+    expect(preview.rows.map((row) => row.status)).toEqual([
+      "create",
+      "error",
+      "error",
+      "error",
+    ]);
+    expect(preview.rows[1].reason).toContain("Duplicate SKU");
+    expect(preview.rows[2].reason).toContain("Price must be a number");
+    expect(preview.rows[3].reason).toContain("at most 4");
   });
 });
 

@@ -826,6 +826,7 @@ publicRouter.get(
         name: row.product.name,
         slug: row.product.slug,
         description: row.product.description,
+        key_features: row.product.keyFeatures ?? [],
         price_cents: row.product.priceCents,
         sale_price_cents: row.product.salePriceCents,
         in_stock: row.product.madeToOrder || row.product.stockQty > 0,
@@ -836,11 +837,14 @@ publicRouter.get(
         made_to_order: row.product.madeToOrder,
         material: row.product.material,
         color: row.product.color,
+        style: row.product.style,
+        assembly_required: row.product.assemblyRequired,
         dimensions: {
           width_in: numericValue(row.product.widthIn),
           depth_in: numericValue(row.product.depthIn),
           height_in: numericValue(row.product.heightIn),
           weight_lb: numericValue(row.product.weightLb),
+          text: row.product.dimensionsText,
         },
         images: images.map((image) => ({
           id: image.id,

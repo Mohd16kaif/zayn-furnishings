@@ -20,6 +20,7 @@ export const products = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull().unique(),
     description: text("description"),
+    keyFeatures: text("key_features").array(),
     priceCents: integer("price_cents").notNull(),
     salePriceCents: integer("sale_price_cents"),
     sku: text("sku").unique(),
@@ -29,9 +30,12 @@ export const products = pgTable(
     widthIn: numeric("width_in", { precision: 6, scale: 2 }),
     depthIn: numeric("depth_in", { precision: 6, scale: 2 }),
     heightIn: numeric("height_in", { precision: 6, scale: 2 }),
+    dimensionsText: text("dimensions_text"),
     weightLb: numeric("weight_lb", { precision: 7, scale: 2 }),
     material: text("material"),
     color: text("color"),
+    style: text("style"),
+    assemblyRequired: boolean("assembly_required"),
     status: productStatusEnum("status").default("draft").notNull(),
     categoryId: uuid("category_id").references(() => categories.id, {
       onDelete: "set null",
@@ -39,6 +43,7 @@ export const products = pgTable(
     isFeatured: boolean("is_featured").default(false).notNull(),
     seoTitle: text("seo_title"),
     seoDescription: text("seo_description"),
+    pendingImageUrls: text("pending_image_urls").array(),
   },
   (table) => [
     check("products_stock_qty_non_negative", sql`${table.stockQty} >= 0`),

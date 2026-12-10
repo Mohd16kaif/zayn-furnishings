@@ -41,6 +41,12 @@ export type ProductImportValues = {
   depth: number | null;
   height: number | null;
   dimensionsText: string | null;
+  description: string | null;
+  priceCents: number;
+  keyFeatures: string[];
+  style: string | null;
+  assemblyRequired: boolean | null;
+  imageUrls: string[];
 };
 
 export type ProductImportRow = {
@@ -83,6 +89,42 @@ type ParsedRecord = {
   cells: string[];
   line: number;
 };
+
+const MAX_DESCRIPTION_LENGTH = 5000;
+const MAX_KEY_FEATURES = 8;
+const MAX_KEY_FEATURE_LENGTH = 200;
+const MAX_STYLE_LENGTH = 200;
+const MAX_DIMENSIONS_TEXT_LENGTH = 500;
+const MAX_IMAGE_URLS = 4;
+const MAX_IMAGE_URL_LENGTH = 2000;
+const MAX_PRICE_DOLLARS = 100000;
+
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+function stripHtml(value: string): string {
+  return value
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(CONTROL_CHARACTERS, "");
+}
+
+function sanitizeText(
+  value: string,
+  options: { multiline?: boolean } = {},
+): string {
+  const stripped = stripHtml(value);
+
+  if (options.multiline) {
+    return stripped
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.replace(/[ \t]+/g, " ").trim())
+      .join("\n")
+      .trim();
+  }
+
+  return stripped.replace(/\s+/g, " ").trim();
+}
 
 function hashBuffer(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
@@ -176,7 +218,7 @@ export function parseProductImportCsv(buffer: Buffer): {
   warnings: string[];
 } {
   if (buffer.length > PRODUCT_IMPORT_MAX_BYTES) {
-    throw new HttpError(413, "The CSV must be 2 MB or smaller.");
+    throw new HttpError(413, "The CSV must be 5 MB or smaller.");
   }
 
   let text: string;
@@ -246,7 +288,6 @@ export function parseProductImportCsv(buffer: Buffer): {
   }
 
   const warnings: string[] = [];
-  let hasDimensionsText = false;
 
   const parsed = dataRecords.map((record) => {
     if (record.cells.length > header.length) {
@@ -266,20 +307,141 @@ export function parseProductImportCsv(buffer: Buffer): {
       values[name] = record.cells[index] ?? "";
     });
 
-    if ((values.dimensions_text ?? "").trim() !== "") {
-      hasDimensionsText = true;
-    }
-
     return { line: record.line, values };
   });
 
-  if (hasDimensionsText) {
-    warnings.push(
-      "dimensions_text is not stored because there is no product specs field; that column was skipped.",
-    );
+  return { records: parsed, warnings };
+}
+
+function parsePrice(
+  value: string,
+): { ok: true; cents: number } | { ok: false; reason: string } {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return { ok: true, cents: 0 };
   }
 
-  return { records: parsed, warnings };
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(trimmed);
+
+  if (!match) {
+    return {
+      ok: false,
+      reason:
+        "Price must be a number in dollars, for example 404 or 404.00.",
+    };
+  }
+
+  const dollars = Number(match[1]);
+  const cents = Number((match[2] ?? "").padEnd(2, "0"));
+  const totalCents = dollars * 100 + cents;
+
+  if (
+    !Number.isSafeInteger(totalCents) ||
+    totalCents > MAX_PRICE_DOLLARS * 100
+  ) {
+    return {
+      ok: false,
+      reason: `Price must be $${MAX_PRICE_DOLLARS.toLocaleString(
+        "en-US",
+      )}.00 or less.`,
+    };
+  }
+
+  return { ok: true, cents: totalCents };
+}
+
+function parseKeyFeatures(
+  value: string,
+): { ok: true; items: string[] } | { ok: false; reason: string } {
+  const items = value
+    .split("|")
+    .map((item) => sanitizeText(item))
+    .filter(Boolean);
+
+  if (items.length > MAX_KEY_FEATURES) {
+    return {
+      ok: false,
+      reason: `Key features must be at most ${MAX_KEY_FEATURES} items.`,
+    };
+  }
+
+  if (items.some((item) => item.length > MAX_KEY_FEATURE_LENGTH)) {
+    return {
+      ok: false,
+      reason: `Each key feature must be ${MAX_KEY_FEATURE_LENGTH} characters or fewer.`,
+    };
+  }
+
+  return { ok: true, items };
+}
+
+function parseImageUrls(
+  value: string,
+): { ok: true; urls: string[] } | { ok: false; reason: string } {
+  const urls = value
+    .split("|")
+    .map((url) => url.trim())
+    .filter(Boolean);
+
+  if (urls.length > MAX_IMAGE_URLS) {
+    return {
+      ok: false,
+      reason: `Image URLs must be at most ${MAX_IMAGE_URLS}.`,
+    };
+  }
+
+  for (const url of urls) {
+    let parsed: URL;
+
+    if (url.length > MAX_IMAGE_URL_LENGTH) {
+      return {
+        ok: false,
+        reason: `Each image URL must be ${MAX_IMAGE_URL_LENGTH} characters or fewer.`,
+      };
+    }
+
+    try {
+      parsed = new URL(url);
+    } catch {
+      return {
+        ok: false,
+        reason: "Image URLs must be valid https URLs.",
+      };
+    }
+
+    if (parsed.protocol !== "https:" || !parsed.hostname) {
+      return {
+        ok: false,
+        reason: "Image URLs must be valid https URLs.",
+      };
+    }
+  }
+
+  return { ok: true, urls };
+}
+
+function parseAssemblyRequired(
+  value: string,
+): { ok: true; value: boolean | null } | { ok: false; reason: string } {
+  const normalized = sanitizeText(value).toLowerCase();
+
+  if (!normalized) {
+    return { ok: true, value: null };
+  }
+
+  if (normalized === "yes") {
+    return { ok: true, value: true };
+  }
+
+  if (normalized === "no") {
+    return { ok: true, value: false };
+  }
+
+  return {
+    ok: false,
+    reason: "Assembly required must be yes, no, or blank.",
+  };
 }
 
 function parseDimension(
@@ -335,9 +497,10 @@ export async function previewProductImport(
   for (const record of parsed.records) {
     const values = record.values;
     const rawSku = values.sku ?? "";
-    const rawName = values.name ?? "";
     const sku = rawSku.trim();
-    const name = rawName.trim();
+    const name = sanitizeText(values.name ?? "");
+    const color = sanitizeText(values.colour ?? "");
+    const material = sanitizeText(values.material ?? "");
     const warnings: string[] = [];
     const errors: string[] = [];
     const normalizedSku = sku.toLowerCase();
@@ -354,14 +517,11 @@ export async function previewProductImport(
       errors.push("Name must be 200 characters or fewer.");
     }
 
-    const rawColour = (values.colour ?? "").trim();
-    const rawMaterial = (values.material ?? "").trim();
-
-    if (rawColour.length > 200) {
+    if (color.length > 200) {
       errors.push("Colour must be 200 characters or fewer.");
     }
 
-    if (rawMaterial.length > 200) {
+    if (material.length > 200) {
       errors.push("Material must be 200 characters or fewer.");
     }
 
@@ -395,12 +555,56 @@ export async function previewProductImport(
       }
     }
 
-    const dimensionsText = (values.dimensions_text ?? "").trim() || null;
+    const dimensionsText =
+      sanitizeText(values.dimensions_text ?? "") || null;
 
-    if (dimensionsText) {
-      warnings.push(
-        "dimensions_text is not stored because there is no product specs field.",
+    if (dimensionsText && dimensionsText.length > MAX_DIMENSIONS_TEXT_LENGTH) {
+      errors.push(
+        `Dimensions text must be ${MAX_DIMENSIONS_TEXT_LENGTH} characters or fewer.`,
       );
+    }
+
+    const description =
+      sanitizeText(values.description ?? "", { multiline: true }) || null;
+
+    if (description && description.length > MAX_DESCRIPTION_LENGTH) {
+      errors.push(
+        `Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.`,
+      );
+    }
+
+    const price = parsePrice(values.price ?? "");
+
+    if (!price.ok) {
+      errors.push(price.reason);
+    }
+
+    const keyFeatures = parseKeyFeatures(values.key_features ?? "");
+
+    if (!keyFeatures.ok) {
+      errors.push(keyFeatures.reason);
+    }
+
+    const style = sanitizeText(values.style ?? "") || null;
+
+    if (style && style.length > MAX_STYLE_LENGTH) {
+      errors.push(
+        `Style must be ${MAX_STYLE_LENGTH} characters or fewer.`,
+      );
+    }
+
+    const assemblyRequired = parseAssemblyRequired(
+      values.assembly_required ?? "",
+    );
+
+    if (!assemblyRequired.ok) {
+      errors.push(assemblyRequired.reason);
+    }
+
+    const imageUrls = parseImageUrls(values.image_urls ?? "");
+
+    if (!imageUrls.ok) {
+      errors.push(imageUrls.reason);
     }
 
     if (normalizedSku) {
@@ -442,12 +646,20 @@ export async function previewProductImport(
               name,
               categorySlug,
               categoryId,
-              color: rawColour || null,
-              material: rawMaterial || null,
+              color: color || null,
+              material: material || null,
               width: width.ok ? width.value : null,
               depth: depth.ok ? depth.value : null,
               height: height.ok ? height.value : null,
               dimensionsText,
+              description,
+              priceCents: price.ok ? price.cents : 0,
+              keyFeatures: keyFeatures.ok ? keyFeatures.items : [],
+              style,
+              assemblyRequired: assemblyRequired.ok
+                ? assemblyRequired.value
+                : null,
+              imageUrls: imageUrls.ok ? imageUrls.urls : [],
             },
     });
   }
@@ -542,7 +754,10 @@ export async function applyProductImport(
         .values({
           name: values.name,
           slug,
-          priceCents: 0,
+          description: values.description,
+          keyFeatures:
+            values.keyFeatures.length > 0 ? values.keyFeatures : null,
+          priceCents: values.priceCents,
           salePriceCents: null,
           sku: values.sku,
           stockQty: 0,
@@ -550,11 +765,16 @@ export async function applyProductImport(
           widthIn: toNumericString(values.width),
           depthIn: toNumericString(values.depth),
           heightIn: toNumericString(values.height),
+          dimensionsText: values.dimensionsText,
           material: values.material,
           color: values.color,
+          style: values.style,
+          assemblyRequired: values.assemblyRequired,
           status: "draft",
           categoryId: values.categoryId,
           isFeatured: false,
+          pendingImageUrls:
+            values.imageUrls.length > 0 ? values.imageUrls : null,
         })
         .returning({
           id: products.id,
@@ -574,6 +794,8 @@ export async function applyProductImport(
           fields: [
             "name",
             "slug",
+            "description",
+            "key_features",
             "price_cents",
             "sku",
             "stock_qty",
@@ -581,8 +803,12 @@ export async function applyProductImport(
             "width_in",
             "depth_in",
             "height_in",
+            "dimensions_text",
             "material",
             "color",
+            "style",
+            "assembly_required",
+            "pending_image_urls",
             "status",
             "category_id",
           ],

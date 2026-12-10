@@ -134,6 +134,13 @@
       "when": 1796541033290,
       "tag": "0018_calm_grandmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796885073638,
+      "tag": "0019_heavy_doctor_doom",
+      "breakpoints": true
     }
   ]
 }

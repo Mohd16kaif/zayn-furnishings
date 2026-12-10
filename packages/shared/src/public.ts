@@ -104,6 +104,7 @@ export interface PublicProductDetail {
   name: string;
   slug: string;
   description: string | null;
+  key_features: string[];
   price_cents: number;
   sale_price_cents: number | null;
   in_stock: boolean;
@@ -111,11 +112,14 @@ export interface PublicProductDetail {
   made_to_order: boolean;
   material: string | null;
   color: string | null;
+  style: string | null;
+  assembly_required: boolean | null;
   dimensions: {
     width_in: number | null;
     depth_in: number | null;
     height_in: number | null;
     weight_lb: number | null;
+    text: string | null;
   };
   images: PublicProductImage[];
   category: { name: string; slug: string } | null;

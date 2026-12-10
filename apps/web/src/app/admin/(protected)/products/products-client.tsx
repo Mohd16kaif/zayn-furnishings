@@ -69,6 +69,7 @@ export function ProductsClient() {
   const [status, setStatus] = useState("");
   const [lowStock, setLowStock] = useState(false);
   const [priceNeeded, setPriceNeeded] = useState(false);
+  const [urlReady, setUrlReady] = useState(false);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -140,6 +141,8 @@ export function ProductsClient() {
         setSearchInput(searchParam);
         setSearch(searchParam);
       }
+
+      setUrlReady(true);
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -209,6 +212,10 @@ export function ProductsClient() {
   }, [page, search, categoryId, status, lowStock, priceNeeded]);
 
   useEffect(() => {
+    if (!urlReady) {
+      return;
+    }
+
     let cancelled = false;
 
     async function loadInitial() {
@@ -223,7 +230,7 @@ export function ProductsClient() {
     return () => {
       cancelled = true;
     };
-  }, [loadProducts]);
+  }, [loadProducts, urlReady]);
 
   const categoryOptions = useMemo(() => {
     const topLevel = categories

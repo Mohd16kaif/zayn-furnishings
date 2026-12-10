@@ -5145,6 +5145,21 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   line-height: 1.85;
 }
 
+.zf-pdp__features {
+  margin-top: 24px;
+}
+
+.zf-pdp__features ul {
+  display: grid;
+  max-width: 640px;
+  margin: 0;
+  padding-left: 18px;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
 .zf-pdp__details-side {
   display: grid;
   align-content: start;

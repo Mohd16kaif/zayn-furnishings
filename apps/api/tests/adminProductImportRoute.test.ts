@@ -355,7 +355,7 @@ describeWithDatabase("admin product import route", () => {
   it("rejects malformed and oversize CSV uploads", async () => {
     const malformed = await postForm(
       "/admin/products/import/preview",
-      formData(csv("sku,name,price\nA,B,10\n")),
+      formData(csv("sku,name,bogus\nA,B,10\n")),
     );
 
     expect(malformed.status).toBe(400);

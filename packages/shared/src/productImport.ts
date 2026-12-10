@@ -14,10 +14,16 @@ export const PRODUCT_IMPORT_COLUMN_DEFINITION: readonly ProductImportColumnDefin
     { name: "depth_in", required: false },
     { name: "height_in", required: false },
     { name: "dimensions_text", required: false },
+    { name: "description", required: false },
+    { name: "price", required: false },
+    { name: "key_features", required: false },
+    { name: "style", required: false },
+    { name: "assembly_required", required: false },
+    { name: "image_urls", required: false },
   ];
 
 export const PRODUCT_IMPORT_COLUMNS: readonly string[] =
   PRODUCT_IMPORT_COLUMN_DEFINITION.map((column) => column.name);
 
 export const PRODUCT_IMPORT_MAX_ROWS = 1000;
-export const PRODUCT_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+export const PRODUCT_IMPORT_MAX_BYTES = 5 * 1024 * 1024;

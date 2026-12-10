@@ -297,6 +297,44 @@ describeWithDatabase("product import preview and apply", () => {
     expect(afterSecond[0]).toEqual(rows[0]);
   });
 
+  it("stores the optional product data on apply", async () => {
+    const label = uniqueLabel();
+    const sku = `IMP-${label}-FULL`;
+    const header =
+      "sku,name,category_slug,colour,material,width_in,depth_in,height_in,dimensions_text,description,price,key_features,style,assembly_required,image_urls";
+    const buffer = csv(
+      `${header}\n` +
+        `${sku},Full Chair,${categorySlug},Black,Oak,20,21,32,25W x 21D,` +
+        "A sturdy chair.,404.50,Solid wood|Hand finished,Modern,yes," +
+        "https://example.com/main.jpg|https://example.com/detail.jpg\n",
+    );
+
+    await apply(buffer, tokenFor(buffer));
+
+    const [created] = await productsWithPrefix(sku);
+
+    expect(created).toMatchObject({
+      sku,
+      description: "A sturdy chair.",
+      priceCents: 40450,
+      keyFeatures: ["Solid wood", "Hand finished"],
+      style: "Modern",
+      assemblyRequired: true,
+      dimensionsText: "25W x 21D",
+      pendingImageUrls: [
+        "https://example.com/main.jpg",
+        "https://example.com/detail.jpg",
+      ],
+    });
+
+    const imageCount = await database
+      .select({ value: count() })
+      .from(productImages)
+      .where(eq(productImages.productId, created.id));
+
+    expect(Number(imageCount[0]?.value ?? 0)).toBe(0);
+  });
+
   it("stores formula-looking cells as plain text", async () => {
     const label = uniqueLabel();
     const sku = `IMP-${label}-FORMULA`;

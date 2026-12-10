@@ -38,6 +38,7 @@ type StockReason = "restock" | "manual_adjust" | "correction" | "return";
 type ProductFormState = {
   name: string;
   description: string;
+  keyFeatures: string;
   categoryId: string;
   status: ProductStatus;
   price: string;
@@ -49,9 +50,12 @@ type ProductFormState = {
   width: string;
   depth: string;
   height: string;
+  dimensionsText: string;
   weight: string;
   material: string;
   color: string;
+  style: string;
+  assemblyRequired: "" | "yes" | "no";
   seoTitle: string;
   seoDescription: string;
   isFeatured: boolean;
@@ -60,6 +64,7 @@ type ProductFormState = {
 const emptyForm: ProductFormState = {
   name: "",
   description: "",
+  keyFeatures: "",
   categoryId: "",
   status: "draft",
   price: "",
@@ -71,9 +76,12 @@ const emptyForm: ProductFormState = {
   width: "",
   depth: "",
   height: "",
+  dimensionsText: "",
   weight: "",
   material: "",
   color: "",
+  style: "",
+  assemblyRequired: "",
   seoTitle: "",
   seoDescription: "",
   isFeatured: false,
@@ -83,6 +91,7 @@ function formFromProduct(product: AdminProduct): ProductFormState {
   return {
     name: product.name,
     description: product.description ?? "",
+    keyFeatures: (product.key_features ?? []).join("\n"),
     categoryId: product.category_id ?? "",
     status: product.status,
     price: centsToDollarInput(product.price_cents),
@@ -97,9 +106,17 @@ function formFromProduct(product: AdminProduct): ProductFormState {
     width: product.width_in === null ? "" : String(product.width_in),
     depth: product.depth_in === null ? "" : String(product.depth_in),
     height: product.height_in === null ? "" : String(product.height_in),
+    dimensionsText: product.dimensions_text ?? "",
     weight: product.weight_lb === null ? "" : String(product.weight_lb),
     material: product.material ?? "",
     color: product.color ?? "",
+    style: product.style ?? "",
+    assemblyRequired:
+      product.assembly_required === null
+        ? ""
+        : product.assembly_required
+          ? "yes"
+          : "no",
     seoTitle: product.seo_title ?? "",
     seoDescription: product.seo_description ?? "",
     isFeatured: product.is_featured,
@@ -320,9 +337,15 @@ export function ProductForm({
       return;
     }
 
+    const keyFeatures = form.keyFeatures
+      .split(/\r?\n/)
+      .map((feature) => feature.trim())
+      .filter(Boolean);
+
     const payload = {
       name: form.name.trim(),
       description: form.description.trim() || null,
+      key_features: keyFeatures.length > 0 ? keyFeatures : null,
       price_cents: price,
       sale_price_cents: sale,
       sku: form.sku.trim(),
@@ -331,9 +354,15 @@ export function ProductForm({
       width_in: width === "invalid" ? null : width,
       depth_in: depth === "invalid" ? null : depth,
       height_in: height === "invalid" ? null : height,
+      dimensions_text: form.dimensionsText.trim() || null,
       weight_lb: weight === "invalid" ? null : weight,
       material: form.material.trim() || null,
       color: form.color.trim() || null,
+      style: form.style.trim() || null,
+      assembly_required:
+        form.assemblyRequired === ""
+          ? null
+          : form.assemblyRequired === "yes",
       status: form.status,
       category_id: form.categoryId || null,
       is_featured: form.isFeatured,
@@ -578,6 +607,25 @@ export function ProductForm({
               }
               rows={4}
               className={inputClass}
+            />
+          </Field>
+
+          <Field
+            label="Key features"
+            htmlFor="product-key-features"
+            hint="One feature per line. Up to 8 features, 200 characters each."
+            error={fieldErrors.key_features}
+            className="sm:col-span-2"
+          >
+            <textarea
+              id="product-key-features"
+              value={form.keyFeatures}
+              onChange={(event) =>
+                setField("keyFeatures", event.target.value)
+              }
+              rows={4}
+              className={inputClass}
+              aria-invalid={Boolean(fieldErrors.key_features)}
             />
           </Field>
         </Section>
@@ -862,6 +910,21 @@ export function ProductForm({
           </Field>
 
           <Field
+            label="Dimensions text"
+            htmlFor="product-dimensions-text"
+            hint="Optional. Shown instead of the numbers above when set."
+          >
+            <input
+              id="product-dimensions-text"
+              value={form.dimensionsText}
+              onChange={(event) =>
+                setField("dimensionsText", event.target.value)
+              }
+              className={inputClass}
+            />
+          </Field>
+
+          <Field
             label="Weight (pounds)"
             htmlFor="product-weight"
             error={fieldErrors.weight_lb}
@@ -894,6 +957,34 @@ export function ProductForm({
               className={inputClass}
               placeholder="For example, natural walnut"
             />
+          </Field>
+
+          <Field label="Style" htmlFor="product-style">
+            <input
+              id="product-style"
+              value={form.style}
+              onChange={(event) => setField("style", event.target.value)}
+              className={inputClass}
+              placeholder="For example, modern"
+            />
+          </Field>
+
+          <Field label="Assembly" htmlFor="product-assembly">
+            <select
+              id="product-assembly"
+              value={form.assemblyRequired}
+              onChange={(event) =>
+                setField(
+                  "assemblyRequired",
+                  event.target.value as ProductFormState["assemblyRequired"],
+                )
+              }
+              className={inputClass}
+            >
+              <option value="">Not specified</option>
+              <option value="yes">Assembly required</option>
+              <option value="no">No assembly required</option>
+            </select>
           </Field>
         </Section>
 

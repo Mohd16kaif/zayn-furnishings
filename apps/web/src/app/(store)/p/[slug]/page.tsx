@@ -100,18 +100,22 @@ function specRowsFor(product: PublicProductDetail): SpecRow[] {
   const rows: SpecRow[] = [];
   const dimensions: string[] = [];
 
-  if (product.dimensions.width_in !== null) {
-    dimensions.push(`W ${product.dimensions.width_in} in`);
-  }
-  if (product.dimensions.depth_in !== null) {
-    dimensions.push(`D ${product.dimensions.depth_in} in`);
-  }
-  if (product.dimensions.height_in !== null) {
-    dimensions.push(`H ${product.dimensions.height_in} in`);
-  }
+  if (product.dimensions.text) {
+    rows.push({ label: "Dimensions", value: product.dimensions.text });
+  } else {
+    if (product.dimensions.width_in !== null) {
+      dimensions.push(`W ${product.dimensions.width_in} in`);
+    }
+    if (product.dimensions.depth_in !== null) {
+      dimensions.push(`D ${product.dimensions.depth_in} in`);
+    }
+    if (product.dimensions.height_in !== null) {
+      dimensions.push(`H ${product.dimensions.height_in} in`);
+    }
 
-  if (dimensions.length > 0) {
-    rows.push({ label: "Dimensions", value: dimensions.join(" × ") });
+    if (dimensions.length > 0) {
+      rows.push({ label: "Dimensions", value: dimensions.join(" × ") });
+    }
   }
 
   if (product.dimensions.weight_lb !== null) {
@@ -127,6 +131,17 @@ function specRowsFor(product: PublicProductDetail): SpecRow[] {
 
   if (product.color) {
     rows.push({ label: "Color", value: product.color });
+  }
+
+  if (product.style) {
+    rows.push({ label: "Style", value: product.style });
+  }
+
+  if (product.assembly_required !== null) {
+    rows.push({
+      label: "Assembly",
+      value: product.assembly_required ? "Required" : "Not required",
+    });
   }
 
   return rows;
@@ -259,6 +274,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const specs = specRowsFor(product);
   const hasDetails =
     descriptionParagraphs.length > 0 ||
+    product.key_features.length > 0 ||
     specs.length > 0 ||
     Boolean(deliveryReturns) ||
     Boolean(care);
@@ -421,6 +437,16 @@ export default async function ProductPage({ params }: ProductPageProps) {
                     {descriptionParagraphs.map((paragraph, index) => (
                       <p key={`description-${index}`}>{paragraph}</p>
                     ))}
+                  </div>
+                ) : null}
+                {product.key_features.length > 0 ? (
+                  <div className="zf-pdp__features">
+                    <h3 className="zf-specs__title">Key features</h3>
+                    <ul>
+                      {product.key_features.map((feature, index) => (
+                        <li key={`feature-${index}`}>{feature}</li>
+                      ))}
+                    </ul>
                   </div>
                 ) : null}
               </div>

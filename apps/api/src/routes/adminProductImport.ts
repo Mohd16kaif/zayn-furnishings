@@ -71,7 +71,7 @@ function csvUploadMiddleware(
     if (error instanceof multer.MulterError) {
       if (error.code === "LIMIT_FILE_SIZE") {
         res.status(413).json({
-          error: "The CSV must be 2 MB or smaller.",
+          error: "The CSV must be 5 MB or smaller.",
         });
         return;
       }
