@@ -6,6 +6,10 @@ import { buildPageMetadata } from "@/lib/pageMetadata";
 import { getSettings } from "@/lib/publicApi";
 import "@/styles/theme.css";
 
+// The shell reads live store settings, so this boundary is allowed to block
+// instead of failing the production build when the API is unreachable.
+export const instant = false;
+
 export const metadata: Metadata = buildPageMetadata({
   title: "Page not found",
   description:
