@@ -214,6 +214,64 @@ The whole import runs in one transaction:
 - one `audit_log` entry records the batch counts and the first 50 created SKUs,
   plus the existing per-product create entry
 
+## Download pending product images
+
+`downloadPendingImages` turns the `products.pending_image_urls` saved by the
+import into normal product photos. It reuses the admin upload pipeline
+(`processImage`: rotate, resize inside 2000x2000 without enlargement, WebP
+quality 82) and writes the same `product_images` fields the admin upload sets:
+one row per image in URL order, `alt_text` is the product name, focal point
+50/50, and the first URL becomes the primary image (`sort_order` 0). It never
+changes product status, price, stock or any other product field; imported
+products stay drafts.
+
+Only products with pending URLs and no existing `product_images` are touched.
+A product is saved in one transaction (rows plus clearing
+`pending_image_urls`). If any URL for a product fails, images already written
+for that run are removed and the product keeps its pending URLs, so a re-run
+resumes it without duplicates. Re-running after success skips it.
+
+Run it inside the API container after `docker compose -f
+docker-compose.stack.yml up -d`:
+
+```powershell
+docker compose -f docker-compose.stack.yml exec api node dist/scripts/downloadPendingImages.js --confirm
+```
+
+Preview without writing anything first:
+
+```powershell
+docker compose -f docker-compose.stack.yml exec api node dist/scripts/downloadPendingImages.js --confirm --dry-run
+```
+
+Options:
+
+| Option | Meaning |
+| --- | --- |
+| `--dry-run` | List what would be downloaded. Writes no rows, files or reports. |
+| `--limit N` | Process at most N products. |
+| `--sku SKU` | Process one SKU only. |
+| `--allow-host HOST` | Allow this host. Repeatable and comma separated. |
+| `--failures-file PATH` | JSON failure report. Default: an os temp file (`/tmp` in the container). |
+| `--verbose` | Also print each saved image. |
+| `--confirm` | Required because the container runs with `NODE_ENV=production`. |
+
+Safety limits: https only; hosts must be the ones found in the selected URLs
+or passed with `--allow-host`; redirects are re-checked and may not leave the
+allow list; private, loopback and link-local addresses are blocked (DNS is
+resolved through a validating lookup); 20 s timeout, 15 MB per file,
+`content-type: image/*`, and the bytes must decode as JPG/PNG/WebP; at most 4
+images per product. Requests are retried up to 3 tries with backoff on network
+errors, `429` and `5xx`; `403`/`404` are not retried. Three products are
+processed at a time with a small delay between requests. If the media disk
+falls below `MEDIA_MIN_FREE_MB`, the run stops cleanly and exits non-zero.
+
+The console summary prints only each host and the last 8 URL characters; full
+URLs (which may contain supplier tokens) are written only to the failures JSON,
+with `sku`, `url` and `reason`. Exit code is `0` when every selected product is
+done or skipped, and `1` when any URL or product failed or the run stopped on
+low disk.
+
 ## Publish price guard
 
 Creating or updating a product to status `active` (the create form, the edit
