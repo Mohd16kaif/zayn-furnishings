@@ -1188,7 +1188,7 @@ export function OrderDetailClient({
                                 alt={item.name}
                                 width={56}
                                 height={56}
-                                className="h-14 w-14 shrink-0 rounded-lg border border-stone-200 object-cover"
+                                className="h-14 w-14 shrink-0 rounded-lg border border-stone-200 bg-white object-contain"
                               />
                             ) : (
                               <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 text-center text-[10px] leading-tight text-stone-400">

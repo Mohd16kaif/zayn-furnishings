@@ -35,6 +35,8 @@ html[data-zf-theme="dark"] {
   --footer-line: #3a2b1e;
   --shadow-soft: 0 24px 60px -32px rgba(42, 29, 20, 0.35);
   --shadow-lift: 0 34px 70px -34px rgba(42, 29, 20, 0.45);
+  --photo-mat: #faf7f2;
+  --photo-mat-line: #e8dfd0;
   --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
   --font-sans: var(--font-jost), "Jost", ui-sans-serif, system-ui, sans-serif;
 
@@ -1972,6 +1974,10 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   object-fit: cover;
 }
 
+.zf-image--contain {
+  object-fit: contain;
+}
+
 /* ---------- Trust strip ---------- */
 
 .zf-trust {
@@ -2286,11 +2292,6 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   height: 100%;
   object-fit: cover;
   transition: transform 800ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.zf-product:hover .zf-product__media .zf-photo,
-.zf-product:hover .zf-product__media img {
-  transform: scale(1.055);
 }
 
 .zf-product__badge {
@@ -4786,6 +4787,11 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 @media (min-width: 941px) {
   .zf-gallery__main {
     aspect-ratio: 4 / 3;
+    width: min(
+      100%,
+      calc((100svh - var(--zf-header-height) - 190px) * 4 / 3)
+    );
+    margin-inline: auto;
   }
 }
 
@@ -4800,10 +4806,6 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 
 .zf-gallery__main .zf-photo img {
   transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.zf-gallery__main:hover .zf-photo img {
-  transform: scale(1.03);
 }
 
 .zf-gallery__thumbs {
@@ -5323,6 +5325,14 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .zf-gallery__main {
+    width: min(
+      100%,
+      calc((100svh - var(--zf-header-height) - 170px) * 4 / 5)
+    );
+    margin-inline: auto;
+  }
+
   .zf-lightbox__media {
     height: min(64vh, 600px);
   }
@@ -5451,6 +5461,46 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 .zf-cart-item__media .zf-photo {
   position: absolute;
   inset: 0;
+}
+
+/* Product photos are always shown in full on a light mat. */
+.zf-product__media,
+.zf-gallery__main,
+.zf-gallery__thumb,
+.zf-cart-item__media,
+.zf-search-suggest__thumb {
+  background: var(--photo-mat);
+}
+
+.zf-product__media .zf-photo,
+.zf-gallery__main .zf-photo,
+.zf-gallery__thumb .zf-photo,
+.zf-cart-item__media .zf-photo,
+.zf-search-suggest__thumb .zf-photo {
+  background: var(--photo-mat);
+}
+
+.zf-product__media {
+  border: 1px solid var(--photo-mat-line);
+}
+
+.zf-gallery__main,
+.zf-cart-item__media,
+.zf-gallery__thumb:not(.is-active),
+.zf-search-suggest__thumb {
+  border-color: var(--photo-mat-line);
+}
+
+.zf-search-suggest__thumb {
+  border: 1px solid var(--photo-mat-line);
+}
+
+.zf-product__media .zf-image--contain,
+.zf-gallery__main .zf-image--contain,
+.zf-gallery__thumb .zf-image--contain,
+.zf-cart-item__media .zf-image--contain,
+.zf-search-suggest__thumb .zf-image--contain {
+  object-fit: contain;
 }
 
 .zf-cart-item__body {

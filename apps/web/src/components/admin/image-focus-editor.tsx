@@ -61,15 +61,22 @@ export function ImageFocusEditor({
   focalX,
   focalY,
   disabled = false,
+  mode = "focus",
   onChange,
 }: {
   imageUrl: string;
   frames: FocusFrame[];
-  focalX: number;
-  focalY: number;
+  focalX?: number;
+  focalY?: number;
   disabled?: boolean;
-  onChange: (x: number, y: number) => void;
+  /**
+   * "focus" keeps the existing drag-to-choose crop window for content slots.
+   * "contain" shows the whole product photo as it will appear, with no crop.
+   */
+  mode?: "focus" | "contain";
+  onChange?: (x: number, y: number) => void;
 }) {
+  const containMode = mode === "contain";
   const [activeFrameIndex, setActiveFrameIndex] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [loadedImage, setLoadedImage] = useState<{
@@ -96,9 +103,11 @@ export function ImageFocusEditor({
   const resolvedSrc = resolveMediaImageSrc(imageUrl) ?? imageUrl;
   const imageSize =
     loadedImage?.src === resolvedSrc ? loadedImage : null;
-  const stageAspect = imageSize
-    ? imageSize.width / imageSize.height
-    : frameAspect;
+  const stageAspect = containMode
+    ? frameAspect
+    : imageSize
+      ? imageSize.width / imageSize.height
+      : frameAspect;
   const stageIsWider = stageAspect > frameAspect;
   const windowWidthPercent = stageIsWider
     ? (frameAspect / stageAspect) * 100
@@ -187,7 +196,12 @@ export function ImageFocusEditor({
   function handlePointerDown(
     event: ReactPointerEvent<HTMLDivElement>,
   ): void {
-    if (disabled || event.button !== 0 || event.isPrimary === false) {
+    if (
+      containMode ||
+      disabled ||
+      event.button !== 0 ||
+      event.isPrimary === false
+    ) {
       return;
     }
 
@@ -223,7 +237,12 @@ export function ImageFocusEditor({
   ): void {
     const drag = dragRef.current;
 
-    if (disabled || !drag || event.pointerId !== drag.pointerId) {
+    if (
+      containMode ||
+      disabled ||
+      !drag ||
+      event.pointerId !== drag.pointerId
+    ) {
       return;
     }
 
@@ -238,7 +257,7 @@ export function ImageFocusEditor({
       drag.frameAspect,
     );
 
-    onChange(next.x, next.y);
+    onChange?.(next.x, next.y);
   }
 
   function endPointer(event: ReactPointerEvent<HTMLDivElement>): void {
@@ -257,7 +276,7 @@ export function ImageFocusEditor({
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
-    if (disabled) {
+    if (containMode || disabled || !onChange) {
       return;
     }
 
@@ -333,33 +352,51 @@ export function ImageFocusEditor({
       <div ref={containerRef} className="flex w-full justify-center">
         <div
           ref={stageRef}
-          role="slider"
-          tabIndex={disabled ? -1 : 0}
-          aria-label="Photo position"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={x}
-          aria-valuetext={`${x}% from left, ${y}% from top`}
-          aria-disabled={disabled}
-          data-focal-x={x}
-          data-focal-y={y}
+          role={containMode ? undefined : "slider"}
+          tabIndex={containMode ? undefined : disabled ? -1 : 0}
+          aria-label={containMode ? undefined : "Photo position"}
+          aria-valuemin={containMode ? undefined : 0}
+          aria-valuemax={containMode ? undefined : 100}
+          aria-valuenow={containMode ? undefined : x}
+          aria-valuetext={
+            containMode
+              ? undefined
+              : `${x}% from left, ${y}% from top`
+          }
+          aria-disabled={containMode ? undefined : disabled}
+          data-focal-x={containMode ? undefined : x}
+          data-focal-y={containMode ? undefined : y}
           data-image-ready={imageSize ? "true" : "false"}
-          className={`relative max-w-full select-none overflow-hidden rounded-lg border border-stone-300 bg-stone-900 ${cursorClass} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900`}
+          data-photo-preview={containMode ? "" : undefined}
+          data-photo-frame-ratio={
+            containMode ? frame?.ratio ?? "1 / 1" : undefined
+          }
+          className={`relative max-w-full select-none overflow-hidden rounded-lg border ${
+            containMode
+              ? "border-stone-200 bg-white"
+              : `border-stone-300 bg-stone-900 ${cursorClass} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900`
+          }`}
           style={{
             width: displayWidth,
             height: displayHeight,
-            touchAction: "none",
+            touchAction: containMode ? undefined : "none",
           }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={endPointer}
-          onPointerCancel={endPointer}
-          onLostPointerCapture={() => {
-            dragRef.current = null;
-            setDragging(false);
-          }}
-          onDragStart={(event) => event.preventDefault()}
-          onKeyDown={handleKeyDown}
+          onPointerDown={containMode ? undefined : handlePointerDown}
+          onPointerMove={containMode ? undefined : handlePointerMove}
+          onPointerUp={containMode ? undefined : endPointer}
+          onPointerCancel={containMode ? undefined : endPointer}
+          onLostPointerCapture={
+            containMode
+              ? undefined
+              : () => {
+                  dragRef.current = null;
+                  setDragging(false);
+                }
+          }
+          onDragStart={
+            containMode ? undefined : (event) => event.preventDefault()
+          }
+          onKeyDown={containMode ? undefined : handleKeyDown}
         >
           <Image
             src={resolvedSrc}
@@ -369,47 +406,53 @@ export function ImageFocusEditor({
             className="object-contain"
             draggable={false}
           />
-          <div
-            data-focus-window=""
-            data-frame-ratio={frame?.ratio ?? "1 / 1"}
-            className="pointer-events-none absolute"
-            style={{
-              left: `${leftPercent}%`,
-              top: `${topPercent}%`,
-              width: `${windowWidthPercent}%`,
-              height: `${windowHeightPercent}%`,
-              boxShadow: "0 0 0 9999px rgba(28, 25, 23, 0.55)",
-            }}
-          >
-            <Image
-              src={resolvedSrc}
-              alt=""
-              fill
-              sizes="(max-width: 640px) 90vw, 560px"
-              className="object-cover"
-              style={{ objectPosition: position }}
-              draggable={false}
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 border border-white"
-            />
-          </div>
+          {containMode ? null : (
+            <div
+              data-focus-window=""
+              data-frame-ratio={frame?.ratio ?? "1 / 1"}
+              className="pointer-events-none absolute"
+              style={{
+                left: `${leftPercent}%`,
+                top: `${topPercent}%`,
+                width: `${windowWidthPercent}%`,
+                height: `${windowHeightPercent}%`,
+                boxShadow: "0 0 0 9999px rgba(28, 25, 23, 0.55)",
+              }}
+            >
+              <Image
+                src={resolvedSrc}
+                alt=""
+                fill
+                sizes="(max-width: 640px) 90vw, 560px"
+                className="object-cover"
+                style={{ objectPosition: position }}
+                draggable={false}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 border border-white"
+              />
+            </div>
+          )}
         </div>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-stone-600">
-          Drag the photo to choose what stays visible.
+          {containMode
+            ? "Product photos are always shown in full."
+            : "Drag the photo to choose what stays visible."}
         </p>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange(DEFAULT_FOCAL_X, DEFAULT_FOCAL_Y)}
-          className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Reset to center
-        </button>
+        {containMode ? null : (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange?.(DEFAULT_FOCAL_X, DEFAULT_FOCAL_Y)}
+            className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Reset to center
+          </button>
+        )}
       </div>
 
       <span className="sr-only" aria-live="polite">

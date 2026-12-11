@@ -15,6 +15,7 @@
     "check:encoding": "node scripts/check-encoding.mjs",
     "check:price-change": "node scripts/check-price-change.mjs",
     "check:e2e": "node scripts/check-e2e.mjs",
+    "check:photo-fit": "node scripts/check-photo-fit.mjs",
     "check:launch-basics": "node scripts/check-launch-basics.mjs",
     "audit:site": "node scripts/audit-site.mjs",
     "review:design": "node scripts/design-review.mjs",

@@ -354,6 +354,7 @@ export function SearchCombobox({
                         label=""
                         focalX={product.primary_image_focal_x}
                         focalY={product.primary_image_focal_y}
+                        fit="contain"
                       />
                     </span>
                     <span className="zf-search-suggest__body">

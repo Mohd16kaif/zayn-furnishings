@@ -489,14 +489,20 @@ async function run() {
 
     const productPage = await waitForHtml(
       `/p/${catalog.product.slug}`,
-      /object-position:\s*20%\s+80%/i,
+      /zf-image--contain/i,
       30_000,
     );
 
-    if (hasObjectPosition(productPage.body, 20, 80)) {
-      pass("product image object-position appears in storefront HTML");
+    if (/zf-image--contain/i.test(productPage.body)) {
+      pass("product gallery renders photos with contain");
     } else {
-      fail("product image object-position did not appear in storefront HTML");
+      fail("product gallery did not render photos with contain");
+    }
+
+    if (!hasObjectPosition(productPage.body, 20, 80)) {
+      pass("product gallery does not crop with the stored focal point");
+    } else {
+      fail("product gallery still crops with the stored focal point");
     }
 
     browser = await chromium.launch();
@@ -786,12 +792,12 @@ async function run() {
         waitUntil: "domcontentloaded",
         timeout: 45_000,
       });
-      const productSlider = page
-        .locator('[role="slider"][aria-label="Photo position"]')
-        .first();
-      await productSlider.waitFor({ timeout: 30_000 });
       await page
-        .getByText("Drag the photo to choose what stays visible.")
+        .getByText("Product photos are always shown in full.")
+        .first()
+        .waitFor({ timeout: 30_000 });
+      await page
+        .locator("[data-photo-preview]")
         .first()
         .waitFor({ timeout: 30_000 });
 
@@ -801,32 +807,39 @@ async function run() {
       const gallerySwitch = page
         .getByRole("button", { name: "Gallery", exact: true })
         .first();
+      const productSliders = page.locator(
+        '[role="slider"][aria-label="Photo position"]',
+      );
+      const productFocusWindows = page.locator("[data-focus-window]");
+      const productRanges = page.locator('input[type="range"]');
 
       if (
         (await cardSwitch.count()) === 1 &&
         (await gallerySwitch.count()) === 1 &&
-        (await page.locator('input[type="range"]').count()) === 0
+        (await productSliders.count()) === 0 &&
+        (await productFocusWindows.count()) === 0 &&
+        (await productRanges.count()) === 0
       ) {
-        pass("product focus editor uses the shared drag editor");
+        pass("product photo editor shows the full photo with no drag window");
       } else {
-        fail("product focus editor is not using the shared drag editor");
+        fail("product photo editor still offers a drag focus window");
       }
 
       const ratioBefore = await page
-        .locator("[data-focus-window]")
+        .locator("[data-photo-preview]")
         .first()
-        .getAttribute("data-frame-ratio");
+        .getAttribute("data-photo-frame-ratio");
       await gallerySwitch.click();
       const ratioAfter = await page
-        .locator("[data-focus-window]")
+        .locator("[data-photo-preview]")
         .first()
-        .getAttribute("data-frame-ratio");
+        .getAttribute("data-photo-frame-ratio");
 
       if (ratioBefore === "4 / 5" && ratioAfter === "4 / 3") {
-        pass("product focus editor switches Card/Gallery shapes");
+        pass("product photo preview switches Card/Gallery shapes");
       } else {
         fail(
-          `product shape switch produced ${ratioBefore} then ${ratioAfter}`,
+          `product preview shape switch produced ${ratioBefore} then ${ratioAfter}`,
         );
       }
 

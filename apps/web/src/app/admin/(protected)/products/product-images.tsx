@@ -13,11 +13,6 @@ import {
   AdminApiError,
   type AdminProductImage,
 } from "@/lib/adminApi";
-import {
-  DEFAULT_FOCAL_X,
-  DEFAULT_FOCAL_Y,
-  focalObjectPosition,
-} from "@/lib/imageFocus";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 import type { ToastKind } from "@/components/admin/admin-toast";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
@@ -55,16 +50,6 @@ export function ProductImages({
   const [altDrafts, setAltDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       initialImages.map((image) => [image.id, image.alt_text ?? ""]),
-    ),
-  );
-  const [focusDrafts, setFocusDrafts] = useState<
-    Record<string, { x: number; y: number }>
-  >(() =>
-    Object.fromEntries(
-      initialImages.map((image) => [
-        image.id,
-        { x: image.focal_x, y: image.focal_y },
-      ]),
     ),
   );
   const [altErrors, setAltErrors] = useState<Record<string, string>>({});
@@ -170,16 +155,6 @@ export function ProductImages({
         }
         return next;
       });
-      setFocusDrafts((previous) => {
-        const next = { ...previous };
-        for (const image of uploaded) {
-          next[image.id] = {
-            x: image.focal_x ?? DEFAULT_FOCAL_X,
-            y: image.focal_y ?? DEFAULT_FOCAL_Y,
-          };
-        }
-        return next;
-      });
       onToast(
         "success",
         `${uploaded.length} photo${uploaded.length === 1 ? "" : "s"} added.`,
@@ -263,10 +238,6 @@ export function ProductImages({
 
   async function saveImageDetails(image: AdminProductImage) {
     const value = (altDrafts[image.id] ?? "").trim();
-    const focus = focusDrafts[image.id] ?? {
-      x: image.focal_x,
-      y: image.focal_y,
-    };
 
     if (value.length > 200) {
       setAltErrors((previous) => ({
@@ -294,8 +265,6 @@ export function ProductImages({
           method: "PATCH",
           json: {
             alt_text: value || null,
-            focal_x: focus.x,
-            focal_y: focus.y,
           },
         },
       );
@@ -306,10 +275,6 @@ export function ProductImages({
       setAltDrafts((previous) => ({
         ...previous,
         [image.id]: updated.alt_text ?? "",
-      }));
-      setFocusDrafts((previous) => ({
-        ...previous,
-        [image.id]: { x: updated.focal_x, y: updated.focal_y },
       }));
       onToast("success", "Photo details saved.");
     } catch (error) {
@@ -345,11 +310,6 @@ export function ProductImages({
         previous.filter((item) => item.id !== image.id),
       );
       setAltDrafts((previous) => {
-        const next = { ...previous };
-        delete next[image.id];
-        return next;
-      });
-      setFocusDrafts((previous) => {
         const next = { ...previous };
         delete next[image.id];
         return next;
@@ -474,33 +434,20 @@ export function ProductImages({
         <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {images.map((image, index) => {
             const draft = altDrafts[image.id] ?? "";
-            const focus = focusDrafts[image.id] ?? {
-              x: image.focal_x,
-              y: image.focal_y,
-            };
-            const isSaved =
-              draft === (image.alt_text ?? "") &&
-              focus.x === image.focal_x &&
-              focus.y === image.focal_y;
+            const isSaved = draft === (image.alt_text ?? "");
 
             return (
               <div
                 key={image.id}
                 className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm"
               >
-                <div className="relative bg-stone-100">
+                <div className="relative bg-white">
                   <Image
                     src={resolveMediaImageSrc(image.url) ?? image.url}
                     alt={image.alt_text ?? "Product photo"}
                     width={400}
                     height={400}
-                    className="h-48 w-full object-cover"
-                    style={{
-                      objectPosition: focalObjectPosition(
-                        focus.x,
-                        focus.y,
-                      ),
-                    }}
+                    className="h-48 w-full object-contain"
                   />
                   {index === 0 ? (
                     <span className="absolute left-2 top-2 rounded-full bg-stone-900 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white">
@@ -513,15 +460,8 @@ export function ProductImages({
                   <ImageFocusEditor
                     imageUrl={image.url}
                     frames={PRODUCT_FOCUS_FRAMES}
-                    focalX={focus.x}
-                    focalY={focus.y}
+                    mode="contain"
                     disabled={actionsDisabled || savingAltId === image.id}
-                    onChange={(x, y) =>
-                      setFocusDrafts((previous) => ({
-                        ...previous,
-                        [image.id]: { x, y },
-                      }))
-                    }
                   />
 
                   <div className="flex flex-wrap gap-2">

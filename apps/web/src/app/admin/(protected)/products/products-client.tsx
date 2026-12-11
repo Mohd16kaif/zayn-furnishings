@@ -668,7 +668,7 @@ export function ProductsClient() {
                               alt={product.name}
                               width={48}
                               height={48}
-                              className="h-12 w-12 shrink-0 rounded-lg border border-stone-200 object-cover"
+                              className="h-12 w-12 shrink-0 rounded-lg border border-stone-200 bg-white object-contain"
                             />
                           ) : (
                             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 text-center text-[10px] leading-tight text-stone-400">

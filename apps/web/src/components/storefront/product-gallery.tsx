@@ -145,6 +145,7 @@ export function ProductGallery({
             label={name}
             focalX={current.focal_x}
             focalY={current.focal_y}
+            fit="contain"
           />
         </button>
       ) : (
@@ -180,6 +181,7 @@ export function ProductGallery({
                     label={name}
                     focalX={image.focal_x}
                     focalY={image.focal_y}
+                    fit="contain"
                   />
                 </button>
               </li>
@@ -228,6 +230,7 @@ export function ProductGallery({
                 label={name}
                 focalX={current.focal_x}
                 focalY={current.focal_y}
+                fit="contain"
               />
             </div>
 

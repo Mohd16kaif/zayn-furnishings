@@ -61,6 +61,7 @@ export function ProductCard({
           label="Product"
           focalX={focalX}
           focalY={focalY}
+          fit="contain"
         />
         {inStock === false ? (
           <span className="zf-product__badge">Sold out</span>

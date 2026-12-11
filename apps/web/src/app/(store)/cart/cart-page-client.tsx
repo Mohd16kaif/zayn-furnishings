@@ -582,6 +582,7 @@ export function CartPageClient({
                   label={row.displayName}
                   focalX={row.focalX}
                   focalY={row.focalY}
+                  fit="contain"
                 />
                   </div>
 
