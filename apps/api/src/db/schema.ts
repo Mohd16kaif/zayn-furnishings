@@ -3,6 +3,7 @@ export * from "./schema/enums";
 export * from "./schema/auth";
 export * from "./schema/categories";
 export * from "./schema/products";
+export * from "./schema/importProfiles";
 export * from "./schema/customers";
 export * from "./schema/carts";
 export * from "./schema/orders";

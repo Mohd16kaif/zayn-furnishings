@@ -85,6 +85,17 @@ export const envSchema = z
       },
       z.boolean().default(false),
     ),
+    PHOTO_DOWNLOAD_AUTO_START: z.preprocess(
+      (value) => {
+        if (typeof value !== "string") {
+          return value;
+        }
+
+        const trimmed = value.trim().toLowerCase();
+        return trimmed === "true" || trimmed === "1";
+      },
+      z.boolean().default(true),
+    ),
     OWNER_EMAIL: optionalString,
     WEB_ORIGIN: z.string().default("http://localhost:3000"),
     STOREFRONT_API_KEY: optionalString,

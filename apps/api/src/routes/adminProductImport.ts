@@ -199,7 +199,7 @@ adminProductImportRouter.post(
       });
       let photoDownloadStarted = false;
 
-      if (result.pendingImages > 0) {
+      if (result.pendingImages > 0 && env.PHOTO_DOWNLOAD_AUTO_START) {
         try {
           const job = await pendingImageJob.start({
             adminId: req.admin!.id,

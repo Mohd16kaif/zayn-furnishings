@@ -16,6 +16,7 @@
     "check:price-change": "node scripts/check-price-change.mjs",
     "check:e2e": "node scripts/check-e2e.mjs",
     "check:auto-photos": "node scripts/check-auto-photos.mjs",
+    "check:flexible-import": "node scripts/check-flexible-import.mjs",
     "check:photo-fit": "node scripts/check-photo-fit.mjs",
     "check:launch-basics": "node scripts/check-launch-basics.mjs",
     "audit:site": "node scripts/audit-site.mjs",

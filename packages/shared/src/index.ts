@@ -18,6 +18,7 @@ export * from "./adminDelivery";
 export * from "./adminDashboard";
 export * from "./deliveryEmails";
 export * from "./productImport";
+export * from "./flexibleImport";
 
 export const API_NAME = "zayn-furnishings-api";
 

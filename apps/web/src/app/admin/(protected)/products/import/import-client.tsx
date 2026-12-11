@@ -318,6 +318,12 @@ export function ImportProductsClient() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/products/import/flexible"
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+          >
+            Use flexible supplier mapping
+          </Link>
           <a
             href={TEMPLATE_HREF}
             download={TEMPLATE_FILENAME}

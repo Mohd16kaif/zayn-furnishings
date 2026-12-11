@@ -85,7 +85,7 @@ export class ProductImportRowError extends Error {
   }
 }
 
-type ParsedRecord = {
+export type ParsedRecord = {
   cells: string[];
   line: number;
 };
@@ -134,7 +134,10 @@ export function productImportFileHash(buffer: Buffer): string {
   return hashBuffer(buffer);
 }
 
-function parseCsvRecords(text: string): ParsedRecord[] {
+export function parseCsvRecords(
+  text: string,
+  delimiter = ",",
+): ParsedRecord[] {
   const records: ParsedRecord[] = [];
   let cells: string[] = [];
   let cell = "";
@@ -171,7 +174,7 @@ function parseCsvRecords(text: string): ParsedRecord[] {
       continue;
     }
 
-    if (character === ",") {
+    if (character === delimiter) {
       cells.push(cell);
       cell = "";
       cellStarted = false;
@@ -213,12 +216,25 @@ function isBlankRecord(record: ParsedRecord): boolean {
   return record.cells.every((cell) => cell.trim() === "");
 }
 
-export function parseProductImportCsv(buffer: Buffer): {
+export function parseProductImportCsv(
+  buffer: Buffer,
+  options: {
+    maxBytes?: number;
+    maxRows?: number;
+    includeBlankRows?: boolean;
+  } = {},
+): {
   records: Array<{ line: number; values: Record<string, string> }>;
   warnings: string[];
 } {
-  if (buffer.length > PRODUCT_IMPORT_MAX_BYTES) {
-    throw new HttpError(413, "The CSV must be 5 MB or smaller.");
+  const maxBytes = options.maxBytes ?? PRODUCT_IMPORT_MAX_BYTES;
+  const maxRows = options.maxRows ?? PRODUCT_IMPORT_MAX_ROWS;
+
+  if (buffer.length > maxBytes) {
+    throw new HttpError(
+      413,
+      `The CSV must be ${Math.round(maxBytes / (1024 * 1024))} MB or smaller.`,
+    );
   }
 
   let text: string;
@@ -274,16 +290,20 @@ export function parseProductImportCsv(buffer: Buffer): {
 
   const dataRecords = records
     .slice(headerIndex + 1)
-    .filter((record) => !isBlankRecord(record));
+    .filter(
+      (record) =>
+        options.includeBlankRows === true ||
+        !isBlankRecord(record),
+    );
 
   if (dataRecords.length === 0) {
     throw new HttpError(400, "The CSV has no product rows.");
   }
 
-  if (dataRecords.length > PRODUCT_IMPORT_MAX_ROWS) {
+  if (dataRecords.length > maxRows) {
     throw new HttpError(
       400,
-      `The CSV can have at most ${PRODUCT_IMPORT_MAX_ROWS} product rows.`,
+      `The CSV can have at most ${maxRows} product rows.`,
     );
   }
 
@@ -482,9 +502,18 @@ function parseDimension(
 export async function previewProductImport(
   executor: Executor,
   buffer: Buffer,
-  options: { allowHttpImageUrls?: boolean } = {},
+  options: {
+    allowHttpImageUrls?: boolean;
+    maxBytes?: number;
+    maxRows?: number;
+    includeBlankRows?: boolean;
+  } = {},
 ): Promise<ProductImportPreview> {
-  const parsed = parseProductImportCsv(buffer);
+  const parsed = parseProductImportCsv(buffer, {
+    maxBytes: options.maxBytes,
+    maxRows: options.maxRows,
+    includeBlankRows: options.includeBlankRows,
+  });
   const existingSkuRows = await executor
     .select({ sku: products.sku })
     .from(products);
@@ -715,6 +744,9 @@ export async function applyProductImport(
     previewToken: string;
     secret: string;
     allowHttpImageUrls?: boolean;
+    maxBytes?: number;
+    maxRows?: number;
+    includeBlankRows?: boolean;
     now?: Date;
   },
 ): Promise<ApplyProductImportResult> {
@@ -741,6 +773,9 @@ export async function applyProductImport(
   return database.transaction(async (tx) => {
     const preview = await previewProductImport(tx, options.buffer, {
       allowHttpImageUrls: options.allowHttpImageUrls,
+      maxBytes: options.maxBytes,
+      maxRows: options.maxRows,
+      includeBlankRows: options.includeBlankRows,
     });
     const errorRows = preview.rows.filter(
       (row) => row.status === "error",
@@ -758,8 +793,19 @@ export async function applyProductImport(
       name: string;
       sku: string | null;
     }> = [];
+    const APPLY_CHUNK_SIZE = 250;
 
-    for (const row of createRows) {
+    for (
+      let chunkStart = 0;
+      chunkStart < createRows.length;
+      chunkStart += APPLY_CHUNK_SIZE
+    ) {
+      const chunk = createRows.slice(
+        chunkStart,
+        chunkStart + APPLY_CHUNK_SIZE,
+      );
+
+      for (const row of chunk) {
       const values = row.values!;
       const slug = await uniqueProductSlug(
         tx,
@@ -830,6 +876,11 @@ export async function applyProductImport(
           ],
         },
       });
+      }
+
+      if (chunkStart + APPLY_CHUNK_SIZE < createRows.length) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
     }
 
     await writeAudit(tx, {
