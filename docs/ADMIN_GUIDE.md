@@ -29,11 +29,15 @@ Rules:
   is skipped. The tool does not silently change the sale price.
 - A sale-price change needs an existing sale price. Products without one are
   skipped.
-- A single change can affect at most **500 products**. Narrow the category or
-  status if the preview says there are too many.
+- A single change can affect at most **5,000 products**. Above **500**
+  products, type **CHANGE** in the confirmation dialog before applying.
 - A preview is valid for **15 minutes**. If someone edits a product after the
   preview, applying returns a message asking you to preview again. The panel
   refreshes the preview for you.
+
+Large previews show the number of products affected, the number skipped (with
+how many have a $0.00 price), the total change, and a sample of 10 rows with
+old and new prices.
 
 Rounding examples:
 
@@ -53,3 +57,20 @@ Undo:
 
 Bulk price changes never change past orders or order totals. Each apply and
 undo is recorded in the audit log.
+
+## Publish all ready products (owner only)
+
+On **Products**, the owner can click **Publish all ready products**. The dialog
+counts draft products and splits the ones that are not ready by reason: no
+price, no photo, no category. A product is ready when it is a draft, has a
+price of at least **$1.00**, has at least one photo, and has a category.
+
+- By default only ready products are published.
+- The optional **Also publish products without photos** checkbox also
+  publishes drafts that have a price and a category but no photo. Placeholders
+  show on the storefront for those products.
+- Above **25** products, type **PUBLISH** in the confirmation dialog.
+- **Undo last bulk publish** moves exactly the products from the last bulk
+  publish batch back to draft. Above 25 products it also asks you to type
+  **PUBLISH**.
+- Each publish and undo is recorded in the audit log with the product ids.

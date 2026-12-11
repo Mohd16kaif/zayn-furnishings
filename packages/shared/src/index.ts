@@ -5,6 +5,7 @@ export * from "./delivery";
 export * from "./deliveryArea";
 export * from "./pricing";
 export * from "./bulkPriceChange";
+export * from "./bulkPublish";
 export * from "./phone";
 export * from "./tokens";
 export * from "./zipCoverage";

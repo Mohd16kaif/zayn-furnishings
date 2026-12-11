@@ -633,3 +633,35 @@ export type AdminPriceChangeUndoResult = {
     reason: string;
   }>;
 };
+
+export type AdminBulkPublishCounts = {
+  draft_total: number;
+  ready: number;
+  not_ready: number;
+  missing_price: number;
+  missing_image: number;
+  missing_category: number;
+  ready_without_photo: number;
+};
+
+export type AdminBulkPublishBatch = {
+  id: string;
+  product_count: number;
+  created_at: string;
+  undone: boolean;
+};
+
+export type AdminBulkPublishPreview = {
+  counts: AdminBulkPublishCounts;
+  last_batch: AdminBulkPublishBatch | null;
+};
+
+export type AdminBulkPublishApplied = {
+  batch_id: string;
+  published_count: number;
+};
+
+export type AdminBulkPublishUndoResult = {
+  batch_id: string;
+  restored_count: number;
+};

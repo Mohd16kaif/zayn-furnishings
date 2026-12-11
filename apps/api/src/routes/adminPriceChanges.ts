@@ -67,6 +67,7 @@ const applySchema = z
       .string()
       .trim()
       .min(1, "Preview the change again before applying."),
+    confirmation: z.string().trim().max(40).optional(),
   })
   .strict();
 
@@ -133,6 +134,7 @@ adminPriceChangesRouter.post(
         params: parsed.data.params,
         previewToken: parsed.data.preview_token,
         secret: env.ADMIN_AUTH_SECRET,
+        confirmation: parsed.data.confirmation,
       });
 
       res.json({

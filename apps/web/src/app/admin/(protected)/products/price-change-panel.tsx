@@ -17,6 +17,11 @@ import {
   type AdminPriceChangeSummary,
   type AdminPriceChangeUndoResult,
 } from "@/lib/adminApi";
+import {
+  BULK_PRICE_CONFIRM_THRESHOLD,
+  BULK_PRICE_CONFIRM_WORD,
+  BULK_PRICE_MAX_PRODUCTS,
+} from "@zayn/shared";
 import { dollarsToCents } from "@/lib/adminMoney";
 import {
   formatCents,
@@ -423,6 +428,9 @@ export function PriceChangePanel({
           json: {
             params: previewParams,
             preview_token: preview.preview_token,
+            ...(preview.counts.ok > BULK_PRICE_CONFIRM_THRESHOLD
+              ? { confirmation: BULK_PRICE_CONFIRM_WORD }
+              : {}),
           },
         },
       );
@@ -525,6 +533,18 @@ export function PriceChangePanel({
   ];
   const roundingHint =
     ROUNDING_OPTIONS.find((option) => option.value === rounding)?.hint ?? "";
+  const largePreview =
+    (preview?.counts.ok ?? 0) > BULK_PRICE_CONFIRM_THRESHOLD;
+  const priceZeroSkipped = preview
+    ? preview.rows.filter(
+        (row) => row.status === "blocked" && row.old_price_cents === 0,
+      ).length
+    : 0;
+  const displayRows = preview
+    ? largePreview
+      ? preview.rows.filter((row) => row.status === "ok").slice(0, 10)
+      : preview.rows
+    : [];
 
   return (
     <div className="zf-admin-dialog-overlay">
@@ -758,8 +778,10 @@ export function PriceChangePanel({
 
               <div className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-xs leading-5 text-stone-600">
                 Prices must be at least $1.00 and no more than $1,000,000.00.
-                A sale price must stay below the regular price. Up to 500
-                products can change in one batch.
+                A sale price must stay below the regular price. Up to{" "}
+                {BULK_PRICE_MAX_PRODUCTS.toLocaleString("en-US")} products can
+                change in one batch. Above {BULK_PRICE_CONFIRM_THRESHOLD}{" "}
+                changes, type {BULK_PRICE_CONFIRM_WORD} to confirm.
               </div>
 
               <div className="flex flex-wrap justify-between gap-2">
@@ -818,13 +840,57 @@ export function PriceChangePanel({
                 skipped.
               </p>
 
+              <div className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3">
+                <div className="grid gap-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                      Products affected
+                    </p>
+                    <p className="mt-1 text-lg font-semibold text-stone-900">
+                      {preview.counts.ok}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                      Skipped
+                    </p>
+                    <p className="mt-1 text-lg font-semibold text-stone-900">
+                      {preview.counts.blocked}
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-stone-500">
+                      {priceZeroSkipped} with a $0.00 price
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                      Total change
+                    </p>
+                    <p className="mt-1 text-lg font-semibold text-stone-900">
+                      {formatDifference(
+                        preview.totals.regularDifferenceCents,
+                      )}{" "}
+                      regular
+                    </p>
+                    {preview.totals.saleDifferenceCents !== 0 ? (
+                      <p className="mt-1 text-xs leading-5 text-stone-500">
+                        {formatDifference(
+                          preview.totals.saleDifferenceCents,
+                        )}{" "}
+                        sale
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
               {preview.counts.blocked > 0 ? (
                 <p
                   role="status"
                   className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
                 >
-                  Some products will be skipped. Review the reasons in the
-                  table before applying.
+                  {largePreview
+                    ? "Some products will be skipped. They are counted above; the sample table shows only products that will change."
+                    : "Some products will be skipped. Review the reasons in the table before applying."}
                 </p>
               ) : null}
 
@@ -833,6 +899,19 @@ export function PriceChangePanel({
                   Some products already match the new price, or have no sale
                   price to change.
                 </p>
+              ) : null}
+
+              {largePreview ? (
+                <div>
+                  <h3 className="text-sm font-semibold text-stone-900">
+                    Sample of 10 changes
+                  </h3>
+                  <p className="mt-1 text-xs leading-5 text-stone-500">
+                    Showing the first 10 of {preview.counts.ok} affected
+                    products with old and new prices. Skipped products are
+                    counted above.
+                  </p>
+                </div>
               ) : null}
 
               <div className="zf-admin-table-wrap overflow-x-auto rounded-lg border border-stone-200">
@@ -847,7 +926,7 @@ export function PriceChangePanel({
                     </tr>
                   </thead>
                   <tbody>
-                    {preview.rows.map((row) => {
+                    {displayRows.map((row) => {
                       const priceDifference =
                         row.new_price_cents - row.old_price_cents;
                       const saleDifference =
@@ -1086,6 +1165,15 @@ export function PriceChangePanel({
         }
         confirmLabel="Apply new prices"
         busy={busy}
+        typedConfirmation={
+          (preview?.counts.ok ?? 0) > BULK_PRICE_CONFIRM_THRESHOLD
+            ? {
+                word: BULK_PRICE_CONFIRM_WORD,
+                label: `Type ${BULK_PRICE_CONFIRM_WORD} to confirm`,
+                hint: `This batch changes ${preview?.counts.ok} products.`,
+              }
+            : undefined
+        }
         onCancel={() => setConfirmApplyOpen(false)}
         onConfirm={() => void applyNow()}
       />

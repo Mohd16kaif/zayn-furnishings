@@ -13,6 +13,7 @@ import { adminCategoriesRouter } from "./routes/adminCategories";
 import { adminContentRouter } from "./routes/adminContent";
 import { adminDashboardRouter } from "./routes/adminDashboard";
 import { adminDeliveryZonesRouter } from "./routes/adminDeliveryZones";
+import { adminBulkPublishRouter } from "./routes/adminBulkPublish";
 import { adminOrdersRouter } from "./routes/adminOrders";
 import { adminPriceChangesRouter } from "./routes/adminPriceChanges";
 import { adminProductImportRouter } from "./routes/adminProductImport";
@@ -73,6 +74,7 @@ app.use("/admin", adminDeliveryZonesRouter);
 app.use("/admin", adminOrdersRouter);
 app.use("/admin", adminDashboardRouter);
 app.use("/admin", adminProductImportRouter);
+app.use("/admin/products/bulk-publish", adminBulkPublishRouter);
 app.use("/admin", adminProductsRouter);
 app.use("/admin", adminPriceChangesRouter);
 

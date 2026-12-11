@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   inserts: [] as Array<{ table: unknown; values: unknown }>,
   updates: [] as Array<{ table: unknown; values: Row }>,
   writes: 0,
+  executes: 0,
 }));
 
 vi.mock("../src/config/env", () => ({
@@ -178,7 +179,9 @@ vi.mock("../src/db/client", async () => {
     update: (table: unknown) => updateBuilder(table),
     transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
       callback(db),
-    execute: async () => undefined,
+    execute: async () => {
+      state.executes += 1;
+    },
   };
 
   return { db, connection: null };
@@ -253,6 +256,7 @@ beforeEach(async () => {
   state.inserts.length = 0;
   state.updates.length = 0;
   state.writes = 0;
+  state.executes = 0;
 
   const app = express();
   app.use(express.json());
@@ -299,11 +303,16 @@ async function preview(
 async function apply(
   params: PriceChangeParamsInput,
   previewToken: string,
+  confirmation?: string,
 ) {
   return fetch(`${baseUrl}/admin/price-changes/apply`, {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({ params, preview_token: previewToken }),
+    body: JSON.stringify({
+      params,
+      preview_token: previewToken,
+      ...(confirmation ? { confirmation } : {}),
+    }),
   });
 }
 
@@ -407,9 +416,7 @@ describe("admin price change preview and apply", () => {
     expect(response.status).toBe(200);
     expect(body.item_count).toBe(2);
     expect(body.counts).toEqual({ ok: 2, unchanged: 0, blocked: 0 });
-    expect(
-      state.updates.filter((entry) => entry.values.priceCents !== undefined),
-    ).toHaveLength(2);
+    expect(state.executes).toBe(1);
     expect(state.inserts).toHaveLength(3);
     expect(state.inserts[1].values).toEqual([
       expect.objectContaining({
@@ -474,8 +481,8 @@ describe("admin price change preview and apply", () => {
     expect(state.writes).toBe(0);
   });
 
-  it("rejects more than 500 products", async () => {
-    const rows = Array.from({ length: 501 }, (_, index) =>
+  it("rejects more than 5000 products", async () => {
+    const rows = Array.from({ length: 5001 }, (_, index) =>
       productRow(`p${index}`, 1000),
     );
     state.selectResults.push(rows);
@@ -484,7 +491,28 @@ describe("admin price change preview and apply", () => {
     const body = (await response.json()) as { error: string };
 
     expect(response.status).toBe(400);
-    expect(body.error).toContain("more than 500 products");
+    expect(body.error).toContain("more than 5000 products");
+  });
+
+  it("requires the CHANGE confirmation above 500 products", async () => {
+    const rows = Array.from({ length: 501 }, (_, index) =>
+      productRow(`p${index}`, 1000),
+    );
+    const token = await previewToken(PARAMS, rows);
+
+    state.selectResults.push(rows);
+    const blocked = await apply(PARAMS, token);
+    const blockedBody = (await blocked.json()) as { error: string };
+
+    expect(blocked.status).toBe(400);
+    expect(blockedBody.error).toContain("Type CHANGE to confirm");
+
+    state.selectResults.push(rows);
+    const applied = await apply(PARAMS, token, "CHANGE");
+    const appliedBody = (await applied.json()) as { item_count: number };
+
+    expect(applied.status).toBe(200);
+    expect(appliedBody.item_count).toBe(501);
   });
 
   it("previews all rows blocked below the minimum and refuses to apply", async () => {
@@ -558,15 +586,7 @@ describe("admin price change preview and apply", () => {
     expect(response.status).toBe(200);
     expect(body.item_count).toBe(1);
     expect(body.counts).toEqual({ ok: 1, unchanged: 0, blocked: 1 });
-    expect(
-      state.updates.filter(
-        (entry) => entry.values.priceCents !== undefined,
-      ),
-    ).toEqual([
-      expect.objectContaining({
-        values: { priceCents: 950, salePriceCents: null },
-      }),
-    ]);
+    expect(state.executes).toBe(1);
     expect(state.inserts[1].values).toEqual([
       expect.objectContaining({
         productId: "p1",
@@ -729,11 +749,9 @@ describe("admin price change undo", () => {
       product_id: "p2",
       reason: "Changed since the price change.",
     });
+    expect(state.executes).toBe(1);
     expect(state.updates).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          values: { priceCents: 1000, salePriceCents: null },
-        }),
         expect.objectContaining({
           values: expect.objectContaining({
             undoneByAdminUserId: "admin-1",

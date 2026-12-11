@@ -20,7 +20,9 @@ export const BULK_PRICE_MIN_CENTS = 100;
 export const BULK_PRICE_MAX_CENTS = 100_000_000;
 export const BULK_PRICE_PERCENT_MIN = 0.01;
 export const BULK_PRICE_PERCENT_MAX = 90;
-export const BULK_PRICE_MAX_PRODUCTS = 500;
+export const BULK_PRICE_MAX_PRODUCTS = 5000;
+export const BULK_PRICE_CONFIRM_THRESHOLD = 500;
+export const BULK_PRICE_CONFIRM_WORD = "CHANGE";
 
 export type BulkPriceChangeScope =
   | { type: "all" }

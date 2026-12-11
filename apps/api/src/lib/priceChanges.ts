@@ -5,11 +5,14 @@ import {
   eq,
   inArray,
   isNull,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
+  BULK_PRICE_CONFIRM_THRESHOLD,
+  BULK_PRICE_CONFIRM_WORD,
   BULK_PRICE_MAX_CENTS,
   BULK_PRICE_MAX_PRODUCTS,
   BULK_PRICE_PERCENT_MAX,
@@ -232,6 +235,49 @@ async function loadProducts(
   }));
 }
 
+const PRICE_WRITE_CHUNK_SIZE = 400;
+
+type PriceWriteRow = {
+  productId: string;
+  priceCents: number;
+  salePriceCents: number | null;
+};
+
+/**
+ * Writes prices in a few large statements instead of one round trip per row,
+ * so a 5,000-product batch stays well inside the request and database limits.
+ */
+async function writePriceRows(
+  executor: Executor,
+  rows: PriceWriteRow[],
+): Promise<void> {
+  for (
+    let start = 0;
+    start < rows.length;
+    start += PRICE_WRITE_CHUNK_SIZE
+  ) {
+    const chunk = rows.slice(start, start + PRICE_WRITE_CHUNK_SIZE);
+    const values = sql.join(
+      chunk.map(
+        (row) =>
+          sql`(${row.productId}::uuid, ${row.priceCents}::integer, ${row.salePriceCents}::integer)`,
+      ),
+      sql`, `,
+    );
+
+    await executor.execute(sql`
+      update ${products}
+      set
+        price_cents = v.price_cents,
+        sale_price_cents = v.sale_price_cents
+      from (
+        values ${values}
+      ) as v(product_id, price_cents, sale_price_cents)
+      where ${products.id} = v.product_id
+    `);
+  }
+}
+
 export async function previewPriceChange(
   executor: Executor,
   input: PriceChangeParamsInput,
@@ -269,6 +315,7 @@ export async function applyPriceChange(
     params: PriceChangeParamsInput;
     previewToken: string;
     secret: string;
+    confirmation?: string;
     now?: Date;
   },
 ): Promise<ApplyPriceChangeResult> {
@@ -309,15 +356,24 @@ export async function applyPriceChange(
       );
     }
 
-    for (const row of okRows) {
-      await tx
-        .update(products)
-        .set({
-          priceCents: row.newPrice,
-          salePriceCents: row.newSale,
-        })
-        .where(eq(products.id, row.productId));
+    if (
+      okRows.length > BULK_PRICE_CONFIRM_THRESHOLD &&
+      options.confirmation !== BULK_PRICE_CONFIRM_WORD
+    ) {
+      throw new HttpError(
+        400,
+        `This change affects ${okRows.length} products. Type ${BULK_PRICE_CONFIRM_WORD} to confirm.`,
+      );
     }
+
+    await writePriceRows(
+      tx,
+      okRows.map((row) => ({
+        productId: row.productId,
+        priceCents: row.newPrice,
+        salePriceCents: row.newSale,
+      })),
+    );
 
     const storedParams = toStoredParams(options.params, normalized);
     const [batch] = await tx
@@ -414,7 +470,7 @@ export async function undoPriceChangeBatch(
       productRows.map((product) => [product.id, product]),
     );
     const skipped: UndoPriceChangeResult["skipped"] = [];
-    let restored = 0;
+    const toRestore: PriceWriteRow[] = [];
 
     for (const item of items) {
       const product = productsById.get(item.productId);
@@ -440,15 +496,15 @@ export async function undoPriceChangeBatch(
         continue;
       }
 
-      await tx
-        .update(products)
-        .set({
-          priceCents: item.oldPriceCents,
-          salePriceCents: item.oldSalePriceCents,
-        })
-        .where(eq(products.id, item.productId));
-      restored += 1;
+      toRestore.push({
+        productId: item.productId,
+        priceCents: item.oldPriceCents,
+        salePriceCents: item.oldSalePriceCents,
+      });
     }
+
+    await writePriceRows(tx, toRestore);
+    const restored = toRestore.length;
 
     const [undone] = await tx
       .update(priceChangeBatches)

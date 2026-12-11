@@ -28,6 +28,7 @@ import { revalidateStorefront } from "@/lib/actions/revalidateStorefront";
 import { applyItemPatch, restoreItemSnapshot } from "@/lib/optimistic";
 import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import { PriceChangePanel } from "./price-change-panel";
+import { PublishAllDialog } from "./publish-all-dialog";
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -79,6 +80,7 @@ export function ProductsClient() {
     useState<AdminProduct | null>(null);
   const [role, setRole] = useState<AdminMe["role"] | null>(null);
   const [pricePanelOpen, setPricePanelOpen] = useState(false);
+  const [publishPanelOpen, setPublishPanelOpen] = useState(false);
   const inFlight = useInFlightGuard();
   const { toasts, showToast, dismissToast } = useAdminToast();
 
@@ -473,6 +475,13 @@ export function ProductsClient() {
               >
                 Change prices
               </button>
+              <button
+                type="button"
+                onClick={() => setPublishPanelOpen(true)}
+                className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+              >
+                Publish all ready products
+              </button>
             </>
           ) : null}
           <Link
@@ -861,6 +870,16 @@ export function ProductsClient() {
           open
           categories={categories}
           onClose={() => setPricePanelOpen(false)}
+          onChanged={() => {
+            void loadProducts();
+          }}
+        />
+      ) : null}
+
+      {publishPanelOpen ? (
+        <PublishAllDialog
+          open
+          onClose={() => setPublishPanelOpen(false)}
           onChanged={() => {
             void loadProducts();
           }}
