@@ -194,6 +194,54 @@ export type AdminProductImportResult = {
   warnings: string[];
   rows: AdminProductImportRow[];
   file_hash: string;
+  pending_images: number;
+  photo_download_started: boolean;
+};
+
+export type AdminPhotoFailureReason =
+  | "too_large"
+  | "not_an_image"
+  | "not_found"
+  | "timeout"
+  | "low_disk"
+  | "other";
+
+export type AdminPhotoJob = {
+  running: boolean;
+  started_at: string | null;
+  finished_at: string | null;
+  started_by: string | null;
+  total_products: number;
+  processed_products: number;
+  images_saved: number;
+  failures: number;
+  stopped: "low-disk" | null;
+  last_error: string | null;
+  queued: boolean;
+};
+
+export type AdminPhotoStatus = {
+  products_with_photos: number;
+  products_waiting: number;
+  products_without_image_link: number;
+  failures_by_reason: Partial<
+    Record<AdminPhotoFailureReason, number>
+  >;
+  failed_retriable: number;
+  job: AdminPhotoJob;
+};
+
+export type AdminPhotoFailure = {
+  sku: string | null;
+  name: string;
+  reason: AdminPhotoFailureReason | null;
+  message: string | null;
+  failed_at: string | null;
+  retriable: boolean;
+};
+
+export type AdminPhotoFailureList = {
+  items: AdminPhotoFailure[];
 };
 
 export type AdminOrderStatus = OrderStatus;

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEFAULT_FOCAL_X, DEFAULT_FOCAL_Y } from "./focalPoints";
 import {
+  DEFAULT_LARGE_FILE_BYTES,
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_MAX_BYTES,
   DEFAULT_REQUEST_DELAY_MS,
@@ -19,7 +20,69 @@ import { detectImageType, processImage } from "./imagePipeline";
 
 export const MAX_IMAGES_PER_PRODUCT = 4;
 export const DEFAULT_CONCURRENCY = 3;
+export const IMAGE_FAILURE_CODES = [
+  "too_large",
+  "not_an_image",
+  "not_found",
+  "timeout",
+  "low_disk",
+  "other",
+] as const;
+export type ImageDownloadFailureCode =
+  (typeof IMAGE_FAILURE_CODES)[number];
 const PROGRESS_EVERY = 25;
+
+export function isRetriableImageFailureCode(
+  code: string | null | undefined,
+): boolean {
+  return code === "timeout" || code === "low_disk" || code === "other";
+}
+
+export function classifyImageFailure(
+  error: unknown,
+): ImageDownloadFailureCode {
+  if (error instanceof LowDiskSpaceError) {
+    return "low_disk";
+  }
+
+  const message = errorMessage(error).toLowerCase();
+
+  if (
+    message.includes("larger than") ||
+    message.includes("pixel limit") ||
+    message.includes("too many pixels") ||
+    message.includes("megapixel")
+  ) {
+    return "too_large";
+  }
+
+  if (
+    message.includes("timed out") ||
+    message.includes("timeout") ||
+    message.includes("etimedout") ||
+    message.includes("econnreset")
+  ) {
+    return "timeout";
+  }
+
+  if (
+    error instanceof ImageDownloadError &&
+    error.status === 404
+  ) {
+    return "not_found";
+  }
+
+  if (
+    message.includes("content-type") ||
+    message.includes("not a jpg") ||
+    message.includes("not an image") ||
+    message.includes("could not be decoded")
+  ) {
+    return "not_an_image";
+  }
+
+  return "other";
+}
 
 export type PendingImageProduct = {
   id: string;
@@ -32,12 +95,21 @@ export type PendingImageRepository = {
   listProducts(options: {
     limit?: number;
     sku?: string;
+    productIds?: readonly string[];
+    skipFailed?: boolean;
   }): Promise<PendingImageProduct[]>;
   saveImages(input: {
     productId: string;
     productName: string;
     images: Array<{ path: string; url: string }>;
   }): Promise<boolean>;
+  markFailure?(input: {
+    productId: string;
+    code: ImageDownloadFailureCode;
+    message: string;
+    failedAt: Date;
+  }): Promise<void>;
+  clearFailure?(productId: string): Promise<void>;
 };
 
 export type ProductImageWriter = {
@@ -52,6 +124,16 @@ export type PendingImageFailure = {
   sku: string;
   url: string;
   reason: string;
+  code: ImageDownloadFailureCode;
+};
+
+export type PendingImageProductResult = {
+  productId: string;
+  sku: string;
+  done: boolean;
+  images: number;
+  failures: PendingImageFailure[];
+  lowDisk: boolean;
 };
 
 export type PendingImageTiming = {
@@ -83,16 +165,21 @@ export type PendingImageRunOptions = {
   dryRun?: boolean;
   limit?: number;
   sku?: string;
+  productIds?: readonly string[];
+  skipFailed?: boolean;
   allowHosts?: readonly string[];
   concurrency?: number;
   timeoutMs?: number;
   maxBytes?: number;
+  largeFileBytes?: number;
   maxAttempts?: number;
   retryDelayMs?: number;
   delayMs?: number;
   logger?: (line: string) => void;
   verbose?: boolean;
   cacheRootDir?: string;
+  onStarted?: (totalProducts: number) => void;
+  onProductFinished?: (result: PendingImageProductResult) => void;
   transport?: {
     allowHttpForTests?: boolean;
     allowPrivateAddressesForTests?: boolean;
@@ -104,6 +191,33 @@ export class LowDiskSpaceError extends Error {
     super(message);
     this.name = "LowDiskSpaceError";
   }
+}
+
+class SerialGate {
+  private tail: Promise<void> = Promise.resolve();
+
+  run<T>(work: () => Promise<T>): Promise<T> {
+    const previous = this.tail;
+    let release: () => void = () => undefined;
+
+    this.tail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    return previous.then(async () => {
+      try {
+        return await work();
+      } finally {
+        release();
+      }
+    });
+  }
+}
+
+export function createSerialGate(): {
+  run<T>(work: () => Promise<T>): Promise<T>;
+} {
+  return new SerialGate();
 }
 
 export function buildProductImageRows(
@@ -266,12 +380,15 @@ async function processProduct(
       | "concurrency"
       | "timeoutMs"
       | "maxBytes"
+      | "largeFileBytes"
       | "maxAttempts"
       | "retryDelayMs"
       | "delayMs"
     >
   > &
-    Pick<PendingImageRunOptions, "verbose" | "transport">,
+    Pick<PendingImageRunOptions, "verbose" | "transport"> & {
+      largeFileGate: SerialGate;
+    },
   writer: ProductImageWriter,
   repository: PendingImageRepository,
   cache: UrlImageCache,
@@ -298,6 +415,7 @@ async function processProduct(
       sku: product.sku,
       url: urls[0],
       reason: `product has ${urls.length} pending URLs; the maximum is ${MAX_IMAGES_PER_PRODUCT}`,
+      code: "other",
     });
     return outcome;
   }
@@ -333,20 +451,38 @@ async function processProduct(
             );
           }
 
-          try {
-            return await processImage(bytes);
-          } catch {
-            throw new ImageDownloadError(
-              "image could not be decoded",
-              { retryable: false },
-            );
-          }
+          const processBytes = async (): Promise<Buffer> => {
+            try {
+              return await processImage(bytes);
+            } catch (error) {
+              if (
+                /pixel limit|too many pixels|megapixel/i.test(
+                  errorMessage(error),
+                )
+              ) {
+                throw new ImageDownloadError(
+                  "image exceeds the 100 megapixel limit",
+                  { retryable: false },
+                );
+              }
+
+              throw new ImageDownloadError(
+                "image could not be decoded",
+                { retryable: false },
+              );
+            }
+          };
+
+          return bytes.length > options.largeFileBytes
+            ? options.largeFileGate.run(processBytes)
+            : processBytes();
         });
       } catch (error) {
         outcome.failures.push({
           sku: product.sku,
           url: rawUrl,
           reason: errorMessage(error),
+          code: classifyImageFailure(error),
         });
         break;
       }
@@ -389,6 +525,7 @@ async function processProduct(
             sku: product.sku,
             url: rawUrl,
             reason: "stopped: media disk is below MEDIA_MIN_FREE_MB",
+            code: "low_disk",
           });
           outcome.lowDisk = true;
           break;
@@ -398,6 +535,7 @@ async function processProduct(
           sku: product.sku,
           url: rawUrl,
           reason: `save failed: ${errorMessage(error)}`,
+          code: "other",
         });
         break;
       }
@@ -420,6 +558,7 @@ async function processProduct(
         sku: product.sku,
         url: urls[0],
         reason: "product already has images; skipped",
+        code: "other",
       });
     }
   } catch (error) {
@@ -427,6 +566,7 @@ async function processProduct(
       sku: product.sku,
       url: urls[0],
       reason: errorMessage(error),
+      code: classifyImageFailure(error),
     });
   }
 
@@ -453,10 +593,17 @@ export async function runPendingImageDownload(
   const startedAt = Date.now();
   const logger = options.logger ?? (() => undefined);
   const dryRun = options.dryRun === true;
-  const candidates = await options.repository.listProducts({
+  let candidates = await options.repository.listProducts({
     limit: options.limit,
     sku: options.sku,
+    productIds: options.productIds,
+    skipFailed: options.skipFailed,
   });
+
+  if (options.productIds) {
+    const wanted = new Set(options.productIds);
+    candidates = candidates.filter((product) => wanted.has(product.id));
+  }
 
   const pendingUrls = candidates.flatMap(
     (product) => product.pendingImageUrls ?? [],
@@ -503,6 +650,8 @@ export async function runPendingImageDownload(
     }`,
   );
 
+  options.onStarted?.(candidates.length);
+
   if (dryRun) {
     for (const product of candidates) {
       const urls = (product.pendingImageUrls ?? []).filter(Boolean);
@@ -532,6 +681,7 @@ export async function runPendingImageDownload(
             sku: product.sku,
             url,
             reason: errorMessage(error),
+            code: classifyImageFailure(error),
           });
           logger(
             `Would fail ${product.sku} ${safeUrlLabel(url)}: ${errorMessage(error)}`,
@@ -552,6 +702,9 @@ export async function runPendingImageDownload(
     ),
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     maxBytes: options.maxBytes ?? DEFAULT_MAX_BYTES,
+    largeFileBytes:
+      options.largeFileBytes ?? DEFAULT_LARGE_FILE_BYTES,
+    largeFileGate: new SerialGate(),
     maxAttempts: options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
     retryDelayMs:
       options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
@@ -590,6 +743,34 @@ export async function runPendingImageDownload(
       summary.imagesSaved += outcome.images;
       summary.bytesWritten += outcome.bytes;
 
+      const failure = outcome.failures[0];
+
+      try {
+        if (failure && !outcome.done) {
+          await options.repository.markFailure?.({
+            productId: queue[index].id,
+            code: failure.code,
+            message: failure.reason.slice(0, 500),
+            failedAt: new Date(),
+          });
+        } else {
+          await options.repository.clearFailure?.(queue[index].id);
+        }
+      } catch (error) {
+        logger(
+          `Could not record the photo failure for ${queue[index].sku}: ${errorMessage(error)}`,
+        );
+      }
+
+      options.onProductFinished?.({
+        productId: queue[index].id,
+        sku: queue[index].sku,
+        done: outcome.done,
+        images: outcome.images,
+        failures: outcome.failures,
+        lowDisk: outcome.lowDisk,
+      });
+
       if (outcome.done) {
         summary.productsDone += 1;
       } else if (outcome.lowDisk) {
@@ -609,8 +790,6 @@ export async function runPendingImageDownload(
             `(${summary.imagesSaved} images saved)`,
         );
       }
-
-      const failure = outcome.failures[0];
 
       if (failure && !outcome.done) {
         logger(

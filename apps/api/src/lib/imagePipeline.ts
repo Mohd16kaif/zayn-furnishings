@@ -11,6 +11,10 @@ import {
 } from "./mediaStorage";
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+export const MAX_IMAGE_PIXELS = 100_000_000;
+
+sharp.concurrency(1);
+sharp.cache(false);
 
 export type DetectedImageType = "jpeg" | "png" | "webp";
 
@@ -75,7 +79,10 @@ export async function processImage(
         withoutEnlargement: true,
       };
 
-  return sharp(buffer, { failOn: "error" })
+  return sharp(buffer, {
+    failOn: "error",
+    limitInputPixels: MAX_IMAGE_PIXELS,
+  })
     .rotate()
     .resize(resize)
     .webp({ quality: 82 })

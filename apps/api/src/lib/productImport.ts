@@ -378,11 +378,15 @@ function parseKeyFeatures(
 
 function parseImageUrls(
   value: string,
+  allowHttpImageUrls = false,
 ): { ok: true; urls: string[] } | { ok: false; reason: string } {
   const urls = value
     .split("|")
     .map((url) => url.trim())
     .filter(Boolean);
+  const invalidMessage = allowHttpImageUrls
+    ? "Image URLs must be valid http or https URLs."
+    : "Image URLs must be valid https URLs.";
 
   if (urls.length > MAX_IMAGE_URLS) {
     return {
@@ -406,14 +410,18 @@ function parseImageUrls(
     } catch {
       return {
         ok: false,
-        reason: "Image URLs must be valid https URLs.",
+        reason: invalidMessage,
       };
     }
 
-    if (parsed.protocol !== "https:" || !parsed.hostname) {
+    const allowedProtocol =
+      parsed.protocol === "https:" ||
+      (allowHttpImageUrls && parsed.protocol === "http:");
+
+    if (!allowedProtocol || !parsed.hostname) {
       return {
         ok: false,
-        reason: "Image URLs must be valid https URLs.",
+        reason: invalidMessage,
       };
     }
   }
@@ -474,6 +482,7 @@ function parseDimension(
 export async function previewProductImport(
   executor: Executor,
   buffer: Buffer,
+  options: { allowHttpImageUrls?: boolean } = {},
 ): Promise<ProductImportPreview> {
   const parsed = parseProductImportCsv(buffer);
   const existingSkuRows = await executor
@@ -601,7 +610,10 @@ export async function previewProductImport(
       errors.push(assemblyRequired.reason);
     }
 
-    const imageUrls = parseImageUrls(values.image_urls ?? "");
+    const imageUrls = parseImageUrls(
+      values.image_urls ?? "",
+      options.allowHttpImageUrls === true,
+    );
 
     if (!imageUrls.ok) {
       errors.push(imageUrls.reason);
@@ -689,6 +701,7 @@ export type ApplyProductImportResult = {
   created: number;
   skipped: number;
   errors: number;
+  pendingImages: number;
   rows: ProductImportRow[];
   warnings: string[];
   fileHash: string;
@@ -701,6 +714,7 @@ export async function applyProductImport(
     buffer: Buffer;
     previewToken: string;
     secret: string;
+    allowHttpImageUrls?: boolean;
     now?: Date;
   },
 ): Promise<ApplyProductImportResult> {
@@ -725,7 +739,9 @@ export async function applyProductImport(
   }
 
   return database.transaction(async (tx) => {
-    const preview = await previewProductImport(tx, options.buffer);
+    const preview = await previewProductImport(tx, options.buffer, {
+      allowHttpImageUrls: options.allowHttpImageUrls,
+    });
     const errorRows = preview.rows.filter(
       (row) => row.status === "error",
     );
@@ -837,6 +853,9 @@ export async function applyProductImport(
       created: createRows.length,
       skipped: preview.totals.skip_existing_sku,
       errors: preview.totals.error,
+      pendingImages: createRows.filter(
+        (row) => (row.values?.imageUrls.length ?? 0) > 0,
+      ).length,
       rows: preview.rows,
       warnings: preview.warnings,
       fileHash,

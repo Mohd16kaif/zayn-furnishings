@@ -7,6 +7,7 @@ import {
   numeric,
   pgTable,
   text,
+  timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 import { categories } from "./categories";
@@ -44,6 +45,11 @@ export const products = pgTable(
     seoTitle: text("seo_title"),
     seoDescription: text("seo_description"),
     pendingImageUrls: text("pending_image_urls").array(),
+    imageDownloadFailureCode: text("image_download_failure_code"),
+    imageDownloadFailureMessage: text("image_download_failure_message"),
+    imageDownloadFailedAt: timestamp("image_download_failed_at", {
+      withTimezone: true,
+    }),
   },
   (table) => [
     check("products_stock_qty_non_negative", sql`${table.stockQty} >= 0`),
@@ -54,6 +60,9 @@ export const products = pgTable(
     index("products_category_id_idx").on(table.categoryId),
     index("products_status_idx").on(table.status),
     index("products_is_featured_idx").on(table.isFeatured),
+    index("products_image_download_failure_code_idx").on(
+      table.imageDownloadFailureCode,
+    ),
   ],
 );
 

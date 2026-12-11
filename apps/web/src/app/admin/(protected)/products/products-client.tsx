@@ -29,6 +29,7 @@ import { applyItemPatch, restoreItemSnapshot } from "@/lib/optimistic";
 import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import { PriceChangePanel } from "./price-change-panel";
 import { PublishAllDialog } from "./publish-all-dialog";
+import { PhotosPanel } from "./photos-panel";
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -70,6 +71,8 @@ export function ProductsClient() {
   const [status, setStatus] = useState("");
   const [lowStock, setLowStock] = useState(false);
   const [priceNeeded, setPriceNeeded] = useState(false);
+  const [noPhoto, setNoPhoto] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const [urlReady, setUrlReady] = useState(false);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">(
     "loading",
@@ -125,6 +128,14 @@ export function ProductsClient() {
 
       if (params.get("price_needed") === "true") {
         setPriceNeeded(true);
+      }
+
+      if (params.get("no_photo") === "true") {
+        setNoPhoto(true);
+      }
+
+      if (params.get("photo_failed") === "true") {
+        setPhotoFailed(true);
       }
 
       const statusParam = params.get("status");
@@ -195,6 +206,12 @@ export function ProductsClient() {
     if (priceNeeded) {
       params.set("price_needed", "true");
     }
+    if (noPhoto) {
+      params.set("no_photo", "true");
+    }
+    if (photoFailed) {
+      params.set("photo_failed", "true");
+    }
 
     try {
       const data = await adminFetch<ProductListResponse>(
@@ -211,7 +228,16 @@ export function ProductsClient() {
       );
       setLoadStatus("error");
     }
-  }, [page, search, categoryId, status, lowStock, priceNeeded]);
+  }, [
+    page,
+    search,
+    categoryId,
+    status,
+    lowStock,
+    priceNeeded,
+    noPhoto,
+    photoFailed,
+  ]);
 
   useEffect(() => {
     if (!urlReady) {
@@ -435,6 +461,8 @@ export function ProductsClient() {
     setStatus("");
     setLowStock(false);
     setPriceNeeded(false);
+    setNoPhoto(false);
+    setPhotoFailed(false);
     setPage(1);
   }
 
@@ -492,6 +520,8 @@ export function ProductsClient() {
           </Link>
         </div>
       </div>
+
+      {role === "owner" ? <PhotosPanel onChanged={loadProducts} /> : null}
 
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -582,6 +612,30 @@ export function ProductsClient() {
                 className="h-4 w-4 rounded border-stone-300"
               />
               Low stock only
+            </label>
+            <label className="flex items-center gap-2 text-sm text-stone-800">
+              <input
+                type="checkbox"
+                checked={noPhoto}
+                onChange={(event) => {
+                  setNoPhoto(event.target.checked);
+                  setPage(1);
+                }}
+                className="h-4 w-4 rounded border-stone-300"
+              />
+              No photo
+            </label>
+            <label className="flex items-center gap-2 text-sm text-stone-800">
+              <input
+                type="checkbox"
+                checked={photoFailed}
+                onChange={(event) => {
+                  setPhotoFailed(event.target.checked);
+                  setPage(1);
+                }}
+                className="h-4 w-4 rounded border-stone-300"
+              />
+              Photo failed
             </label>
             <button
               type="button"

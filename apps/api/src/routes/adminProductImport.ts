@@ -12,6 +12,7 @@ import {
   previewProductImport,
   type ProductImportRow,
 } from "../lib/productImport";
+import { pendingImageJob } from "../lib/pendingImageJob";
 import { signProductImportPreview } from "../lib/productImportToken";
 import {
   requireAdmin,
@@ -127,7 +128,11 @@ adminProductImportRouter.post(
     }
 
     try {
-      const preview = await previewProductImport(db, file.buffer);
+      const preview = await previewProductImport(db, file.buffer, {
+        allowHttpImageUrls:
+          env.APP_ENV === "development" &&
+          env.IMAGE_DOWNLOAD_ALLOW_LOCAL_HTTP,
+      });
       const previewToken = signProductImportPreview({
         fileHash: preview.fileHash,
         secret: env.ADMIN_AUTH_SECRET,
@@ -188,7 +193,27 @@ adminProductImportRouter.post(
         buffer: file.buffer,
         previewToken,
         secret: env.ADMIN_AUTH_SECRET,
+        allowHttpImageUrls:
+          env.APP_ENV === "development" &&
+          env.IMAGE_DOWNLOAD_ALLOW_LOCAL_HTTP,
       });
+      let photoDownloadStarted = false;
+
+      if (result.pendingImages > 0) {
+        try {
+          const job = await pendingImageJob.start({
+            adminId: req.admin!.id,
+            skipFailed: true,
+            queueIfRunning: true,
+          });
+          photoDownloadStarted = job.started;
+        } catch (error) {
+          console.error(
+            "Could not start the photo download job after import:",
+            error instanceof Error ? error.message : error,
+          );
+        }
+      }
 
       res.json({
         created: result.created,
@@ -197,6 +222,8 @@ adminProductImportRouter.post(
         warnings: result.warnings,
         rows: serializeImportRows(result.rows),
         file_hash: result.fileHash,
+        pending_images: result.pendingImages,
+        photo_download_started: photoDownloadStarted,
       });
     } catch (error) {
       if (error instanceof ProductImportRowError) {

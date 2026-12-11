@@ -6,6 +6,7 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
   max,
   or,
   sql,
@@ -163,6 +164,26 @@ const productQuerySchema = z.object({
       }
       return undefined;
     }, z.boolean().optional()),
+  no_photo: z
+    .preprocess((value) => {
+      if (value === "true" || value === true) {
+        return true;
+      }
+      if (value === "false" || value === false) {
+        return false;
+      }
+      return undefined;
+    }, z.boolean().optional()),
+  photo_failed: z
+    .preprocess((value) => {
+      if (value === "true" || value === true) {
+        return true;
+      }
+      if (value === "false" || value === false) {
+        return false;
+      }
+      return undefined;
+    }, z.boolean().optional()),
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -262,6 +283,8 @@ adminProductsRouter.get(
       status,
       low_stock,
       price_needed,
+      no_photo,
+      photo_failed,
       page,
       page_size,
     } = parsed.data;
@@ -304,6 +327,19 @@ adminProductsRouter.get(
             eq(products.priceCents, 0),
           )!,
         );
+      }
+
+      if (no_photo) {
+        conditions.push(
+          sql`not exists (
+            select 1 from ${productImages}
+            where ${productImages.productId} = ${products.id}
+          )`,
+        );
+      }
+
+      if (photo_failed) {
+        conditions.push(isNotNull(products.imageDownloadFailureCode));
       }
 
       const where = conditions.length > 0 ? and(...conditions) : undefined;

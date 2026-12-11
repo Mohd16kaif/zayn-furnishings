@@ -1,20 +1,27 @@
 import http from "node:http";
+import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
+import zlib from "node:zlib";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   LowDiskSpaceError,
   buildProductImageRows,
+  classifyImageFailure,
+  createSerialGate,
   runPendingImageDownload,
   type PendingImageProduct,
   type PendingImageRepository,
   type ProductImageWriter,
 } from "../src/lib/pendingImageDownloader";
+import { ImageDownloadError } from "../src/lib/imageDownload";
 
 let server: http.Server;
 let baseUrl: string;
 let pngA: Buffer;
 let pngB: Buffer;
+let largePng: Buffer;
+let bombPng: Buffer;
 const hits = new Map<string, number>();
 
 function hit(pathname: string): void {
@@ -139,6 +146,48 @@ function runOptions(
   };
 }
 
+function crc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+
+  for (const byte of buffer) {
+    crc ^= byte;
+
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+    }
+  }
+
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const typeBuffer = Buffer.from(type, "ascii");
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(
+    crc32(Buffer.concat([typeBuffer, data])),
+    0,
+  );
+
+  return Buffer.concat([length, typeBuffer, data, checksum]);
+}
+
+function megapixelBombPng(): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(12000, 0);
+  header.writeUInt32BE(9000, 4);
+  header[8] = 8;
+  header[9] = 2;
+
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", zlib.deflateSync(Buffer.alloc(3))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
 beforeAll(async () => {
   pngA = await sharp({
     create: {
@@ -162,6 +211,13 @@ beforeAll(async () => {
     .png()
     .toBuffer();
 
+  largePng = await sharp(randomBytes(2600 * 2600 * 3), {
+    raw: { width: 2600, height: 2600, channels: 3 },
+  })
+    .png({ compressionLevel: 6 })
+    .toBuffer();
+  bombPng = megapixelBombPng();
+
   server = http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
 
@@ -176,6 +232,36 @@ beforeAll(async () => {
     if (url.pathname === "/b.png") {
       response.writeHead(200, { "content-type": "image/png" });
       response.end(pngB);
+      return;
+    }
+
+    if (url.pathname === "/large.png") {
+      response.writeHead(200, {
+        "content-type": "image/png",
+        "content-length": String(largePng.length),
+      });
+      response.end(largePng);
+      return;
+    }
+
+    if (url.pathname === "/huge-45mb.png") {
+      response.writeHead(200, {
+        "content-type": "image/png",
+        "content-length": String(45 * 1024 * 1024),
+      });
+      response.end();
+      return;
+    }
+
+    if (url.pathname === "/bomb.png") {
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(bombPng);
+      return;
+    }
+
+    if (url.pathname === "/html") {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end("<html>not an image</html>");
       return;
     }
 
@@ -264,6 +350,122 @@ describe("runPendingImageDownload", () => {
     expect(imageSaves[0].path).not.toBe(imageSaves[1].path);
   });
 
+  it("downloads a 20 MB image", async () => {
+    expect(largePng.length).toBeGreaterThan(10 * 1024 * 1024);
+
+    const { repository, saves } = createRepository([
+      product("p1", "SKU-1", [`${baseUrl}/large.png`]),
+    ]);
+    const { writer } = createWriter();
+
+    const summary = await runPendingImageDownload(
+      runOptions(repository, writer),
+    );
+
+    expect(summary.productsDone).toBe(1);
+    expect(summary.productsFailed).toBe(0);
+    expect(summary.imagesSaved).toBe(1);
+    expect(saves).toHaveLength(1);
+  });
+
+  it("rejects a 45 MB image as too_large", async () => {
+    const { repository } = createRepository([
+      product("p1", "SKU-1", [`${baseUrl}/huge-45mb.png`]),
+    ]);
+    const { writer } = createWriter();
+
+    const summary = await runPendingImageDownload(
+      runOptions(repository, writer),
+    );
+
+    expect(summary.productsFailed).toBe(1);
+    expect(summary.failures[0]).toMatchObject({
+      code: "too_large",
+    });
+    expect(summary.failures[0].reason).toContain("larger than");
+  });
+
+  it("rejects a megapixel bomb as too_large", async () => {
+    const { repository } = createRepository([
+      product("p1", "SKU-1", [`${baseUrl}/bomb.png`]),
+    ]);
+    const { writer } = createWriter();
+
+    const summary = await runPendingImageDownload(
+      runOptions(repository, writer),
+    );
+
+    expect(summary.productsFailed).toBe(1);
+    expect(summary.failures[0]).toMatchObject({
+      code: "too_large",
+    });
+    expect(summary.failures[0].reason).toContain("100 megapixel");
+  });
+
+  it("rejects HTML content as not_an_image", async () => {
+    const { repository } = createRepository([
+      product("p1", "SKU-1", [`${baseUrl}/html`]),
+    ]);
+    const { writer } = createWriter();
+
+    const summary = await runPendingImageDownload(
+      runOptions(repository, writer),
+    );
+
+    expect(summary.productsFailed).toBe(1);
+    expect(summary.failures[0]).toMatchObject({
+      code: "not_an_image",
+    });
+  });
+
+  it("records not_found and does not retry the URL", async () => {
+    hits.delete("/missing.png");
+    const { repository } = createRepository([
+      product("p1", "SKU-1", [`${baseUrl}/missing.png`]),
+    ]);
+    const { writer } = createWriter();
+
+    const summary = await runPendingImageDownload(
+      runOptions(repository, writer),
+    );
+
+    expect(summary.failures[0]).toMatchObject({ code: "not_found" });
+    expect(hits.get("/missing.png")).toBe(1);
+  });
+
+  it("persists a failure code and clears it after a successful retry", async () => {
+    let urls = [`${baseUrl}/missing.png`];
+    const markFailure = vi.fn(async () => undefined);
+    const clearFailure = vi.fn(async () => undefined);
+    const repository: PendingImageRepository = {
+      async listProducts() {
+        return [product("p1", "SKU-1", urls)];
+      },
+      async saveImages() {
+        return true;
+      },
+      markFailure,
+      clearFailure,
+    };
+    const { writer } = createWriter();
+
+    await runPendingImageDownload(runOptions(repository, writer));
+
+    expect(markFailure).toHaveBeenCalledTimes(1);
+    expect(markFailure.mock.calls[0][0]).toMatchObject({
+      productId: "p1",
+      code: "not_found",
+    });
+
+    urls = [`${baseUrl}/a.png`];
+    const summary = await runPendingImageDownload(
+      runOptions(repository, writer),
+    );
+
+    expect(summary.productsDone).toBe(1);
+    expect(clearFailure).toHaveBeenCalledWith("p1");
+  });
+
   it("cleans up a partly saved product and can resume", async () => {
     const productRow = product("p1", "SKU-1", [
       `${baseUrl}/a.png`,
@@ -313,6 +515,7 @@ describe("runPendingImageDownload", () => {
 
     expect(summary.stopped).toBe("low-disk");
     expect(summary.productsDone).toBe(0);
+    expect(summary.failures[0]).toMatchObject({ code: "low_disk" });
     expect(summary.imagesSaved).toBe(0);
     expect(imageSaves).toHaveLength(0);
     expect(saves).toHaveLength(0);
@@ -372,6 +575,39 @@ describe("runPendingImageDownload", () => {
 
     expect(summary.productsConsidered).toBe(1);
     expect(summary.productsDone).toBe(1);
+  });
+});
+
+describe("classifyImageFailure", () => {
+  it("maps a timeout to the timeout code", () => {
+    expect(
+      classifyImageFailure(
+        new ImageDownloadError("download timed out", {
+          retryable: true,
+        }),
+      ),
+    ).toBe("timeout");
+  });
+});
+
+describe("createSerialGate", () => {
+  it("runs work one at a time", async () => {
+    const gate = createSerialGate();
+    let active = 0;
+    let maximum = 0;
+
+    async function task(): Promise<void> {
+      await gate.run(async () => {
+        active += 1;
+        maximum = Math.max(maximum, active);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        active -= 1;
+      });
+    }
+
+    await Promise.all([task(), task(), task()]);
+
+    expect(maximum).toBe(1);
   });
 });
 

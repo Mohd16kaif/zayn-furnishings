@@ -1,23 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
 import { env } from "../config/env";
 import { connection, db } from "../db/client";
-import { productImages, products } from "../db/schema";
-import { HttpError } from "../lib/adminCatalog";
-import {
-  deleteImageObjects,
-  uploadImageObject,
-} from "../lib/imagePipeline";
 import { normalizeHost } from "../lib/imageDownload";
 import {
-  LowDiskSpaceError,
-  buildProductImageRows,
-  runPendingImageDownload,
-  type PendingImageRepository,
-  type ProductImageWriter,
-} from "../lib/pendingImageDownloader";
+  createPendingImageRepository,
+  productImageWriter,
+} from "../lib/pendingImageJob";
+import { runPendingImageDownload } from "../lib/pendingImageDownloader";
 
 type CliOptions = {
   dryRun: boolean;
@@ -200,108 +191,6 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-function createRepository(
-  database: NonNullable<typeof db>,
-): PendingImageRepository {
-  return {
-    async listProducts({ limit, sku }) {
-      const conditions = [
-        isNotNull(products.pendingImageUrls),
-        sql`cardinality(${products.pendingImageUrls}) > 0`,
-        sql`not exists (
-          select 1 from ${productImages}
-          where ${productImages.productId} = ${products.id}
-        )`,
-      ];
-
-      if (sku) {
-        conditions.push(sql`lower(${products.sku}) = lower(${sku})`);
-      }
-
-      let query = database
-        .select({
-          id: products.id,
-          sku: products.sku,
-          name: products.name,
-          pendingImageUrls: products.pendingImageUrls,
-        })
-        .from(products)
-        .where(and(...conditions))
-        .orderBy(asc(products.createdAt), asc(products.sku));
-
-      if (limit !== undefined) {
-        query = query.limit(limit) as typeof query;
-      }
-
-      const rows = await query;
-
-      return rows.map((row) => ({
-        id: row.id,
-        sku: row.sku ?? "",
-        name: row.name,
-        pendingImageUrls: row.pendingImageUrls ?? [],
-      }));
-    },
-
-    async saveImages({ productId, productName, images }) {
-      return database.transaction(async (tx) => {
-        const [locked] = await tx
-          .select({ id: products.id })
-          .from(products)
-          .where(eq(products.id, productId))
-          .for("update");
-
-        if (!locked) {
-          return false;
-        }
-
-        const [existing] = await tx
-          .select({ value: count() })
-          .from(productImages)
-          .where(eq(productImages.productId, productId));
-
-        if (Number(existing?.value ?? 0) > 0) {
-          return false;
-        }
-
-        await tx
-          .insert(productImages)
-          .values(buildProductImageRows(productId, productName, images));
-
-        await tx
-          .update(products)
-          .set({ pendingImageUrls: null })
-          .where(eq(products.id, productId));
-
-        return true;
-      });
-    },
-  };
-}
-
-const writer: ProductImageWriter = {
-  async save(productId, buffer) {
-    try {
-      return await uploadImageObject({
-        folder: "products",
-        ownerId: productId,
-        buffer,
-        errorMessage:
-          "The downloaded photo could not be saved. Please try again.",
-      });
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 507) {
-        throw new LowDiskSpaceError(error.message);
-      }
-
-      throw error;
-    }
-  },
-  async remove(paths) {
-    await deleteImageObjects(paths, "downloaded product images");
-  },
-};
-
 async function runCli(): Promise<number> {
   const parsed = parseCli(process.argv.slice(2));
 
@@ -340,8 +229,8 @@ async function runCli(): Promise<number> {
   console.log(`Failures file: ${parsed.failuresFile}`);
 
   const summary = await runPendingImageDownload({
-    repository: createRepository(db),
-    writer,
+    repository: createPendingImageRepository(db),
+    writer: productImageWriter,
     dryRun: parsed.dryRun,
     limit: parsed.limit,
     sku: parsed.sku,

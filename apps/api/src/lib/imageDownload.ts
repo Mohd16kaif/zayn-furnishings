@@ -8,7 +8,8 @@ import https from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 
 export const DEFAULT_TIMEOUT_MS = 20_000;
-export const DEFAULT_MAX_BYTES = 15 * 1024 * 1024;
+export const DEFAULT_MAX_BYTES = 40 * 1024 * 1024;
+export const DEFAULT_LARGE_FILE_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_MAX_ATTEMPTS = 3;
 export const DEFAULT_RETRY_DELAY_MS = 500;
 export const DEFAULT_REQUEST_DELAY_MS = 200;

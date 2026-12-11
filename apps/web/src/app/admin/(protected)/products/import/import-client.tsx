@@ -387,6 +387,20 @@ export function ImportProductsClient() {
             </Link>
             .
           </p>
+          {result.pending_images > 0 ? (
+            <p className="mt-2 text-sm leading-6 text-stone-700">
+              {result.pending_images} product
+              {result.pending_images === 1 ? "" : "s"} with supplier photos
+              will download in the background.{" "}
+              <Link
+                href="/admin/products"
+                className="font-medium text-stone-900 underline underline-offset-2"
+              >
+                Track progress on Products
+              </Link>
+              .
+            </p>
+          ) : null}
         </section>
       ) : null}
 
