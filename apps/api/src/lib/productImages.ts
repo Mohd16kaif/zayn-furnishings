@@ -6,6 +6,7 @@ import { resolveMediaUrl } from "./mediaUrls";
 
 export type PrimaryProductImage = {
   url: string;
+  secondaryUrl: string | null;
   focalX: number;
   focalY: number;
 };
@@ -33,12 +34,18 @@ export async function primaryImagesByProduct(
     .orderBy(asc(productImages.sortOrder), asc(productImages.createdAt));
 
   for (const row of rows) {
-    if (!result.has(row.productId)) {
+    const existing = result.get(row.productId);
+
+    if (!existing) {
       result.set(row.productId, {
         url: resolveMediaUrl(row.storagePath, row.url) ?? row.url,
+        secondaryUrl: null,
         focalX: row.focalX ?? DEFAULT_FOCAL_X,
         focalY: row.focalY ?? DEFAULT_FOCAL_Y,
       });
+    } else if (existing.secondaryUrl === null) {
+      existing.secondaryUrl =
+        resolveMediaUrl(row.storagePath, row.url) ?? row.url;
     }
   }
 

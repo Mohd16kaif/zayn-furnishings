@@ -67,6 +67,7 @@ export interface PublicProductCard {
   sale_price_cents: number | null;
   in_stock: boolean;
   primary_image_url: string | null;
+  secondary_image_url: string | null;
   primary_image_focal_x: number;
   primary_image_focal_y: number;
   category_name: string | null;

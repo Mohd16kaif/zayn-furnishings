@@ -285,6 +285,7 @@ export default async function HomePage() {
       salePriceCents: product.sale_price_cents,
       inStock: product.in_stock,
       imageUrl: product.primary_image_url,
+      secondaryImageUrl: product.secondary_image_url,
       focalX: product.primary_image_focal_x,
       focalY: product.primary_image_focal_y,
       tone: toneFor(index),

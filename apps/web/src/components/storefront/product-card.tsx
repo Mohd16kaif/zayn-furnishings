@@ -1,8 +1,21 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import { SmartImage } from "@/components/design/smart-image";
 import { formatCents } from "@/lib/money";
 
 export type ProductTone = 1 | 2 | 3 | 4 | 5 | 6;
+
+const CARD_IMAGE_SIZES =
+  "(max-width: 560px) 82vw, (max-width: 1099px) 45vw, (max-width: 1535px) 31vw, 24vw";
+
+function canPreviewOnHover(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  );
+}
 
 export type ProductCardData = {
   id: string;
@@ -18,6 +31,7 @@ export type ProductCardData = {
   salePriceLabel?: string;
   inStock?: boolean;
   imageUrl?: string | null;
+  secondaryImageUrl?: string | null;
   focalX?: number;
   focalY?: number;
   tone?: ProductTone;
@@ -41,10 +55,22 @@ export function ProductCard({
     salePriceLabel,
     inStock = true,
     imageUrl,
+    secondaryImageUrl,
     focalX,
     focalY,
     tone = 1,
   } = product;
+
+  const [secondaryRequested, setSecondaryRequested] = useState(false);
+  const hasSecondaryImage = Boolean(secondaryImageUrl);
+
+  function requestSecondaryImage() {
+    if (!hasSecondaryImage || secondaryRequested || !canPreviewOnHover()) {
+      return;
+    }
+
+    setSecondaryRequested(true);
+  }
 
   const onSale =
     salePriceLabel !== undefined ||
@@ -58,13 +84,27 @@ export function ProductCard({
         <SmartImage
           src={imageUrl ?? undefined}
           alt={`${name} product photo`}
-          sizes="(max-width: 560px) 82vw, (max-width: 1099px) 45vw, (max-width: 1535px) 31vw, 24vw"
+          sizes={CARD_IMAGE_SIZES}
           tone={tone}
           label="Product"
           focalX={focalX}
           focalY={focalY}
           fit="contain"
+          className="zf-product__photo zf-product__photo--primary"
         />
+        {hasSecondaryImage && secondaryRequested ? (
+          <SmartImage
+            src={secondaryImageUrl ?? undefined}
+            alt=""
+            sizes={CARD_IMAGE_SIZES}
+            tone={tone}
+            label="Product"
+            fit="contain"
+            className="zf-product__photo zf-product__photo--secondary"
+            loading="lazy"
+            decoding="async"
+          />
+        ) : null}
         {inStock === false ? (
           <span className="zf-product__badge">Sold out</span>
         ) : onSale ? (
@@ -99,13 +139,29 @@ export function ProductCard({
     </>
   );
 
+  const className = `zf-product${
+    hasSecondaryImage ? " zf-product--has-secondary" : ""
+  }`;
+
   if (slug) {
     return (
-      <Link className="zf-product" href={`/p/${slug}`}>
+      <Link
+        className={className}
+        href={`/p/${slug}`}
+        onPointerEnter={requestSecondaryImage}
+        onFocus={requestSecondaryImage}
+      >
         {contents}
       </Link>
     );
   }
 
-  return <article className="zf-product">{contents}</article>;
+  return (
+    <article
+      className={className}
+      onPointerEnter={requestSecondaryImage}
+    >
+      {contents}
+    </article>
+  );
 }

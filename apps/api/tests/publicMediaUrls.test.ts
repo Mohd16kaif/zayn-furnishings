@@ -121,6 +121,8 @@ const IMAGE_ID = "22222222-2222-4222-8222-222222222222";
 const CATEGORY_ID = "33333333-3333-4333-8333-333333333333";
 const CONTENT_ID = "44444444-4444-4444-8444-444444444444";
 const PRODUCT_IMAGE_PATH = `products/${PRODUCT_ID}/${IMAGE_ID}.webp`;
+const SECOND_IMAGE_ID = "55555555-5555-4555-8555-555555555555";
+const SECOND_IMAGE_PATH = `products/${PRODUCT_ID}/${SECOND_IMAGE_ID}.webp`;
 const CATEGORY_IMAGE_PATH = `categories/${CATEGORY_ID}/${IMAGE_ID}.webp`;
 const CONTENT_IMAGE_PATH = `content/${CONTENT_ID}/${IMAGE_ID}.webp`;
 const MEDIA_BASE = "https://media.example.com";
@@ -260,6 +262,63 @@ describe("public responses resolve local media URLs", () => {
     expect(body.items[0]?.primary_image_url).toBe(
       `${MEDIA_BASE}/media/${PRODUCT_IMAGE_PATH}`,
     );
+    expectNoStoragePath(body);
+  });
+
+  it("uses the media URL for the second image in the product list", async () => {
+    state.productRows.push(productRow());
+    state.imageRows.push(
+      {
+        productId: PRODUCT_ID,
+        url: `${OLD_STORED_BASE}/${PRODUCT_IMAGE_PATH}`,
+        storagePath: PRODUCT_IMAGE_PATH,
+        sortOrder: 0,
+      },
+      {
+        productId: PRODUCT_ID,
+        url: `${OLD_STORED_BASE}/${SECOND_IMAGE_PATH}`,
+        storagePath: SECOND_IMAGE_PATH,
+        sortOrder: 1,
+      },
+    );
+
+    const response = await fetch(
+      `${baseUrl}/api/public/products?page_size=1`,
+    );
+    const body = (await response.json()) as {
+      items: Array<{
+        primary_image_url: string | null;
+        secondary_image_url: string | null;
+      }>;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.items[0]?.primary_image_url).toBe(
+      `${MEDIA_BASE}/media/${PRODUCT_IMAGE_PATH}`,
+    );
+    expect(body.items[0]?.secondary_image_url).toBe(
+      `${MEDIA_BASE}/media/${SECOND_IMAGE_PATH}`,
+    );
+    expectNoStoragePath(body);
+  });
+
+  it("returns a null secondary image when a product has one photo", async () => {
+    state.productRows.push(productRow());
+    state.imageRows.push({
+      productId: PRODUCT_ID,
+      url: `${OLD_STORED_BASE}/${PRODUCT_IMAGE_PATH}`,
+      storagePath: PRODUCT_IMAGE_PATH,
+    });
+
+    const response = await fetch(
+      `${baseUrl}/api/public/products?page_size=1`,
+    );
+    const body = (await response.json()) as {
+      items: Array<{ secondary_image_url: string | null }>;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.items[0]?.secondary_image_url).toBeNull();
     expectNoStoragePath(body);
   });
 

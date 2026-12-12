@@ -17,6 +17,8 @@ type SmartImageProps = {
   focalY?: number | null;
   /** Product photos use "contain" so the whole photo is never cropped. */
   fit?: "cover" | "contain";
+  loading?: "lazy" | "eager";
+  decoding?: "async" | "sync" | "auto";
 };
 
 export function SmartImage({
@@ -30,6 +32,8 @@ export function SmartImage({
   focalX,
   focalY,
   fit = "cover",
+  loading,
+  decoding,
 }: SmartImageProps) {
   const [failed, setFailed] = useState(false);
   const resolvedSrc = resolveMediaImageSrc(src);
@@ -45,6 +49,8 @@ export function SmartImage({
           fill
           sizes={sizes}
           priority={priority}
+          loading={loading}
+          decoding={decoding}
           className={`zf-image${contain ? " zf-image--contain" : ""}`}
           style={
             contain

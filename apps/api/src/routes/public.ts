@@ -154,6 +154,7 @@ function serializePublicProductCard(
     sale_price_cents: row.product.salePriceCents,
     in_stock: row.product.madeToOrder || row.product.stockQty > 0,
     primary_image_url: primaryImage?.url ?? null,
+    secondary_image_url: primaryImage?.secondaryUrl ?? null,
     primary_image_focal_x: primaryImage?.focalX ?? 50,
     primary_image_focal_y: primaryImage?.focalY ?? 50,
     category_name: row.categoryName,

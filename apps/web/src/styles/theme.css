@@ -2286,6 +2286,42 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   object-fit: contain;
 }
 
+/* Second photo crossfade on hover-capable pointers only. */
+.zf-product__media .zf-product__photo {
+  transition: opacity 200ms ease;
+}
+
+.zf-product__media .zf-product__photo--secondary {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .zf-product--has-secondary:hover .zf-product__photo--primary,
+  .zf-product--has-secondary:focus-within .zf-product__photo--primary {
+    opacity: 0;
+  }
+
+  .zf-product--has-secondary:hover .zf-product__photo--secondary,
+  .zf-product--has-secondary:focus-within .zf-product__photo--secondary {
+    opacity: 1;
+  }
+
+  .zf-carousel.is-dragging .zf-product--has-secondary .zf-product__photo--primary {
+    opacity: 1;
+  }
+
+  .zf-carousel.is-dragging .zf-product--has-secondary .zf-product__photo--secondary {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zf-product__media .zf-product__photo {
+    transition: none;
+  }
+}
+
 .zf-product__badge {
   position: absolute;
   top: 14px;
