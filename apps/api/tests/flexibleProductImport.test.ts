@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { categories, products } from "../src/db/schema";
 import type { Executor } from "../src/lib/adminCatalog";
 import {
