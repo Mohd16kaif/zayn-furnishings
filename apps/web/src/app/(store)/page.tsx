@@ -280,6 +280,7 @@ export default async function HomePage() {
       name: product.name,
       slug: product.slug,
       category: product.category_name,
+      description: product.short_description,
       priceCents: product.price_cents,
       salePriceCents: product.sale_price_cents,
       inStock: product.in_stock,

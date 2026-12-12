@@ -43,6 +43,7 @@ import {
   type DeliveryZoneRow,
 } from "../lib/deliveryPricing";
 import { resolveMediaUrl } from "../lib/mediaUrls";
+import { shortProductDescription } from "../lib/productDescription";
 import {
   primaryImagesByProduct,
   type PrimaryProductImage,
@@ -159,6 +160,7 @@ function serializePublicProductCard(
     category_slug: row.categorySlug,
     material: row.product.material,
     color: row.product.color,
+    short_description: shortProductDescription(row.product.description),
   };
 }
 

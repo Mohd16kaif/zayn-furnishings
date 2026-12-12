@@ -73,6 +73,7 @@ export interface PublicProductCard {
   category_slug: string | null;
   material: string | null;
   color: string | null;
+  short_description?: string | null;
 }
 
 export interface PublicProductFacets {

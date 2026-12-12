@@ -10,6 +10,7 @@ export type ProductCardData = {
   /** When present, the whole card links to /p/<slug>. */
   slug?: string | null;
   category?: string | null;
+  description?: string | null;
   priceCents?: number;
   salePriceCents?: number | null;
   /** Pre-formatted price overrides. */
@@ -33,6 +34,7 @@ export function ProductCard({
     name,
     slug,
     category,
+    description,
     priceCents = 0,
     salePriceCents,
     priceLabel,
@@ -56,7 +58,7 @@ export function ProductCard({
         <SmartImage
           src={imageUrl ?? undefined}
           alt={`${name} product photo`}
-          sizes="(max-width: 560px) 78vw, 320px"
+          sizes="(max-width: 560px) 82vw, (max-width: 1099px) 45vw, (max-width: 1535px) 31vw, 24vw"
           tone={tone}
           label="Product"
           focalX={focalX}
@@ -76,6 +78,9 @@ export function ProductCard({
         ) : (
           <h3 className="zf-product__name">{name}</h3>
         )}
+        {description ? (
+          <p className="zf-product__description">{description}</p>
+        ) : null}
         <div
           className={`zf-product__price${
             onSale ? " zf-product__price--sale" : ""

@@ -2260,39 +2260,30 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
 
 .zf-product {
   position: relative;
-  flex: 0 0 clamp(250px, 25vw, 320px);
+  flex: 0 0 clamp(300px, 29vw, 380px);
   scroll-snap-align: start;
   display: flex;
+  min-width: 0;
   flex-direction: column;
   background: var(--bg);
-  border: 1px solid var(--line);
-  transition:
-    transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 360ms ease,
-    border-color 300ms ease,
-    background-color 300ms ease;
-}
-
-.zf-product:hover {
-  transform: translateY(-6px);
-  box-shadow: var(--shadow-lift);
 }
 
 .zf-product__media {
   position: relative;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: var(--bg-soft);
+  background: var(--photo-mat);
 }
 
-.zf-product__media .zf-photo,
-.zf-product__media img {
+.zf-product__media .zf-photo {
   position: absolute;
-  inset: 0;
+  inset: 10px;
+}
+
+.zf-product__media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 800ms cubic-bezier(0.22, 1, 0.36, 1);
+  object-fit: contain;
 }
 
 .zf-product__badge {
@@ -2309,10 +2300,12 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
 }
 
 .zf-product__body {
-  display: grid;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
-  gap: 6px;
-  padding: 18px 18px 22px;
+  gap: 5px;
+  padding: 10px 0 0;
 }
 
 .zf-product__body > * {
@@ -2320,10 +2313,19 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
 }
 
 .zf-product__name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-family: var(--font-serif);
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.25;
   overflow-wrap: anywhere;
+  transition: color 200ms ease;
+}
+
+.zf-product:hover .zf-product__name {
+  color: var(--brand);
 }
 
 .zf-product__meta {
@@ -2333,13 +2335,26 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   text-transform: uppercase;
 }
 
+.zf-product__description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .zf-product__price {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 9px;
   min-width: 0;
-  margin-top: 4px;
+  margin-top: auto;
+  padding-top: 6px;
   font-size: 14px;
   letter-spacing: 0.04em;
 }
@@ -3244,7 +3259,7 @@ html.lenis body {
   }
 
   .zf-product {
-    flex-basis: 78vw;
+    flex-basis: 82vw;
   }
 
   .zf-carousel {
@@ -3915,7 +3930,7 @@ a.zf-product {
 .zf-product-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .zf-product-grid .zf-product {
@@ -3926,12 +3941,18 @@ a.zf-product {
 
 @media (min-width: 720px) {
   .zf-product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
   }
 }
 
 @media (min-width: 1100px) {
+  .zf-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+  }
+}
+
+@media (min-width: 1536px) {
   .zf-product-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -4467,19 +4488,18 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 }
 
 .zf-skeleton-card {
-  border: 1px solid var(--line);
-  background: var(--bg);
+  background: transparent;
 }
 
 .zf-skeleton-card__media {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 4 / 3;
   border-radius: 0;
 }
 
 .zf-skeleton-card__body {
   display: grid;
-  gap: 10px;
-  padding: 18px;
+  gap: 6px;
+  padding: 10px 0 0;
 }
 
 .zf-skeleton-line {
@@ -4519,16 +4539,20 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
   }
 
   .zf-product__body {
-    padding: 14px 14px 18px;
+    padding: 9px 0 0;
   }
 
   .zf-product__name {
-    font-size: 15px;
+    font-size: 16px;
   }
 
   .zf-product__meta {
     font-size: 10px;
     letter-spacing: 0.14em;
+  }
+
+  .zf-product__description {
+    font-size: 12px;
   }
 
   .zf-product__price {
@@ -5479,10 +5503,6 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 .zf-cart-item__media .zf-photo,
 .zf-search-suggest__thumb .zf-photo {
   background: var(--photo-mat);
-}
-
-.zf-product__media {
-  border: 1px solid var(--photo-mat-line);
 }
 
 .zf-gallery__main,
