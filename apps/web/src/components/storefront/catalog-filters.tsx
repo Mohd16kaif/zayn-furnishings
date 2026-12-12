@@ -6,9 +6,10 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type ReactNode,
 } from "react";
 import type { PublicProductFacets } from "@zayn/shared";
-import { CloseIcon } from "@/components/design/icons";
+import { ChevronDownIcon, CloseIcon } from "@/components/design/icons";
 import {
   SORT_OPTIONS,
   activeFilterCount,
@@ -55,6 +56,120 @@ function keepSingleChoice(event: ChangeEvent<HTMLInputElement>) {
   });
 }
 
+const FILTER_OPTION_LIMIT = 8;
+
+type FilterSectionProps = {
+  id: string;
+  title: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+};
+
+function FilterSection({
+  id,
+  title,
+  defaultOpen = false,
+  children,
+}: FilterSectionProps) {
+  const [open, setOpen] = useState(defaultOpen);
+  const toggleId = `${id}-toggle`;
+  const panelId = `${id}-panel`;
+
+  return (
+    <section className="zf-filter-section" data-open={open ? "true" : "false"}>
+      <h2 className="zf-filter-section__heading">
+        <button
+          type="button"
+          id={toggleId}
+          className="zf-filter-section__toggle"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span>{title}</span>
+          <ChevronDownIcon className="zf-filter-section__chevron" />
+        </button>
+      </h2>
+      <div className="zf-filter-section__collapse">
+        <div
+          id={panelId}
+          className="zf-filter-section__body"
+          role="region"
+          aria-labelledby={toggleId}
+        >
+          <div className="zf-filter-section__content">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type FilterOptionListProps = {
+  id: string;
+  name: string;
+  options: string[];
+  selected: string;
+};
+
+function FilterOptionList({
+  id,
+  name,
+  options,
+  selected,
+}: FilterOptionListProps) {
+  const [expanded, setExpanded] = useState(
+    () => options.indexOf(selected) >= FILTER_OPTION_LIMIT,
+  );
+  const visibleOptions = options.slice(0, FILTER_OPTION_LIMIT);
+  const extraOptions = options.slice(FILTER_OPTION_LIMIT);
+
+  return (
+    <>
+      <div id={id} className="zf-filter-options">
+        {visibleOptions.map((option) => (
+          <label className="zf-filter-check" key={option}>
+            <input
+              type="checkbox"
+              name={name}
+              value={option}
+              defaultChecked={selected === option}
+              onChange={keepSingleChoice}
+            />
+            <span>{option}</span>
+          </label>
+        ))}
+        {extraOptions.map((option) => (
+          <label
+            className="zf-filter-check"
+            key={option}
+            hidden={!expanded && selected !== option}
+          >
+            <input
+              type="checkbox"
+              name={name}
+              value={option}
+              defaultChecked={selected === option}
+              onChange={keepSingleChoice}
+            />
+            <span>{option}</span>
+          </label>
+        ))}
+      </div>
+      {extraOptions.length > 0 ? (
+        <button
+          type="button"
+          className="zf-filter-more"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 function FilterFields({
   action,
   filters,
@@ -74,8 +189,7 @@ function FilterFields({
     <form method="get" action={action} className="zf-filter-form">
       {q ? <input type="hidden" name="q" value={q} /> : null}
 
-      <fieldset className="zf-filter-group">
-        <legend className="zf-filter-group__title">Price</legend>
+      <FilterSection id={`${idPrefix}-price`} title="Price" defaultOpen>
         <div className="zf-filter-price">
           <label className="zf-filter-price__field" htmlFor={`${idPrefix}-min`}>
             <span>Min ($)</span>
@@ -109,46 +223,43 @@ function FilterFields({
             />
           </label>
         </div>
-      </fieldset>
+      </FilterSection>
 
       {materials.length > 0 ? (
-        <fieldset className="zf-filter-group">
-          <legend className="zf-filter-group__title">Material</legend>
-          {materials.map((material) => (
-            <label className="zf-filter-check" key={material}>
-              <input
-                type="checkbox"
-                name="material"
-                value={material}
-                defaultChecked={filters.material === material}
-                onChange={keepSingleChoice}
-              />
-              <span>{material}</span>
-            </label>
-          ))}
-        </fieldset>
+        <FilterSection
+          id={`${idPrefix}-material`}
+          title="Material"
+          defaultOpen={Boolean(filters.material)}
+        >
+          <FilterOptionList
+            id={`${idPrefix}-material-options`}
+            name="material"
+            options={materials}
+            selected={filters.material}
+          />
+        </FilterSection>
       ) : null}
 
       {colors.length > 0 ? (
-        <fieldset className="zf-filter-group">
-          <legend className="zf-filter-group__title">Color</legend>
-          {colors.map((color) => (
-            <label className="zf-filter-check" key={color}>
-              <input
-                type="checkbox"
-                name="color"
-                value={color}
-                defaultChecked={filters.color === color}
-                onChange={keepSingleChoice}
-              />
-              <span>{color}</span>
-            </label>
-          ))}
-        </fieldset>
+        <FilterSection
+          id={`${idPrefix}-color`}
+          title="Color"
+          defaultOpen={Boolean(filters.color)}
+        >
+          <FilterOptionList
+            id={`${idPrefix}-color-options`}
+            name="color"
+            options={colors}
+            selected={filters.color}
+          />
+        </FilterSection>
       ) : null}
 
-      <fieldset className="zf-filter-group">
-        <legend className="zf-filter-group__title">Availability</legend>
+      <FilterSection
+        id={`${idPrefix}-availability`}
+        title="Availability"
+        defaultOpen={filters.inStock}
+      >
         <label className="zf-filter-check">
           <input
             type="checkbox"
@@ -158,10 +269,13 @@ function FilterFields({
           />
           <span>In stock only</span>
         </label>
-      </fieldset>
+      </FilterSection>
 
-      <fieldset className="zf-filter-group">
-        <legend className="zf-filter-group__title">Sort by</legend>
+      <FilterSection
+        id={`${idPrefix}-sort`}
+        title="Sort by"
+        defaultOpen={filters.sort !== "newest"}
+      >
         <label className="zf-filter-select" htmlFor={`${idPrefix}-sort`}>
           <span className="zf-sr-only">Sort products</span>
           <select
@@ -176,7 +290,7 @@ function FilterFields({
             ))}
           </select>
         </label>
-      </fieldset>
+      </FilterSection>
 
       <button type="submit" className="zf-btn zf-btn--primary zf-filter-apply">
         Apply filters
@@ -220,7 +334,12 @@ export function CatalogFilterPanel({
 
       return Array.from(
         panel.querySelectorAll<HTMLElement>(focusableSelector),
-      ).filter((element) => element.offsetParent !== null);
+      ).filter(
+        (element) =>
+          element.offsetParent !== null &&
+          window.getComputedStyle(element).visibility !== "hidden" &&
+          !element.closest("[inert]"),
+      );
     }
 
     const frame = requestAnimationFrame(() => focusable()[0]?.focus());
@@ -303,7 +422,7 @@ export function CatalogFilterPanel({
       </aside>
 
       <noscript>
-        <style>{`.zf-filters-toggle{display:none}.zf-catalog__sidebar{display:block}`}</style>
+        <style>{`.zf-filters-toggle{display:none}.zf-catalog__sidebar{display:block}.zf-filter-section__collapse{grid-template-rows:1fr}.zf-filter-section__body{visibility:visible}`}</style>
       </noscript>
 
       {open ? (
