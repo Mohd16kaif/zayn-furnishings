@@ -34,7 +34,7 @@ const VIEWPORTS = [
   { width: 1366, height: 768 },
 ];
 const THEMES = ["light", "dark"];
-const MAT = [250, 247, 242];
+const MAT = [255, 255, 255];
 const SHAPES = [
   {
     key: "tall",

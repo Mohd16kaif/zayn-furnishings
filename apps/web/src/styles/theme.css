@@ -35,7 +35,7 @@ html[data-zf-theme="dark"] {
   --footer-line: #3a2b1e;
   --shadow-soft: 0 24px 60px -32px rgba(42, 29, 20, 0.35);
   --shadow-lift: 0 34px 70px -34px rgba(42, 29, 20, 0.45);
-  --photo-mat: #faf7f2;
+  --photo-mat: #ffffff;
   --photo-mat-line: #e8dfd0;
   --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
   --font-sans: var(--font-jost), "Jost", ui-sans-serif, system-ui, sans-serif;
