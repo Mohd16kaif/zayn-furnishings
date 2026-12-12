@@ -171,6 +171,7 @@ const productsQuerySchema = z.object({
   material: z.string().trim().min(1).max(200).optional(),
   color: z.string().trim().min(1).max(200).optional(),
   on_sale: optionalBooleanQuery(),
+  has_image: optionalBooleanQuery(),
   sort: z
     .enum(["newest", "price_asc", "price_desc", "name"])
     .default("newest"),
@@ -529,6 +530,7 @@ publicRouter.get(
       material,
       color,
       on_sale,
+      has_image,
       sort,
       featured,
       page,
@@ -619,6 +621,16 @@ publicRouter.get(
 
       if (featured !== undefined) {
         conditions.push(eq(products.isFeatured, featured));
+      }
+
+      if (has_image === true) {
+        conditions.push(
+          sql`exists (select 1 from ${productImages} where ${productImages.productId} = ${products.id})`,
+        );
+      } else if (has_image === false) {
+        conditions.push(
+          sql`not exists (select 1 from ${productImages} where ${productImages.productId} = ${products.id})`,
+        );
       }
 
       const where = and(...conditions);

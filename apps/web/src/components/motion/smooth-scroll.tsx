@@ -3,6 +3,16 @@
 import Lenis from "lenis";
 import { useEffect } from "react";
 
+let activeLenis: Lenis | null = null;
+
+export function pauseSmoothScroll() {
+  activeLenis?.stop();
+}
+
+export function resumeSmoothScroll() {
+  activeLenis?.start();
+}
+
 function easeOutExpo(t: number) {
   return t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
 }
@@ -32,6 +42,7 @@ export function SmoothScroll() {
       respectReducedMotion: true,
     });
 
+    activeLenis = lenis;
     let frameId = 0;
 
     function frame(time: number) {
@@ -42,6 +53,9 @@ export function SmoothScroll() {
     frameId = window.requestAnimationFrame(frame);
 
     return () => {
+      if (activeLenis === lenis) {
+        activeLenis = null;
+      }
       window.cancelAnimationFrame(frameId);
       lenis.destroy();
     };

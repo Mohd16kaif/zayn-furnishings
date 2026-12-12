@@ -30,6 +30,10 @@ import {
   SearchIcon,
   UserIcon,
 } from "./icons";
+import {
+  pauseSmoothScroll,
+  resumeSmoothScroll,
+} from "@/components/motion/smooth-scroll";
 import { SearchCombobox } from "./search-combobox";
 import { SmartImage } from "./smart-image";
 import { ThemeToggle } from "./theme-toggle";
@@ -205,6 +209,36 @@ export function Navbar({
       searchTriggerRef.current?.focus();
     }
   }, []);
+
+  useEffect(() => {
+    if (!searchOpen) {
+      return;
+    }
+
+    const body = document.body;
+    const root = document.documentElement;
+    const scrollbarWidth = window.innerWidth - root.clientWidth;
+    const previousRootOverflow = root.style.overflow;
+    const previousBodyOverflow = body.style.overflow;
+    const previousPaddingRight = body.style.paddingRight;
+    const currentPaddingRight =
+      Number.parseFloat(window.getComputedStyle(body).paddingRight) || 0;
+
+    pauseSmoothScroll();
+    root.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+
+    if (scrollbarWidth > 0) {
+      body.style.paddingRight = `${currentPaddingRight + scrollbarWidth}px`;
+    }
+
+    return () => {
+      root.style.overflow = previousRootOverflow;
+      body.style.overflow = previousBodyOverflow;
+      body.style.paddingRight = previousPaddingRight;
+      resumeSmoothScroll();
+    };
+  }, [searchOpen]);
 
   const measureNav = useCallback(() => {
     const row = navRowRef.current;
@@ -950,6 +984,7 @@ export function Navbar({
             ref={searchPanelRef}
             id="zf-search-panel"
             className="zf-search-panel"
+            data-lenis-prevent="true"
           >
             <div className="zf-container">
               <div className="zf-search-panel__inner">

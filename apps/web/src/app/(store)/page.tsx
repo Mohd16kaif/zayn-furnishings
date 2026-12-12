@@ -48,11 +48,30 @@ async function loadHomeData() {
       getProducts({ featured: true, pageSize: 8 }),
     ]);
 
-  let featuredItems = featuredResult.data.items;
+  const featuredItems = featuredResult.data.items.slice(0, 8);
+  const featuredIds = new Set(
+    featuredItems.map((product) => product.id),
+  );
 
-  if (featuredItems.length === 0) {
-    const newest = await getProducts({ sort: "newest", pageSize: 8 });
-    featuredItems = newest.data.items;
+  if (featuredItems.length < 8) {
+    const newest = await getProducts({
+      sort: "newest",
+      hasImage: true,
+      pageSize: 16,
+    });
+
+    for (const product of newest.data.items) {
+      if (featuredItems.length >= 8) {
+        break;
+      }
+
+      if (featuredIds.has(product.id) || !product.primary_image_url) {
+        continue;
+      }
+
+      featuredIds.add(product.id);
+      featuredItems.push(product);
+    }
   }
 
   const allProducts = await getProducts({ pageSize: 1 });
@@ -342,11 +361,13 @@ export default async function HomePage() {
       <TrustStrip items={trustItems} />
       <Rooms tiles={roomTiles} />
       <Signature />
-      <FeaturedCarousel
-        products={productCards}
-        heading="Pieces with presence, made for everyday living."
-        lede={null}
-      />
+      {productCards.length >= 4 ? (
+        <FeaturedCarousel
+          products={productCards}
+          heading="Pieces with presence, made for everyday living."
+          lede={null}
+        />
+      ) : null}
       {craftStats.length === 2 && craftImage ? (
         <Craft stats={craftStats} image={craftImage} />
       ) : null}

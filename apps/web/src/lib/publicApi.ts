@@ -373,6 +373,7 @@ export type ProductQuery = {
   sort?: "newest" | "price_asc" | "price_desc" | "name";
   featured?: boolean;
   onSale?: boolean;
+  hasImage?: boolean;
   page?: number;
   pageSize?: number;
 };
@@ -411,6 +412,9 @@ export function getProducts(
   }
   if (query.onSale !== undefined) {
     search.set("on_sale", String(query.onSale));
+  }
+  if (query.hasImage !== undefined) {
+    search.set("has_image", String(query.hasImage));
   }
   if (query.page !== undefined) {
     search.set("page", String(query.page));

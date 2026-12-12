@@ -524,7 +524,7 @@ export function ProductsClient() {
       {role === "owner" ? <PhotosPanel onChanged={loadProducts} /> : null}
 
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div>
             <label
               htmlFor="product-search"
@@ -600,8 +600,8 @@ export function ProductsClient() {
             </select>
           </div>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex items-center gap-2 text-sm text-stone-800">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:self-end">
+            <label className="inline-flex min-h-9 items-center gap-2 whitespace-nowrap text-sm leading-5 text-stone-800">
               <input
                 type="checkbox"
                 checked={lowStock}
@@ -609,11 +609,11 @@ export function ProductsClient() {
                   setLowStock(event.target.checked);
                   setPage(1);
                 }}
-                className="h-4 w-4 rounded border-stone-300"
+                className="h-4 w-4 shrink-0 rounded border-stone-300"
               />
               Low stock only
             </label>
-            <label className="flex items-center gap-2 text-sm text-stone-800">
+            <label className="inline-flex min-h-9 items-center gap-2 whitespace-nowrap text-sm leading-5 text-stone-800">
               <input
                 type="checkbox"
                 checked={noPhoto}
@@ -621,11 +621,11 @@ export function ProductsClient() {
                   setNoPhoto(event.target.checked);
                   setPage(1);
                 }}
-                className="h-4 w-4 rounded border-stone-300"
+                className="h-4 w-4 shrink-0 rounded border-stone-300"
               />
               No photo
             </label>
-            <label className="flex items-center gap-2 text-sm text-stone-800">
+            <label className="inline-flex min-h-9 items-center gap-2 whitespace-nowrap text-sm leading-5 text-stone-800">
               <input
                 type="checkbox"
                 checked={photoFailed}
@@ -633,14 +633,14 @@ export function ProductsClient() {
                   setPhotoFailed(event.target.checked);
                   setPage(1);
                 }}
-                className="h-4 w-4 rounded border-stone-300"
+                className="h-4 w-4 shrink-0 rounded border-stone-300"
               />
               Photo failed
             </label>
             <button
               type="button"
               onClick={resetFilters}
-              className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+              className="inline-flex min-h-9 items-center rounded-lg border border-stone-300 px-3 text-sm font-medium leading-5 text-stone-700 hover:bg-stone-100"
             >
               Reset
             </button>
