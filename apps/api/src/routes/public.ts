@@ -16,6 +16,7 @@ import {
   or,
   sql,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
@@ -43,6 +44,12 @@ import {
   type DeliveryZoneRow,
 } from "../lib/deliveryPricing";
 import { resolveMediaUrl } from "../lib/mediaUrls";
+import {
+  buildProductAttributeFacets,
+  normalizeProductAttributeItem,
+  parseProductAttributeQuery,
+  type ProductAttributeKind,
+} from "../lib/productAttributes";
 import { shortProductDescription } from "../lib/productDescription";
 import {
   primaryImagesByProduct,
@@ -111,6 +118,29 @@ function optionalBooleanQuery() {
 
 function escapeLikePattern(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+function productAttributeFilter(
+  column: SQLWrapper,
+  selectedValue: string,
+  kind: ProductAttributeKind,
+): SQL {
+  const items = parseProductAttributeQuery(selectedValue, kind);
+
+  if (items.length === 0) {
+    return sql`false`;
+  }
+
+  const splitPattern = kind === "color" ? "[,/]" : ",";
+  const matches = items.map(
+    (item) => sql`exists (
+      select 1
+      from unnest(regexp_split_to_array(lower(coalesce(${column}, '')), ${splitPattern})) as attribute_item
+      where regexp_replace(trim(attribute_item), '[[:space:]]+', ' ', 'g') = ${normalizeProductAttributeItem(item)}
+    )`,
+  );
+
+  return or(...matches) ?? sql`false`;
 }
 
 function numericValue(value: string | null): number | null {
@@ -606,11 +636,15 @@ publicRouter.get(
       }
 
       if (material) {
-        conditions.push(sql`lower(${products.material}) = lower(${material})`);
+        conditions.push(
+          productAttributeFilter(products.material, material, "material"),
+        );
       }
 
       if (color) {
-        conditions.push(sql`lower(${products.color}) = lower(${color})`);
+        conditions.push(
+          productAttributeFilter(products.color, color, "color"),
+        );
       }
 
       if (on_sale === true) {
@@ -707,12 +741,14 @@ publicRouter.get(
         facets: {
           min_price: centsToDollars(priceFacet?.minPrice ?? null),
           max_price: centsToDollars(priceFacet?.maxPrice ?? null),
-          materials: materialRows
-            .map((row) => row.material)
-            .filter((value): value is string => Boolean(value)),
-          colors: colorRows
-            .map((row) => row.color)
-            .filter((value): value is string => Boolean(value)),
+          materials: buildProductAttributeFacets(
+            materialRows.map((row) => row.material),
+            "material",
+          ),
+          colors: buildProductAttributeFacets(
+            colorRows.map((row) => row.color),
+            "color",
+          ),
         },
       });
     } catch (error) {
