@@ -16,9 +16,12 @@ export function AdminTableSkeleton({
   mediaColumn?: boolean;
 }) {
   return (
-    <div aria-hidden="true" className="overflow-x-auto">
+    <div
+      aria-hidden="true"
+      className="zf-admin-table-wrap overflow-x-auto"
+    >
       <table
-        className="w-full text-left text-sm"
+        className="zf-admin-table w-full text-left text-sm"
         style={{ minWidth }}
       >
         <thead className="bg-stone-50">

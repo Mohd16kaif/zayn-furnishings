@@ -263,7 +263,7 @@ export function OrdersClient() {
 
       <div className="mt-6 border-b border-stone-200">
         <div
-          className="flex flex-wrap gap-2 sm:flex-nowrap sm:overflow-x-auto"
+          className="flex flex-wrap gap-x-2 gap-y-1"
           role="tablist"
           aria-label="Order status"
         >
