@@ -210,8 +210,10 @@ export function Navbar({
     }
   }, []);
 
+  const modalOpen = searchOpen || drawerOpen;
+
   useEffect(() => {
-    if (!searchOpen) {
+    if (!modalOpen) {
       return;
     }
 
@@ -238,7 +240,7 @@ export function Navbar({
       body.style.paddingRight = previousPaddingRight;
       resumeSmoothScroll();
     };
-  }, [searchOpen]);
+  }, [modalOpen]);
 
   const measureNav = useCallback(() => {
     const row = navRowRef.current;
@@ -492,19 +494,6 @@ export function Navbar({
       return;
     }
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [drawerOpen]);
-
-  useEffect(() => {
-    if (!drawerOpen) {
-      return;
-    }
-
     const panel = drawerPanelRef.current;
 
     if (!panel) {
@@ -542,6 +531,12 @@ export function Navbar({
 
       const first = items[0];
       const last = items[items.length - 1];
+
+      if (!items.includes(document.activeElement as HTMLElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
 
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
@@ -589,9 +584,20 @@ export function Navbar({
   }, [drawerOpen, drawerCategory]);
 
   function openDrawer() {
+    setSearchOpen(false);
     backFocusRef.current = null;
     setDrawerCategory(null);
     setDrawerOpen(true);
+  }
+
+  function openSearchFromDrawer() {
+    closeDrawer(false);
+    setSearchOpen(true);
+    requestAnimationFrame(() => {
+      searchPanelRef.current
+        ?.querySelector<HTMLInputElement>("input")
+        ?.focus();
+    });
   }
 
   function openDrawerCategory(category: PublicCategoryNode) {
@@ -1024,7 +1030,7 @@ export function Navbar({
           type="button"
           className="zf-drawer__scrim"
           aria-label="Close menu"
-          tabIndex={drawerOpen ? 0 : -1}
+          tabIndex={-1}
           onClick={() => closeDrawer(true)}
         />
 
@@ -1062,6 +1068,25 @@ export function Navbar({
                 >
                   <CloseIcon />
                 </button>
+              </div>
+
+              <div className="zf-drawer__quick">
+                <button
+                  type="button"
+                  className="zf-drawer__quick-btn"
+                  onClick={openSearchFromDrawer}
+                >
+                  <SearchIcon />
+                  <span>Search</span>
+                </button>
+                <Link
+                  className="zf-drawer__quick-btn"
+                  href="/account"
+                  onClick={() => closeDrawer(false)}
+                >
+                  <UserIcon />
+                  <span>Account</span>
+                </Link>
               </div>
 
               <div className="zf-drawer__scroll">
@@ -1115,24 +1140,11 @@ export function Navbar({
                   ) : null}
                 </ul>
 
-                <ul className="zf-drawer__secondary" aria-label="More">
-                  <li>
-                    <Link
-                      href="/search"
-                      onClick={() => closeDrawer(false)}
-                    >
-                      Search
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      href="/account"
-                      onClick={() => closeDrawer(false)}
-                    >
-                      Account
-                    </Link>
-                  </li>
-                  {FEATURES.wishlist ? (
+                {FEATURES.wishlist ? (
+                  <ul
+                    className="zf-drawer__secondary"
+                    aria-label="More"
+                  >
                     <li>
                       <Link
                         href="/wishlist"
@@ -1141,25 +1153,30 @@ export function Navbar({
                         Wishlist
                       </Link>
                     </li>
+                  </ul>
+                ) : null}
+
+                <div className="zf-drawer__footer">
+                  {thresholdText
+                    ? `Free standard delivery over ${thresholdText}.`
+                    : null}
+                  <br />
+                  {settings.email ? (
+                    <a href={`mailto:${settings.email}`}>
+                      {settings.email}
+                    </a>
                   ) : null}
-                </ul>
+                </div>
               </div>
 
               <div className="zf-drawer__utility">
-                <ZipControl />
-                <ThemeToggle />
-              </div>
-
-              <div className="zf-drawer__footer">
-                {thresholdText
-                  ? `Free standard delivery over ${thresholdText}.`
-                  : null}
-                <br />
-                {settings.email ? (
-                  <a href={`mailto:${settings.email}`}>
-                    {settings.email}
-                  </a>
+                {drawerOpen ? (
+                  <ZipControl
+                    key={drawerCategory?.slug ?? "drawer"}
+                    variant="sheet"
+                  />
                 ) : null}
+                <ThemeToggle />
               </div>
             </div>
 

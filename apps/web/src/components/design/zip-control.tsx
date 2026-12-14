@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -45,7 +46,11 @@ function getZipServerSnapshot(): string | null {
  * cookie set by the route handler (only for ZIPs we can deliver to).
  * The ZIP value never appears in URLs.
  */
-export function ZipControl() {
+export function ZipControl({
+  variant = "popover",
+}: {
+  variant?: "popover" | "sheet";
+}) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,6 +63,10 @@ export function ZipControl() {
   );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const uid = useId();
+  const panelId = `${uid}-panel`;
+  const inputId = `${uid}-input`;
 
   useEffect(() => {
     if (!open) {
@@ -66,19 +75,76 @@ export function ZipControl() {
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        if (variant === "sheet") {
+          event.stopImmediatePropagation();
+        }
+
         setOpen(false);
         triggerRef.current?.focus();
       }
     }
 
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const capture = variant === "sheet";
+    window.addEventListener("keydown", onKeyDown, capture);
+
+    return () => window.removeEventListener("keydown", onKeyDown, capture);
+  }, [open, variant]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.scrollIntoView({ block: "nearest" });
+    });
+
+    return () => cancelAnimationFrame(frame);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || variant !== "sheet") {
+      return;
+    }
+
+    const panel = panelRef.current;
+    const viewport = window.visualViewport;
+
+    if (!panel) {
+      return;
+    }
+
+    function updateKeyboardOffset() {
+      const current = window.visualViewport;
+      const offset = current
+        ? Math.max(
+            0,
+            window.innerHeight - current.height - current.offsetTop,
+          )
+        : 0;
+
+      panel?.style.setProperty(
+        "--zf-zip-keyboard-offset",
+        `${Math.round(offset)}px`,
+      );
+    }
+
+    updateKeyboardOffset();
+    viewport?.addEventListener("resize", updateKeyboardOffset);
+    viewport?.addEventListener("scroll", updateKeyboardOffset);
+    window.addEventListener("resize", updateKeyboardOffset);
+
+    return () => {
+      viewport?.removeEventListener("resize", updateKeyboardOffset);
+      viewport?.removeEventListener("scroll", updateKeyboardOffset);
+      window.removeEventListener("resize", updateKeyboardOffset);
+    };
+  }, [open, variant]);
 
   function openPanel() {
     setNote("");
     setOpen(true);
-    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function closePanel() {
@@ -155,15 +221,18 @@ export function ZipControl() {
         type="button"
         className="zf-zip__trigger"
         aria-expanded={open}
-        aria-controls="zf-zip-popover"
+        aria-controls={panelId}
         onClick={() => (open ? closePanel() : openPanel())}
       >
         {label}
       </button>
 
       <div
-        id="zf-zip-popover"
-        className={`zf-zip__panel${open ? " is-open" : ""}`}
+        ref={panelRef}
+        id={panelId}
+        className={`zf-zip__panel${open ? " is-open" : ""}${
+          variant === "sheet" ? " zf-zip__panel--sheet" : ""
+        }`}
         role="dialog"
         aria-label="Check delivery ZIP"
       >
@@ -180,12 +249,12 @@ export function ZipControl() {
         </div>
 
         <form className="zf-zip__form" onSubmit={onSubmit}>
-          <label className="zf-sr-only" htmlFor="zf-zip-input">
+          <label className="zf-sr-only" htmlFor={inputId}>
             5-digit ZIP code
           </label>
           <input
             ref={inputRef}
-            id="zf-zip-input"
+            id={inputId}
             name="zip"
             inputMode="numeric"
             autoComplete="postal-code"
