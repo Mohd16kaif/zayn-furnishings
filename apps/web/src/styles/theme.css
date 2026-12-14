@@ -1580,6 +1580,12 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   font-size: 13px;
 }
 
+.zf-drawer__utility-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .zf-drawer__footer {
   padding: 14px max(20px, env(safe-area-inset-right)) 14px
     max(20px, env(safe-area-inset-left));
@@ -2452,6 +2458,83 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
 
 .zf-product__price--sale strong {
   color: var(--brand);
+}
+
+.zf-product__link {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Wishlist heart: 44px hit area with a 40px visible circle. */
+
+.zf-wishlist-heart {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #2a1d14;
+  cursor: pointer;
+}
+
+.zf-wishlist-heart::before {
+  position: absolute;
+  inset: 2px;
+  border: 1px solid rgba(42, 29, 20, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  content: "";
+  transition: background-color 180ms ease;
+}
+
+.zf-wishlist-heart:hover::before {
+  background: #ffffff;
+}
+
+.zf-wishlist-heart:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.zf-wishlist-heart svg {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+}
+
+.zf-wishlist-heart[aria-pressed="true"] svg {
+  fill: var(--gold);
+  stroke: var(--gold);
+}
+
+.zf-wishlist-heart--card {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+}
+
+.zf-wishlist-heart--pdp {
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zf-wishlist-heart::before {
+    transition: none;
+  }
 }
 
 /* ---------- Split craft ---------- */
@@ -4836,6 +4919,18 @@ html[data-zf-theme="dark"] .zf-skeleton::after {
 .zf-pdp__title {
   font-size: clamp(1.5rem, 2.5vw, 2.15rem);
   line-height: 1.06;
+}
+
+.zf-pdp__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.zf-pdp__title-row .zf-pdp__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .zf-pdp__price {

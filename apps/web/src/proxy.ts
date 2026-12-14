@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { FEATURES } from "@/config/features";
 import { apiBaseUrl } from "@/lib/apiBaseUrl";
 import { ADMIN_SESSION_COOKIE_NAME } from "@/lib/adminSessionOptions";
 import { IS_STAGING } from "@/lib/appEnv";
@@ -197,12 +196,6 @@ async function handleProductRequest(
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-
-  if (pathname === "/wishlist" && !FEATURES.wishlist) {
-    return NextResponse.rewrite(new URL("/404", request.url), {
-      status: 404,
-    });
-  }
 
   const isAdminPath =
     pathname === "/admin" || pathname.startsWith("/admin/");

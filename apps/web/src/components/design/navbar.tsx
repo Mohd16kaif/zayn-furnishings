@@ -14,11 +14,11 @@ import type {
   PublicStoreSettings,
 } from "@zayn/shared";
 import { BRAND } from "@/config/brand";
-import { FEATURES } from "@/config/features";
 import { BrandMark } from "./brand-logo";
 import { formatCents } from "@/lib/money";
 import { useCartCount } from "./cart-provider";
 import { useCustomer } from "./customer-provider";
+import { useWishlistIds } from "./wishlist-store";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -137,6 +137,13 @@ export function Navbar({
   const backFocusRef = useRef<string | null>(null);
   const cartCount = useCartCount();
   const { customer } = useCustomer();
+  const wishlistCount = useWishlistIds().length;
+  const wishlistLabel =
+    wishlistCount > 0
+      ? `Wishlist, ${wishlistCount} item${
+          wishlistCount === 1 ? "" : "s"
+        }`
+      : "Wishlist";
 
   const navEntries = useMemo<NavEntry[]>(() => {
     const next: NavEntry[] = categories.map((category) => ({
@@ -712,15 +719,21 @@ export function Navbar({
                 >
                   <UserIcon />
                 </Link>
-                {FEATURES.wishlist ? (
-                  <Link
-                    className="zf-icon-btn zf-nav__action--optional"
-                    href="/wishlist"
-                    aria-label="Wishlist"
-                  >
-                    <HeartIcon />
-                  </Link>
-                ) : null}
+                <Link
+                  className="zf-icon-btn zf-nav__action--optional"
+                  href="/wishlist"
+                  aria-label={wishlistLabel}
+                >
+                  <HeartIcon />
+                  {wishlistCount > 0 ? (
+                    <span
+                      className="zf-icon-btn__badge"
+                      aria-hidden="true"
+                    >
+                      {wishlistCount > 99 ? "99+" : wishlistCount}
+                    </span>
+                  ) : null}
+                </Link>
                 <ThemeToggle className="zf-nav__action--optional" />
                 <CartIconLink count={cartCount} />
               </div>
@@ -1140,22 +1153,6 @@ export function Navbar({
                   ) : null}
                 </ul>
 
-                {FEATURES.wishlist ? (
-                  <ul
-                    className="zf-drawer__secondary"
-                    aria-label="More"
-                  >
-                    <li>
-                      <Link
-                        href="/wishlist"
-                        onClick={() => closeDrawer(false)}
-                      >
-                        Wishlist
-                      </Link>
-                    </li>
-                  </ul>
-                ) : null}
-
                 <div className="zf-drawer__footer">
                   {thresholdText
                     ? `Free standard delivery over ${thresholdText}.`
@@ -1176,7 +1173,25 @@ export function Navbar({
                     variant="sheet"
                   />
                 ) : null}
-                <ThemeToggle />
+                <div className="zf-drawer__utility-actions">
+                  <Link
+                    className="zf-icon-btn"
+                    href="/wishlist"
+                    aria-label={wishlistLabel}
+                    onClick={() => closeDrawer(false)}
+                  >
+                    <HeartIcon />
+                    {wishlistCount > 0 ? (
+                      <span
+                        className="zf-icon-btn__badge"
+                        aria-hidden="true"
+                      >
+                        {wishlistCount > 99 ? "99+" : wishlistCount}
+                      </span>
+                    ) : null}
+                  </Link>
+                  <ThemeToggle />
+                </div>
               </div>
             </div>
 

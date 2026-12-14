@@ -55,6 +55,7 @@ const FIXED_PUBLIC_PATHS = [
   "/cart",
   "/checkout",
   "/account",
+  "/wishlist",
   "/order/ZF-000000",
   "/404",
 ];
@@ -73,6 +74,7 @@ const NOINDEX_PATHS = [
   "/cart",
   "/checkout",
   "/account",
+  "/wishlist",
   "/order/ZF-000000",
   "/404",
 ];
@@ -1646,7 +1648,7 @@ async function checkOpenStore(browser) {
     pass(`all ${sitemap.routes.length} sitemap routes returned 200`);
   }
 
-  for (const removed of ["/design-preview", "/wishlist"]) {
+  for (const removed of ["/design-preview"]) {
     const result = await fetchText(`${BASE_URL}${removed}`);
 
     if (result.status !== 404) {
@@ -1654,6 +1656,14 @@ async function checkOpenStore(browser) {
     } else {
       pass(`${removed} returned 404`);
     }
+  }
+
+  const wishlistResult = await fetchText(`${BASE_URL}/wishlist`);
+
+  if (wishlistResult.status !== 200) {
+    fail(`/wishlist returned ${wishlistResult.status}, expected 200`);
+  } else {
+    pass("/wishlist returned 200");
   }
 
   const staticContext = await browser.newContext({
@@ -1994,7 +2004,7 @@ async function checkOpenStore(browser) {
           overflow: document.documentElement.scrollWidth > viewportWidth,
           offenders,
           wishlistLinks: document.querySelectorAll(
-            'header a[href="/wishlist"], footer a[href="/wishlist"]',
+            'footer a[href="/wishlist"]',
           ).length,
         };
       });
@@ -2006,13 +2016,15 @@ async function checkOpenStore(browser) {
       }
 
       if (metrics.wishlistLinks > 0) {
-        fail(`${route} shows a wishlist link at ${width}`);
+        fail(`${route} shows a footer wishlist link at ${width}`);
       }
     }
   }
 
   if (failures.length === overflowFailures) {
-    pass(`horizontal overflow and wishlist checks at ${WIDTHS.join("/")}`);
+    pass(
+      `horizontal overflow and footer wishlist checks at ${WIDTHS.join("/")}`,
+    );
   }
 
   const headerFailures = failures.length;
@@ -2066,8 +2078,10 @@ async function checkOpenStore(browser) {
       };
     });
 
-    if (header.wishlist > 0) {
-      fail(`header shows wishlist at ${width}`);
+    if (header.wishlist !== 1) {
+      fail(
+        `header wishlist link count at ${width}: ${header.wishlist}, expected 1`,
+      );
     }
 
     if (header.gaps.some((gap) => gap > 8 || gap < -1)) {
@@ -2076,7 +2090,7 @@ async function checkOpenStore(browser) {
   }
 
   if (failures.length === headerFailures) {
-    pass("header icon spacing is clean without wishlist at all widths");
+    pass("header icon spacing is clean with wishlist at all widths");
   }
 
   await liveContext.close();

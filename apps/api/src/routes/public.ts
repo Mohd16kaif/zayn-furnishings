@@ -195,6 +195,47 @@ function serializePublicProductCard(
   };
 }
 
+const MAX_WISHLIST_IDS = 100;
+
+const idsQueryField = z
+  .string()
+  .trim()
+  .max(4000)
+  .optional()
+  .transform((value) =>
+    value === undefined
+      ? undefined
+      : Array.from(
+          new Set(
+            value
+              .split(",")
+              .map((part) => part.trim())
+              .filter(Boolean),
+          ),
+        ),
+  )
+  .superRefine((value, context) => {
+    if (value === undefined) {
+      return;
+    }
+
+    if (value.length > MAX_WISHLIST_IDS) {
+      context.addIssue({
+        code: "custom",
+        message: `Choose up to ${MAX_WISHLIST_IDS} products.`,
+      });
+    }
+
+    for (const id of value) {
+      if (!z.string().uuid().safeParse(id).success) {
+        context.addIssue({
+          code: "custom",
+          message: "Choose valid product ids.",
+        });
+      }
+    }
+  });
+
 const productsQuerySchema = z.object({
   category: z.string().trim().min(1).max(200).optional(),
   q: z.string().trim().min(1).max(200).optional(),
@@ -205,6 +246,7 @@ const productsQuerySchema = z.object({
   color: z.string().trim().min(1).max(200).optional(),
   on_sale: optionalBooleanQuery(),
   has_image: optionalBooleanQuery(),
+  ids: idsQueryField,
   sort: z
     .enum(["newest", "price_asc", "price_desc", "name"])
     .default("newest"),
@@ -564,6 +606,7 @@ publicRouter.get(
       color,
       on_sale,
       has_image,
+      ids,
       sort,
       featured,
       page,
@@ -572,6 +615,26 @@ publicRouter.get(
 
     try {
       const conditions: SQL[] = [eq(products.status, "active")];
+
+      if (ids !== undefined) {
+        if (ids.length === 0) {
+          res.json({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 0,
+            facets: {
+              min_price: null,
+              max_price: null,
+              materials: [],
+              colors: [],
+            },
+          });
+          return;
+        }
+
+        conditions.push(inArray(products.id, ids));
+      }
 
       if (category) {
         const [categoryRow] = await db!
@@ -690,6 +753,9 @@ publicRouter.get(
         .from(products)
         .where(where);
 
+      const limit = ids !== undefined ? ids.length : page_size;
+      const offset = ids !== undefined ? 0 : (page - 1) * page_size;
+
       const rows = await db!
         .select({
           product: products,
@@ -700,12 +766,24 @@ publicRouter.get(
         .leftJoin(categories, eq(products.categoryId, categories.id))
         .where(where)
         .orderBy(...orderBy)
-        .limit(page_size)
-        .offset((page - 1) * page_size);
+        .limit(limit)
+        .offset(offset);
+
+      const rowsById = new Map(
+        rows.map((row) => [row.product.id, row]),
+      );
+      const orderedRows =
+        ids !== undefined
+          ? ids.flatMap((id) => {
+              const row = rowsById.get(id);
+
+              return row ? [row] : [];
+            })
+          : rows;
 
       const images = await primaryImagesByProduct(
         db!,
-        rows.map((row) => row.product.id),
+        orderedRows.map((row) => row.product.id),
       );
 
       const [priceFacet] = await db!
@@ -729,15 +807,15 @@ publicRouter.get(
         .orderBy(asc(products.color));
 
       res.json({
-        items: rows.map((row) =>
+        items: orderedRows.map((row) =>
           serializePublicProductCard(
             row,
             images.get(row.product.id) ?? null,
           ),
         ),
         total: Number(totalRow?.value ?? 0),
-        page,
-        page_size,
+        page: ids !== undefined ? 1 : page,
+        page_size: ids !== undefined ? ids.length : page_size,
         facets: {
           min_price: centsToDollars(priceFacet?.minPrice ?? null),
           max_price: centsToDollars(priceFacet?.maxPrice ?? null),

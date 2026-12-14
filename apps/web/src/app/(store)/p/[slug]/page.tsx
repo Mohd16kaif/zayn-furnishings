@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/storefront/empty-state";
 import { ProductGallery } from "@/components/storefront/product-gallery";
 import { ProductPurchase } from "@/components/storefront/product-purchase";
 import { RelatedProducts } from "@/components/storefront/related-products";
+import { WishlistHeart } from "@/components/design/wishlist-heart";
 
 export const instant = false;
 
@@ -354,7 +355,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 </Link>
               ) : null}
 
-              <h1 className="zf-pdp__title">{product.name}</h1>
+              <div className="zf-pdp__title-row">
+                <h1 className="zf-pdp__title">{product.name}</h1>
+                <WishlistHeart
+                  productId={product.id}
+                  name={product.name}
+                  className="zf-wishlist-heart--pdp"
+                />
+              </div>
 
               <div
                 className={`zf-pdp__price${hasSale ? " zf-pdp__price--sale" : ""}`}

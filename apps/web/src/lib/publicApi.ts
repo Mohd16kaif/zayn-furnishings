@@ -376,10 +376,17 @@ export type ProductQuery = {
   hasImage?: boolean;
   page?: number;
   pageSize?: number;
+  ids?: string[];
+};
+
+export type ProductQueryOptions = {
+  revalidateSeconds?: number;
+  visitorIp?: string | null;
 };
 
 export function getProducts(
   query: ProductQuery = {},
+  options: ProductQueryOptions = {},
 ): Promise<ApiResult<PublicProductList>> {
   const search = new URLSearchParams();
 
@@ -422,10 +429,19 @@ export function getProducts(
   if (query.pageSize !== undefined) {
     search.set("page_size", String(query.pageSize));
   }
+  if (query.ids && query.ids.length > 0) {
+    search.set("ids", query.ids.join(","));
+  }
 
   const suffix = search.size > 0 ? `?${search.toString()}` : "";
 
-  return safeGet(`/products${suffix}`, EMPTY_PRODUCT_LIST, isProductList);
+  return safeGet(
+    `/products${suffix}`,
+    EMPTY_PRODUCT_LIST,
+    isProductList,
+    options.revalidateSeconds ?? REVALIDATE_SECONDS,
+    options.visitorIp,
+  );
 }
 
 export function getProduct(

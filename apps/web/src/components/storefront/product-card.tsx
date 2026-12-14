@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { SmartImage } from "@/components/design/smart-image";
+import { WishlistHeart } from "@/components/design/wishlist-heart";
 import { formatCents } from "@/lib/money";
 
 export type ProductTone = 1 | 2 | 3 | 4 | 5 | 6;
@@ -142,26 +143,34 @@ export function ProductCard({
   const className = `zf-product${
     hasSecondaryImage ? " zf-product--has-secondary" : ""
   }`;
+  const heart = (
+    <WishlistHeart
+      productId={product.id}
+      name={name}
+      className="zf-wishlist-heart--card"
+    />
+  );
 
   if (slug) {
     return (
-      <Link
-        className={className}
-        href={`/p/${slug}`}
-        onPointerEnter={requestSecondaryImage}
-        onFocus={requestSecondaryImage}
-      >
-        {contents}
-      </Link>
+      <div className={className}>
+        <Link
+          className="zf-product__link"
+          href={`/p/${slug}`}
+          onPointerEnter={requestSecondaryImage}
+          onFocus={requestSecondaryImage}
+        >
+          {contents}
+        </Link>
+        {heart}
+      </div>
     );
   }
 
   return (
-    <article
-      className={className}
-      onPointerEnter={requestSecondaryImage}
-    >
+    <div className={className} onPointerEnter={requestSecondaryImage}>
       {contents}
-    </article>
+      {heart}
+    </div>
   );
 }

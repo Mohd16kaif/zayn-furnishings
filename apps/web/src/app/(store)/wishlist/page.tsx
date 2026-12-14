@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { BRAND } from "@/config/brand";
-import { FEATURES } from "@/config/features";
-import { PlaceholderPage } from "@/components/storefront/placeholder-page";
+import { WishlistClient } from "@/components/storefront/wishlist-client";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -14,9 +12,5 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default function WishlistPage() {
-  if (!FEATURES.wishlist) {
-    notFound();
-  }
-
-  return <PlaceholderPage title="Wishlist" />;
+  return <WishlistClient />;
 }
