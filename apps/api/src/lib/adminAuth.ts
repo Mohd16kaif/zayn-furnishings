@@ -10,6 +10,8 @@ export const ADMIN_LOGIN_MAX_FAILED_ATTEMPTS = 5;
 export const ADMIN_LOGIN_LOCK_MS = 15 * 60 * 1000;
 export const ADMIN_PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 export const ADMIN_PASSWORD_SET_TTL_MS = 24 * 60 * 60 * 1000;
+export const ADMIN_LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+export const ADMIN_LOGIN_CHALLENGE_MAX_ATTEMPTS = 5;
 
 export function normalizeAdminEmail(email: unknown): string | null {
   if (typeof email !== "string") {
@@ -30,6 +32,14 @@ export function generateAdminPasswordToken(): string {
 }
 
 export function hashAdminPasswordToken(token: string): string {
+  return hashSessionToken(token);
+}
+
+export function generateAdminLoginChallengeToken(): string {
+  return generateSessionToken();
+}
+
+export function hashAdminLoginChallengeToken(token: string): string {
   return hashSessionToken(token);
 }
 

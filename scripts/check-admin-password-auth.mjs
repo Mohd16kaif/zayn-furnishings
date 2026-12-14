@@ -1,18 +1,26 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import {
+  adminState,
+  createScratchTotpSecret,
+  createToken,
+  createTotpCodeTracker,
+  enrollTotpScratchAdmin,
+  randomPassword as createRandomPassword,
+  randomToken as createRandomToken,
+  REPO_ROOT,
+  setAdminPassword,
+  tokenState,
+  uniqueEmail,
+} from "./lib/admin-totp-e2e.mjs";
 
-const REPO_ROOT = path.resolve(
-  fileURLToPath(new URL("..", import.meta.url)),
-);
 const requireWeb = createRequire(
   path.join(REPO_ROOT, "apps", "web", "package.json"),
 );
 const { chromium } = requireWeb("@playwright/test");
+const totpTracker = createTotpCodeTracker();
 
 const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(
   /\/+$/,
@@ -43,95 +51,29 @@ function sanitize(message) {
   return output.replace(/token=[A-Za-z0-9_-]+/g, "token=[redacted]");
 }
 
-function uniqueEmail(label) {
-  return `${label}-${randomBytes(4).toString("hex")}@example.com`;
-}
-
 function randomPassword() {
-  return secret(randomBytes(24).toString("base64url"));
+  return secret(createRandomPassword());
 }
 
 function randomToken() {
-  return secret(randomBytes(32).toString("base64url"));
+  return secret(createRandomToken());
 }
 
-function runAdminHelper(command, env = {}) {
-  const args = ["--filter", "@zayn/api", "admin:e2e-helper", command];
-  const options = {
-    cwd: REPO_ROOT,
-    env: { ...process.env, ...env },
-    encoding: "utf8",
-  };
-  const attempts = [];
-
-  if (process.env.npm_execpath) {
-    attempts.push(() =>
-      spawnSync(process.execPath, [process.env.npm_execpath, ...args], options),
-    );
-  }
-
-  attempts.push(() =>
-    process.platform === "win32"
-      ? spawnSync(
-          process.env.ComSpec ?? "cmd.exe",
-          ["/d", "/s", "/c", `pnpm.cmd ${args.join(" ")}`],
-          options,
-        )
-      : spawnSync("pnpm", args, options),
-  );
-
-  for (const attempt of attempts) {
-    const result = attempt();
-
-    if (result.error || result.status !== 0) {
-      continue;
-    }
-
-    const line = (result.stdout ?? "")
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .pop();
-
-    if (!line) {
-      return {};
-    }
-
-    try {
-      return JSON.parse(line);
-    } catch {
-      return {};
-    }
-  }
-
-  throw new Error(`admin helper ${command} failed`);
+function scratchTotpSecret() {
+  return secret(createScratchTotpSecret());
 }
 
-function setAdminPassword(email, password, role = "owner") {
-  runAdminHelper("set-password", {
-    E2E_ADMIN_EMAIL: email,
-    E2E_ADMIN_PASSWORD: password,
-    E2E_ADMIN_ROLE: role,
-  });
+async function nextTotpCode(email, totpSecret) {
+  const code = await totpTracker.nextCode(totpSecret, email);
+  SECRETS.add(code);
+  return code;
 }
 
-function createToken(email, token, { purpose = "reset", expiresInMs } = {}) {
-  runAdminHelper("create-token", {
-    E2E_ADMIN_EMAIL: email,
-    E2E_ADMIN_TOKEN: token,
-    E2E_TOKEN_PURPOSE: purpose,
-    ...(expiresInMs === undefined
-      ? {}
-      : { E2E_TOKEN_EXPIRES_IN_MS: String(expiresInMs) }),
-  });
-}
-
-function adminState(email) {
-  return runAdminHelper("admin-state", { E2E_ADMIN_EMAIL: email });
-}
-
-function tokenState(token) {
-  return runAdminHelper("token-state", { E2E_ADMIN_TOKEN: token });
+function setupScratchAdmin(email, password, role = "owner") {
+  setAdminPassword(email, password, role);
+  const totpSecret = scratchTotpSecret();
+  enrollTotpScratchAdmin(email, totpSecret);
+  return totpSecret;
 }
 
 async function clickLogin(page) {
@@ -164,7 +106,21 @@ async function waitLoginError(page) {
   return (await alert.innerText()).trim();
 }
 
-async function loginSuccess(page, email, password) {
+async function clickVerify(page) {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) =>
+        candidate.url().includes("/api/admin-auth/totp/verify") &&
+        candidate.request().method() === "POST",
+      { timeout: 30000 },
+    ),
+    page.getByRole("button", { name: "Verify", exact: true }).click(),
+  ]);
+
+  return response;
+}
+
+async function loginSuccess(page, email, password, totpSecret) {
   await page.goto(`${BASE_URL}/admin/login`, {
     waitUntil: "domcontentloaded",
     timeout: 45000,
@@ -173,6 +129,17 @@ async function loginSuccess(page, email, password) {
   const response = await clickLogin(page);
 
   assert.equal(response.status(), 200);
+  await page.waitForURL((url) => url.pathname === "/admin/login/verify", {
+    timeout: 30000,
+  });
+  await page
+    .getByLabel("Enter the 6-digit code from your authenticator app", {
+      exact: true,
+    })
+    .fill(await nextTotpCode(email, totpSecret));
+  const verifyResponse = await clickVerify(page);
+
+  assert.equal(verifyResponse.status(), 200);
   await page.waitForURL((url) => url.pathname === "/admin", {
     timeout: 30000,
   });
@@ -185,12 +152,12 @@ async function run() {
   const browser = await chromium.launch();
 
   try {
-    const suffix = randomBytes(4).toString("hex");
+    const suffix = Date.now().toString(36);
 
     // Login success, generic failures, logout and Back.
     const loginEmail = uniqueEmail(`pw-login-${suffix}`);
     const loginPassword = randomPassword();
-    setAdminPassword(loginEmail, loginPassword);
+    const loginTotpSecret = setupScratchAdmin(loginEmail, loginPassword);
 
     const loginContext = await browser.newContext();
     const loginPage = await loginContext.newPage();
@@ -226,10 +193,27 @@ async function run() {
       cookies.some((cookie) => cookie.name === "zf_admin_session"),
       false,
     );
+    assert.equal(
+      cookies.some(
+        (cookie) => cookie.name === "zf_admin_login_challenge",
+      ),
+      false,
+    );
     console.log("PASS: wrong password and unknown email return the same generic message.");
 
     await fillLogin(loginPage, loginEmail, loginPassword);
     response = await clickLogin(loginPage);
+    assert.equal(response.status(), 200);
+    await loginPage.waitForURL(
+      (url) => url.pathname === "/admin/login/verify",
+      { timeout: 30000 },
+    );
+    await loginPage
+      .getByLabel("Enter the 6-digit code from your authenticator app", {
+        exact: true,
+      })
+      .fill(await nextTotpCode(loginEmail, loginTotpSecret));
+    response = await clickVerify(loginPage);
     assert.equal(response.status(), 200);
     await loginPage.waitForURL((url) => url.pathname === "/admin", {
       timeout: 30000,
@@ -378,15 +362,28 @@ async function run() {
     const resetEmail = uniqueEmail(`pw-reset-${suffix}`);
     const resetOldPassword = randomPassword();
     const resetNewPassword = randomPassword();
-    setAdminPassword(resetEmail, resetOldPassword);
+    const resetTotpSecret = setupScratchAdmin(
+      resetEmail,
+      resetOldPassword,
+    );
 
     const sessionOneContext = await browser.newContext();
     const sessionOnePage = await sessionOneContext.newPage();
-    await loginSuccess(sessionOnePage, resetEmail, resetOldPassword);
+    await loginSuccess(
+      sessionOnePage,
+      resetEmail,
+      resetOldPassword,
+      resetTotpSecret,
+    );
 
     const sessionTwoContext = await browser.newContext();
     const sessionTwoPage = await sessionTwoContext.newPage();
-    await loginSuccess(sessionTwoPage, resetEmail, resetOldPassword);
+    await loginSuccess(
+      sessionTwoPage,
+      resetEmail,
+      resetOldPassword,
+      resetTotpSecret,
+    );
     assert.equal(adminState(resetEmail).sessionCount, 2);
     await sessionOneContext.close();
     await sessionTwoContext.close();
@@ -510,9 +507,16 @@ async function run() {
 
     const newLoginContext = await browser.newContext();
     const newLoginPage = await newLoginContext.newPage();
-    await loginSuccess(newLoginPage, resetEmail, resetNewPassword);
+    await loginSuccess(
+      newLoginPage,
+      resetEmail,
+      resetNewPassword,
+      resetTotpSecret,
+    );
     await newLoginContext.close();
-    console.log("PASS: the new password can log in.");
+    console.log(
+      "PASS: the new password still asks for the authenticator and can log in.",
+    );
 
     // No page-level horizontal scroll at 360, 390 and 1280.
     const overflowToken = randomToken();

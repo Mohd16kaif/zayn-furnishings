@@ -52,7 +52,7 @@ are never committed.
 | `DATABASE_URL` | Plain PostgreSQL connection string | Staging or production database |
 | `MEDIA_DIR` | Absolute media directory inside the API runtime | Container path, backed by the media volume |
 | `MEDIA_PUBLIC_BASE_URL` | Public API origin used for `/media` image URLs; no path or trailing slash | The public API origin |
-| `ADMIN_AUTH_SECRET` | Secret used to hash admin email login codes; at least 32 characters | Different value per environment |
+| `ADMIN_AUTH_SECRET` | Secret used to hash admin tokens and derive the authenticator secret encryption key; at least 32 characters | Different value per environment |
 | `OWNER_EMAIL` | Owner/admin email used by the app | Inbox you control |
 | `WEB_ORIGIN` | Exact web origin allowed by CORS; no trailing slash | The staging or production web origin |
 | `STOREFRONT_API_KEY` | Random shared secret between the web server and API | One random value; same value on API and web |
@@ -179,11 +179,29 @@ variable is empty, the expected response is 404.
 
 - Set `DATABASE_URL` to a plain PostgreSQL database. No external database or
   auth provider is required.
-- Admin sign-in uses the API's own email + password endpoints, one-time
-  password reset links, and the `admin_password_tokens` / `admin_sessions`
-  tables. Set `ADMIN_AUTH_SECRET` and `OWNER_EMAIL`; bootstrap the first owner
-  with `pnpm --filter @zayn/api admin:create-owner`. The script prints a
-  one-time set-password link that is secret and must be sent privately.
+- Admin sign-in uses the API's own email + password endpoints, an
+  RFC 6238 authenticator second step, one-time recovery codes, one-time
+  password reset links, and the `admin_password_tokens` / `admin_sessions` /
+  `admin_login_challenges` / `admin_recovery_codes` tables. Set
+  `ADMIN_AUTH_SECRET` and `OWNER_EMAIL`; bootstrap the first owner with
+  `pnpm --filter @zayn/api admin:create-owner`. The script prints a one-time
+  set-password link that is secret and must be sent privately. The first
+  password sign-in after deployment, and after an authenticator reset, shows
+  the "Set up your authenticator" enrollment screen.
+- To reset an owner's authenticator when they lose their device or codes, run
+  the server script with `OWNER_EMAIL` set. It clears the authenticator
+  secret, recovery codes, login challenges and sessions, writes an audit
+  entry, and forces enrollment again on the next sign-in:
+
+```powershell
+docker compose -f docker-compose.stack.yml --env-file .env.compose run --rm api node dist/scripts/resetAdminTotp.js
+```
+
+  From a source checkout with `DATABASE_URL` and `OWNER_EMAIL` set:
+
+```powershell
+pnpm --filter @zayn/api admin:reset-totp
+```
 - Uploaded images are written under `MEDIA_DIR` and served from the API at
   `/media`. Set `MEDIA_PUBLIC_BASE_URL` on the API and
   `NEXT_PUBLIC_MEDIA_BASE_URL` on the web project to the same public origin.
@@ -241,7 +259,8 @@ Run this on staging first, then on production where applicable.
 - [ ] The storefront loads and product images appear.
 - [ ] `/admin/login` loads; the owner can sign in with their email and password
       (use the one-time set-password link printed by `admin:create-owner` first
-      if needed).
+      if needed), enroll an authenticator on first login, and complete the
+      six-digit code step afterwards.
 - [ ] On staging, complete a checkout with the Stripe test card
       `4242 4242 4242 4242`, any future expiry, any CVC.
 - [ ] The Stripe Dashboard webhook delivery shows HTTP 200 for

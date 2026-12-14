@@ -90,9 +90,59 @@ export const adminPasswordTokens = pgTable(
   ],
 );
 
+export const adminRecoveryCodes = pgTable(
+  "admin_recovery_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    adminUserId: uuid("admin_user_id")
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("admin_recovery_codes_admin_user_id_idx").on(table.adminUserId),
+    index("admin_recovery_codes_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export const adminLoginChallenges = pgTable(
+  "admin_login_challenges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    adminUserId: uuid("admin_user_id")
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    purpose: text("purpose").notNull(),
+    pendingSecretEncrypted: text("pending_secret_encrypted"),
+    attempts: integer("attempts").default(0).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("admin_login_challenges_admin_user_id_idx").on(table.adminUserId),
+    index("admin_login_challenges_expires_at_idx").on(table.expiresAt),
+    check(
+      "admin_login_challenges_purpose_valid",
+      sql`${table.purpose} in ('verify', 'enroll')`,
+    ),
+  ],
+);
+
 export type AdminLoginCode = typeof adminLoginCodes.$inferSelect;
 export type NewAdminLoginCode = typeof adminLoginCodes.$inferInsert;
 export type AdminSession = typeof adminSessions.$inferSelect;
 export type NewAdminSession = typeof adminSessions.$inferInsert;
 export type AdminPasswordToken = typeof adminPasswordTokens.$inferSelect;
 export type NewAdminPasswordToken = typeof adminPasswordTokens.$inferInsert;
+export type AdminRecoveryCode = typeof adminRecoveryCodes.$inferSelect;
+export type NewAdminRecoveryCode = typeof adminRecoveryCodes.$inferInsert;
+export type AdminLoginChallenge = typeof adminLoginChallenges.$inferSelect;
+export type NewAdminLoginChallenge = typeof adminLoginChallenges.$inferInsert;

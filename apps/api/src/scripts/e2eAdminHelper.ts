@@ -1,8 +1,10 @@
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { env } from "../config/env";
 import { connection, db } from "../db/client";
 import {
+  adminLoginChallenges,
   adminPasswordTokens,
+  adminRecoveryCodes,
   adminSessions,
   adminUsers,
 } from "../db/schema";
@@ -13,6 +15,11 @@ import {
   normalizeAdminEmail,
 } from "../lib/adminAuth";
 import { hashPassword, validateAdminPassword } from "../lib/passwordHash";
+import {
+  base32Decode,
+  base32Encode,
+  encryptAdminSecret,
+} from "../lib/totp";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
@@ -146,6 +153,67 @@ async function createToken(): Promise<void> {
   console.log(JSON.stringify({ ok: true }));
 }
 
+async function enrollTotp(): Promise<void> {
+  if (!db) {
+    fail("DATABASE_URL is required.");
+  }
+
+  const email = normalizeAdminEmail(process.env.E2E_ADMIN_EMAIL);
+  const secret = process.env.E2E_TOTP_SECRET ?? "";
+
+  if (!email) {
+    fail("E2E_ADMIN_EMAIL is required.");
+  }
+
+  if (!secret) {
+    fail("E2E_TOTP_SECRET is required.");
+  }
+
+  let decodedSecret: Buffer;
+
+  try {
+    decodedSecret = base32Decode(secret);
+  } catch {
+    fail("E2E_TOTP_SECRET must be valid base32.");
+  }
+
+  if (decodedSecret.length !== 20) {
+    fail("E2E_TOTP_SECRET must decode to 20 bytes.");
+  }
+
+  const admin = await findAdmin(email);
+
+  if (!admin) {
+    fail("Admin not found.");
+  }
+
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(adminUsers)
+      .set({
+        failedLoginCount: 0,
+        lockedUntil: null,
+        totpSecretEncrypted: encryptAdminSecret(
+          base32Encode(decodedSecret),
+          env.ADMIN_AUTH_SECRET,
+        ),
+        totpEnabledAt: now,
+        totpLastStep: null,
+      })
+      .where(eq(adminUsers.id, admin.id));
+    await tx
+      .delete(adminLoginChallenges)
+      .where(eq(adminLoginChallenges.adminUserId, admin.id));
+    await tx
+      .delete(adminRecoveryCodes)
+      .where(eq(adminRecoveryCodes.adminUserId, admin.id));
+  });
+
+  console.log(JSON.stringify({ ok: true }));
+}
+
 async function adminState(): Promise<void> {
   if (!db) {
     fail("DATABASE_URL is required.");
@@ -188,6 +256,34 @@ async function adminState(): Promise<void> {
       ),
     );
   const now = Date.now();
+  const nowDate = new Date(now);
+  const [recoveryCodeCount] = await db
+    .select({ value: count() })
+    .from(adminRecoveryCodes)
+    .where(eq(adminRecoveryCodes.adminUserId, admin.id));
+  const [unusedRecoveryCodeCount] = await db
+    .select({ value: count() })
+    .from(adminRecoveryCodes)
+    .where(
+      and(
+        eq(adminRecoveryCodes.adminUserId, admin.id),
+        isNull(adminRecoveryCodes.usedAt),
+      ),
+    );
+  const [challengeCount] = await db
+    .select({ value: count() })
+    .from(adminLoginChallenges)
+    .where(eq(adminLoginChallenges.adminUserId, admin.id));
+  const [activeChallengeCount] = await db
+    .select({ value: count() })
+    .from(adminLoginChallenges)
+    .where(
+      and(
+        eq(adminLoginChallenges.adminUserId, admin.id),
+        isNull(adminLoginChallenges.usedAt),
+        gt(adminLoginChallenges.expiresAt, nowDate),
+      ),
+    );
 
   console.log(
     JSON.stringify({
@@ -203,6 +299,14 @@ async function adminState(): Promise<void> {
       sessionCount: Number(sessionCount?.value ?? 0),
       resetTokenCount: Number(resetTokenCount?.value ?? 0),
       unusedResetTokenCount: Number(unusedResetTokenCount?.value ?? 0),
+      totpEnabled: Boolean(admin.totpEnabledAt),
+      hasTotpSecret: Boolean(admin.totpSecretEncrypted),
+      recoveryCodeCount: Number(recoveryCodeCount?.value ?? 0),
+      unusedRecoveryCodeCount: Number(
+        unusedRecoveryCodeCount?.value ?? 0,
+      ),
+      challengeCount: Number(challengeCount?.value ?? 0),
+      activeChallengeCount: Number(activeChallengeCount?.value ?? 0),
     }),
   );
 }
@@ -263,6 +367,9 @@ async function main(): Promise<void> {
     case "create-token":
       await createToken();
       break;
+    case "enroll-totp":
+      await enrollTotp();
+      break;
     case "admin-state":
       await adminState();
       break;
@@ -271,7 +378,7 @@ async function main(): Promise<void> {
       break;
     default:
       fail(
-        "Usage: e2eAdminHelper.ts <set-password|create-token|admin-state|token-state>",
+        "Usage: e2eAdminHelper.ts <set-password|create-token|enroll-totp|admin-state|token-state>",
       );
   }
 }

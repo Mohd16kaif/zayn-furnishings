@@ -12,6 +12,8 @@ export const ADMIN_FORGOT_EMAIL_LIMIT = 5;
 export const ADMIN_FORGOT_EMAIL_WINDOW_MS = 15 * 60 * 1000;
 export const ADMIN_RESET_IP_LIMIT = 20;
 export const ADMIN_RESET_IP_WINDOW_MS = 15 * 60 * 1000;
+export const ADMIN_TOTP_IP_LIMIT = 120;
+export const ADMIN_TOTP_IP_WINDOW_MS = 15 * 60 * 1000;
 
 const RATE_LIMIT_MESSAGE = {
   error: "Too many requests. Please try again later.",
@@ -64,6 +66,14 @@ export const adminForgotPasswordEmailRateLimiter = rateLimit({
 export const adminResetPasswordIpRateLimiter = rateLimit({
   windowMs: ADMIN_RESET_IP_WINDOW_MS,
   limit: ADMIN_RESET_IP_LIMIT,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: RATE_LIMIT_MESSAGE,
+});
+
+export const adminTotpIpRateLimiter = rateLimit({
+  windowMs: ADMIN_TOTP_IP_WINDOW_MS,
+  limit: ADMIN_TOTP_IP_LIMIT,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: RATE_LIMIT_MESSAGE,

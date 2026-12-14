@@ -2,8 +2,18 @@ import assert from "node:assert/strict";
 import process from "node:process";
 import {
   ADMIN_SESSION_MAX_AGE_SECONDS,
+  ADMIN_SESSION_COOKIE_NAME,
   adminSessionCookieOptions,
 } from "../apps/web/src/lib/adminSessionOptions.ts";
+import {
+  ADMIN_LOGIN_CHALLENGE_COOKIE_NAME,
+  ADMIN_LOGIN_CHALLENGE_MAX_AGE_SECONDS,
+  adminLoginChallengeCookieOptions,
+} from "../apps/web/src/lib/adminLoginChallengeOptions.ts";
+import {
+  publicAdminSessionPayload,
+  readAdminSessionApiPayload,
+} from "../apps/web/src/lib/adminSessionPayload.ts";
 import {
   ADMIN_PROXY_MAX_BODY_BYTES,
   buildAdminProxyRequestHeaders,
@@ -69,6 +79,46 @@ const expectedCookie = {
 assert.deepEqual(adminSessionCookieOptions("development"), expectedCookie);
 assert.equal(adminSessionCookieOptions("production").secure, true);
 assert.equal(ADMIN_SESSION_MAX_AGE_SECONDS, 7 * 24 * 60 * 60);
+
+assert.notEqual(
+  ADMIN_LOGIN_CHALLENGE_COOKIE_NAME,
+  ADMIN_SESSION_COOKIE_NAME,
+);
+assert.equal(ADMIN_LOGIN_CHALLENGE_MAX_AGE_SECONDS, 5 * 60);
+assert.deepEqual(adminLoginChallengeCookieOptions("development"), {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: false,
+  path: "/",
+  maxAge: ADMIN_LOGIN_CHALLENGE_MAX_AGE_SECONDS,
+});
+assert.equal(adminLoginChallengeCookieOptions("production").secure, true);
+assert.deepEqual(
+  publicAdminSessionPayload(
+    readAdminSessionApiPayload({
+      sessionToken: "secret-session-token",
+      expiresAt: "2026-01-08T00:00:00.000Z",
+      admin: { email: "owner@example.com", name: "Owner", role: "owner" },
+    }),
+  ),
+  {
+    admin: { email: "owner@example.com", name: "Owner", role: "owner" },
+    expiresAt: "2026-01-08T00:00:00.000Z",
+  },
+);
+assert.equal(
+  JSON.stringify(
+    publicAdminSessionPayload(
+      readAdminSessionApiPayload({
+        sessionToken: "secret-session-token",
+        expiresAt: null,
+        admin: null,
+      }),
+    ),
+  ).includes("secret-session-token"),
+  false,
+);
+assert.equal(readAdminSessionApiPayload({ sessionToken: "" }), null);
 
 assert.equal(
   isSameOriginRequest(

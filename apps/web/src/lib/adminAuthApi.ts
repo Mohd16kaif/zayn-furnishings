@@ -8,6 +8,7 @@ export async function callAdminAuthApi(
   options: {
     method?: "GET" | "POST";
     sessionToken?: string | null;
+    challengeToken?: string | null;
     visitorIp?: string | null;
     body?: unknown;
     timeoutMs?: number;
@@ -19,6 +20,10 @@ export async function callAdminAuthApi(
 
   if (options.sessionToken) {
     headers["x-admin-session"] = options.sessionToken;
+  }
+
+  if (options.challengeToken) {
+    headers["x-admin-login-challenge"] = options.challengeToken;
   }
 
   if (options.body !== undefined) {

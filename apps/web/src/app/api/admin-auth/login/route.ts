@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { NO_STORE_HEADERS, readApiJson } from "@/lib/authApi";
 import { callAdminAuthApi } from "@/lib/adminAuthApi";
-import { setAdminSessionCookie } from "@/lib/adminSession";
+import { setAdminLoginChallengeCookie } from "@/lib/adminLoginChallenge";
 import {
   createInMemoryRateLimiter,
   getVisitorIp,
@@ -52,12 +52,7 @@ export async function POST(request: Request) {
     const data = await readApiJson(response);
 
     if (response.status === 200) {
-      if (
-        typeof data !== "object" ||
-        data === null ||
-        typeof (data as { sessionToken?: unknown }).sessionToken !==
-          "string"
-      ) {
+      if (typeof data !== "object" || data === null) {
         return NextResponse.json(
           { error: "Sign-in is temporarily unavailable." },
           { status: 502, headers: NO_STORE_HEADERS },
@@ -65,38 +60,30 @@ export async function POST(request: Request) {
       }
 
       const payload = data as {
-        sessionToken: string;
-        expiresAt?: unknown;
-        admin?: unknown;
+        challengeToken?: unknown;
+        purpose?: unknown;
       };
-      const admin =
-        typeof payload.admin === "object" && payload.admin !== null
-          ? (payload.admin as {
-              email?: unknown;
-              name?: unknown;
-              role?: unknown;
-            })
-          : null;
+      const purpose = payload.purpose;
+
+      if (
+        typeof payload.challengeToken !== "string" ||
+        (purpose !== "verify" && purpose !== "enroll")
+      ) {
+        return NextResponse.json(
+          { error: "Sign-in is temporarily unavailable." },
+          { status: 502, headers: NO_STORE_HEADERS },
+        );
+      }
+
       const nextResponse = NextResponse.json(
-        {
-          admin: admin
-            ? {
-                email:
-                  typeof admin.email === "string" ? admin.email : null,
-                name: typeof admin.name === "string" ? admin.name : null,
-                role:
-                  typeof admin.role === "string" ? admin.role : null,
-              }
-            : null,
-          expiresAt:
-            typeof payload.expiresAt === "string"
-              ? payload.expiresAt
-              : null,
-        },
+        { next: purpose },
         { status: 200, headers: NO_STORE_HEADERS },
       );
 
-      setAdminSessionCookie(nextResponse, payload.sessionToken);
+      setAdminLoginChallengeCookie(
+        nextResponse,
+        payload.challengeToken,
+      );
 
       return nextResponse;
     }

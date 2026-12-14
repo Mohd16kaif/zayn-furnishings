@@ -227,6 +227,8 @@ export async function proxy(request: NextRequest) {
 
   const isAnonymousAdminPage =
     pathname === "/admin/login" ||
+    pathname === "/admin/login/verify" ||
+    pathname === "/admin/login/enroll" ||
     pathname === "/admin/forgot-password" ||
     pathname === "/admin/reset-password";
 

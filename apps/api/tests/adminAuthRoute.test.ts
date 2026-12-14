@@ -19,11 +19,33 @@ const state = vi.hoisted(() => ({
     unknown
   >,
   revokeResult: false,
+  challengeContextResult: null as Record<string, unknown> | null,
+  enrollmentSetupResult: null as Record<string, unknown> | null,
+  verifyResult: { ok: false, reason: "invalid_code" } as Record<
+    string,
+    unknown
+  >,
+  recoveryResult: { ok: false, reason: "invalid_code" } as Record<
+    string,
+    unknown
+  >,
+  confirmResult: { ok: false, reason: "invalid_code" } as Record<
+    string,
+    unknown
+  >,
+  completeResult: { ok: false, reason: "challenge_invalid" } as Record<
+    string,
+    unknown
+  >,
   loginCalls: [] as unknown[][],
   forgotCalls: [] as unknown[][],
   validateCalls: [] as unknown[][],
   resetCalls: [] as unknown[][],
   revokeCalls: [] as unknown[][],
+  verifyCalls: [] as unknown[][],
+  recoveryCalls: [] as unknown[][],
+  confirmCalls: [] as unknown[][],
+  completeCalls: [] as unknown[][],
   send: vi.fn(async () => ({ providerMessageId: "pm_test" })),
 }));
 
@@ -83,6 +105,30 @@ vi.mock("../src/lib/adminAuthService", () => ({
     state.revokeCalls.push(args);
     return state.revokeResult;
   }),
+  getAdminChallengeContext: vi.fn(
+    async (_database: unknown, token: unknown) =>
+      token ? state.challengeContextResult : null,
+  ),
+  getAdminTotpEnrollmentSetup: vi.fn(
+    async (_database: unknown, token: unknown) =>
+      token ? state.enrollmentSetupResult : null,
+  ),
+  verifyAdminTotpLogin: vi.fn(async (...args: unknown[]) => {
+    state.verifyCalls.push(args);
+    return state.verifyResult;
+  }),
+  useAdminRecoveryCode: vi.fn(async (...args: unknown[]) => {
+    state.recoveryCalls.push(args);
+    return state.recoveryResult;
+  }),
+  confirmAdminTotpEnrollment: vi.fn(async (...args: unknown[]) => {
+    state.confirmCalls.push(args);
+    return state.confirmResult;
+  }),
+  completeAdminEnrollmentLogin: vi.fn(async (...args: unknown[]) => {
+    state.completeCalls.push(args);
+    return state.completeResult;
+  }),
   findAdminByAdminSession: vi.fn(async () => null),
 }));
 
@@ -95,6 +141,27 @@ let counter = 0;
 function uniqueEmail(prefix: string): string {
   counter += 1;
   return `${prefix}-${Date.now()}-${counter}@example.com`;
+}
+
+async function get(
+  path: string,
+  options: {
+    key?: string | null;
+    headers?: Record<string, string>;
+  } = {},
+): Promise<Response> {
+  counter += 1;
+  const headers: Record<string, string> = {
+    "x-forwarded-for": `203.0.113.${(counter % 250) + 1}`,
+    ...options.headers,
+  };
+  const key = options.key === undefined ? state.storefrontKey : options.key;
+
+  if (key) {
+    headers["x-storefront-key"] = key;
+  }
+
+  return fetch(`${baseUrl}${path}`, { headers });
 }
 
 async function post(
@@ -136,11 +203,24 @@ beforeEach(async () => {
   state.validateResult = null;
   state.resetResult = { ok: false, reason: "invalid_token" };
   state.revokeResult = false;
+  state.challengeContextResult = null;
+  state.enrollmentSetupResult = null;
+  state.verifyResult = { ok: false, reason: "invalid_code" };
+  state.recoveryResult = { ok: false, reason: "invalid_code" };
+  state.confirmResult = { ok: false, reason: "invalid_code" };
+  state.completeResult = {
+    ok: false,
+    reason: "challenge_invalid",
+  };
   state.loginCalls = [];
   state.forgotCalls = [];
   state.validateCalls = [];
   state.resetCalls = [];
   state.revokeCalls = [];
+  state.verifyCalls = [];
+  state.recoveryCalls = [];
+  state.confirmCalls = [];
+  state.completeCalls = [];
   state.send.mockReset();
   state.send.mockResolvedValue({ providerMessageId: "pm_test" });
 
@@ -186,14 +266,9 @@ describe("POST /admin/auth/login", () => {
     const email = uniqueEmail("login");
     state.loginResult = {
       ok: true,
-      sessionToken: "session-token",
+      challengeToken: "challenge-token",
       expiresAt: new Date("2026-01-08T00:00:00.000Z"),
-      admin: {
-        id: "admin-1",
-        email,
-        name: "Staffer",
-        role: "staff",
-      },
+      purpose: "verify",
     };
 
     const response = await post("/admin/auth/login", {
@@ -203,15 +278,13 @@ describe("POST /admin/auth/login", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({
-      sessionToken: "session-token",
+    const body = await response.json();
+    expect(body).toEqual({
+      challengeToken: "challenge-token",
       expiresAt: "2026-01-08T00:00:00.000Z",
-      admin: {
-        email,
-        name: "Staffer",
-        role: "staff",
-      },
+      purpose: "verify",
     });
+    expect(JSON.stringify(body)).not.toContain("sessionToken");
     expect(state.loginCalls).toHaveLength(1);
     expect(state.loginCalls[0]?.[1]).toMatchObject({
       email: "owner@example.com",
@@ -407,6 +480,203 @@ describe("POST /admin/auth/reset-password", () => {
     expect(await response.json()).toEqual({
       error: "Password must be 12 to 128 characters.",
       code: "invalid_password",
+    });
+  });
+});
+
+describe("admin TOTP second-step routes", () => {
+  it("requires a challenge token and returns the challenge context", async () => {
+    state.challengeContextResult = {
+      purpose: "verify",
+      email: "owner@example.com",
+      expiresAt: new Date("2026-01-08T00:05:00.000Z"),
+    };
+    const missing = await get("/admin/auth/totp/context");
+    const response = await get("/admin/auth/totp/context", {
+      headers: { "x-admin-login-challenge": "challenge-token" },
+    });
+
+    expect(missing.status).toBe(401);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      purpose: "verify",
+      email: "owner@example.com",
+      expiresAt: "2026-01-08T00:05:00.000Z",
+    });
+  });
+
+  it("returns enrollment setup with the secret and otpauth URI", async () => {
+    state.enrollmentSetupResult = {
+      secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      otpauthUri:
+        "otpauth://totp/K%20%26%20M%20Furniture:owner@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      issuer: "K & M Furniture",
+      account: "owner@example.com",
+      expiresAt: new Date("2026-01-08T00:05:00.000Z"),
+    };
+    const response = await get("/admin/auth/totp/enroll/start", {
+      headers: { "x-admin-login-challenge": "challenge-token" },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      issuer: "K & M Furniture",
+      account: "owner@example.com",
+    });
+  });
+
+  it("verifies a code and returns a session only on success", async () => {
+    state.verifyResult = {
+      ok: true,
+      sessionToken: "session-token",
+      expiresAt: new Date("2026-01-15T00:00:00.000Z"),
+      admin: {
+        id: "admin-1",
+        email: "owner@example.com",
+        name: "Owner",
+        role: "owner",
+      },
+    };
+    const response = await post(
+      "/admin/auth/totp/verify",
+      { code: "123456" },
+      { headers: { "x-admin-login-challenge": "challenge-token" } },
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      sessionToken: "session-token",
+      expiresAt: "2026-01-15T00:00:00.000Z",
+      admin: {
+        email: "owner@example.com",
+        name: "Owner",
+        role: "owner",
+      },
+    });
+    expect(state.verifyCalls[0]?.[1]).toMatchObject({
+      token: "challenge-token",
+      code: "123456",
+    });
+  });
+
+  it("returns one identical generic failure for wrong codes and flags destroyed challenges", async () => {
+    const first = await post(
+      "/admin/auth/totp/verify",
+      { code: "000000" },
+      { headers: { "x-admin-login-challenge": "challenge-token" } },
+    );
+    const firstBody = await first.json();
+    state.verifyResult = {
+      ok: false,
+      reason: "challenge_destroyed",
+    };
+    const second = await post(
+      "/admin/auth/totp/verify",
+      { code: "999999" },
+      { headers: { "x-admin-login-challenge": "challenge-token" } },
+    );
+    const secondBody = await second.json();
+
+    expect(first.status).toBe(401);
+    expect(second.status).toBe(401);
+    expect(firstBody).toEqual(secondBody);
+    expect(firstBody).toEqual({ error: "That code is not valid." });
+    expect(first.headers.get("x-admin-challenge-destroyed")).toBeNull();
+    expect(second.headers.get("x-admin-challenge-destroyed")).toBe("1");
+
+    state.verifyResult = {
+      ok: false,
+      reason: "challenge_invalid",
+    };
+    const expired = await post(
+      "/admin/auth/totp/verify",
+      { code: "123456" },
+      { headers: { "x-admin-login-challenge": "challenge-token" } },
+    );
+    expect(expired.status).toBe(401);
+    expect(await expired.json()).toEqual({
+      error: "Your sign-in has expired. Sign in again.",
+      code: "challenge_expired",
+    });
+  });
+
+  it("uses recovery codes and returns the remaining count", async () => {
+    state.recoveryResult = {
+      ok: true,
+      sessionToken: "session-token",
+      expiresAt: new Date("2026-01-15T00:00:00.000Z"),
+      remainingRecoveryCodes: 7,
+      admin: {
+        id: "admin-1",
+        email: "owner@example.com",
+        name: "Owner",
+        role: "owner",
+      },
+    };
+    const response = await post(
+      "/admin/auth/totp/recovery",
+      { code: "ABCDEFGHJK" },
+      { headers: { "x-admin-login-challenge": "challenge-token" } },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      sessionToken: "session-token",
+      remainingRecoveryCodes: 7,
+    });
+    expect(state.recoveryCalls[0]?.[1]).toMatchObject({
+      token: "challenge-token",
+      code: "ABCDEFGHJK",
+    });
+  });
+
+  it("confirms enrollment and completes it without a session before completion", async () => {
+    state.confirmResult = {
+      ok: true,
+      recoveryCodes: ["ABCDEFGHJK", "BCDEFGHJKL"],
+    };
+    const confirm = await post(
+      "/admin/auth/totp/enroll/confirm",
+      { code: "123456" },
+      { headers: { "x-admin-login-challenge": "challenge-token" } },
+    );
+
+    expect(confirm.status).toBe(200);
+    expect(await confirm.json()).toEqual({
+      recoveryCodes: ["ABCDEFGHJK", "BCDEFGHJKL"],
+    });
+    expect(JSON.stringify(state.confirmCalls[0]?.[1])).not.toContain(
+      "sessionToken",
+    );
+
+    state.completeResult = {
+      ok: true,
+      sessionToken: "session-token",
+      expiresAt: new Date("2026-01-15T00:00:00.000Z"),
+      admin: {
+        id: "admin-1",
+        email: "owner@example.com",
+        name: "Owner",
+        role: "owner",
+      },
+    };
+    const complete = await post(
+      "/admin/auth/totp/enroll/complete",
+      {},
+      { headers: { "x-admin-login-challenge": "challenge-token" } },
+    );
+
+    expect(complete.status).toBe(200);
+    expect(await complete.json()).toMatchObject({
+      sessionToken: "session-token",
+      admin: { email: "owner@example.com" },
+    });
+    expect(state.completeCalls[0]?.[1]).toMatchObject({
+      token: "challenge-token",
     });
   });
 });

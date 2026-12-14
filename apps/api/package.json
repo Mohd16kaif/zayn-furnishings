@@ -18,6 +18,7 @@
     "admin:create-owner": "tsx src/scripts/createOwner.ts",
     "admin:e2e-helper": "tsx src/scripts/e2eAdminHelper.ts",
     "admin:purge-auth": "tsx src/scripts/purgeAdminAuth.ts",
+    "admin:reset-totp": "tsx src/scripts/resetAdminTotp.ts",
     "admin:mint-dev-session": "tsx src/scripts/mintDevSession.ts",
     "media:orphans": "tsx src/scripts/mediaOrphans.ts",
     "orders:cancel-stale": "tsx src/scripts/cancelStalePendingOrders.ts",

@@ -3,8 +3,17 @@ import { env } from "../config/env";
 import { connection, db } from "../db/client";
 import { adminUsers } from "../db/schema";
 import { normalizeAdminEmail } from "../lib/adminAuth";
-import { loginAdmin } from "../lib/adminAuthService";
+import {
+  loginAdmin,
+  verifyAdminTotpLogin,
+} from "../lib/adminAuthService";
 import { hashPassword } from "../lib/passwordHash";
+import {
+  base32Encode,
+  encryptAdminSecret,
+  generateTotpCodeForTime,
+  generateTotpSecret,
+} from "../lib/totp";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 const SCRATCH_ADMIN_EMAIL = "e2e-scratch-owner@example.com";
@@ -50,6 +59,11 @@ async function main(): Promise<void> {
   const password = randomBytes(24).toString("base64url");
   const passwordHash = await hashPassword(password);
   const now = new Date();
+  const totpSecret = generateTotpSecret();
+  const totpSecretEncrypted = encryptAdminSecret(
+    base32Encode(totpSecret),
+    env.ADMIN_AUTH_SECRET,
+  );
 
   await db
     .insert(adminUsers)
@@ -61,6 +75,9 @@ async function main(): Promise<void> {
       passwordSetAt: now,
       failedLoginCount: 0,
       lockedUntil: null,
+      totpSecretEncrypted,
+      totpEnabledAt: now,
+      totpLastStep: null,
     })
     .onConflictDoUpdate({
       target: adminUsers.email,
@@ -71,16 +88,41 @@ async function main(): Promise<void> {
         passwordSetAt: now,
         failedLoginCount: 0,
         lockedUntil: null,
+        totpSecretEncrypted,
+        totpEnabledAt: now,
+        totpLastStep: null,
       },
     })
     .returning({ id: adminUsers.id });
 
-  const result = await loginAdmin(db, {
-    email,
-    password,
-    requestedIp: "127.0.0.1",
-    userAgent: "admin:mint-dev-session",
-  });
+  const challenge = await loginAdmin(
+    db,
+    {
+      email,
+      password,
+      requestedIp: "127.0.0.1",
+      userAgent: "admin:mint-dev-session",
+    },
+    { now },
+  );
+
+  if (!challenge.ok) {
+    console.error("Dev admin session mint failed.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const code = generateTotpCodeForTime(totpSecret, now);
+  const result = await verifyAdminTotpLogin(
+    db,
+    {
+      token: challenge.challengeToken,
+      code,
+      requestedIp: "127.0.0.1",
+      userAgent: "admin:mint-dev-session",
+    },
+    { now },
+  );
 
   if (!result.ok) {
     console.error("Dev admin session mint failed.");

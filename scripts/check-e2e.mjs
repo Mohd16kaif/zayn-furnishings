@@ -88,6 +88,12 @@ const checks = [
     requiresToken: false,
   },
   {
+    name: "admin TOTP",
+    cwd: REPO_ROOT,
+    script: path.join(REPO_ROOT, "scripts", "check-admin-totp.mjs"),
+    requiresToken: false,
+  },
+  {
     name: "admin BFF",
     cwd: REPO_ROOT,
     script: path.join(REPO_ROOT, "scripts", "check-admin-bff.mjs"),

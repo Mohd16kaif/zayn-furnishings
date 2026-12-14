@@ -11,7 +11,22 @@ const ANONYMOUS_ADMIN_AUTH_ROUTES = new Set([
   "POST /auth/reset-password/validate",
   "POST /auth/reset-password",
   "POST /auth/logout",
+  "GET /auth/totp/context",
+  "GET /auth/totp/enroll/start",
+  "POST /auth/totp/verify",
+  "POST /auth/totp/recovery",
+  "POST /auth/totp/enroll/confirm",
+  "POST /auth/totp/enroll/complete",
   "ALL /auth/otp/request",
+]);
+
+const CHALLENGE_AUTH_ROUTES = new Set([
+  "GET /auth/totp/context",
+  "GET /auth/totp/enroll/start",
+  "POST /auth/totp/verify",
+  "POST /auth/totp/recovery",
+  "POST /auth/totp/enroll/confirm",
+  "POST /auth/totp/enroll/complete",
 ]);
 
 function listTsFiles(directory: string): string[] {
@@ -114,6 +129,37 @@ describe("every admin API route has an auth guard", () => {
     }
 
     expect(failures).toEqual([]);
+  });
+
+  it("protects every TOTP second-step route with the storefront key and challenge token", () => {
+    const source = readFileSync(
+      path.join(ROUTES_ROOT, "adminAuth.ts"),
+      "utf8",
+    );
+    const routePattern =
+      /adminAuthRouter\.(get|post)\(\s*["'`]([^"'`]+)["'`]/g;
+    const matches = Array.from(source.matchAll(routePattern));
+    const found = new Set<string>();
+
+    for (let index = 0; index < matches.length; index += 1) {
+      const match = matches[index];
+      const startIndex = match.index ?? 0;
+      const endIndex = matches[index + 1]?.index ?? source.length;
+      const segment = source.slice(startIndex, endIndex);
+      const key = `${match[1].toUpperCase()} ${match[2]}`;
+
+      if (!CHALLENGE_AUTH_ROUTES.has(key)) {
+        continue;
+      }
+
+      found.add(key);
+      expect(segment).toContain("requireStorefrontKey");
+      expect(segment).toContain("adminTotpIpRateLimiter");
+      expect(segment).toContain("challengeTokenFromRequest");
+      expect(segment).not.toMatch(/\brequireAdmin\b/);
+    }
+
+    expect(found).toEqual(CHALLENGE_AUTH_ROUTES);
   });
 
   it("does not mount anonymous admin auth routes outside the auth router", () => {

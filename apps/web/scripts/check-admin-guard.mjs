@@ -11,6 +11,8 @@ const API_ROOT = path.join(APP_ROOT, "api");
 
 const ANONYMOUS_ADMIN_PAGES = new Set([
   "login/page.tsx",
+  "login/verify/page.tsx",
+  "login/enroll/page.tsx",
   "forgot-password/page.tsx",
   "reset-password/page.tsx",
 ]);
@@ -19,6 +21,13 @@ const ANONYMOUS_ADMIN_API_ROUTES = new Set([
   "admin-auth/login",
   "admin-auth/forgot-password",
   "admin-auth/reset-password",
+]);
+
+const CHALLENGE_ADMIN_API_ROUTES = new Set([
+  "admin-auth/totp/verify",
+  "admin-auth/totp/recovery",
+  "admin-auth/totp/enroll/confirm",
+  "admin-auth/totp/enroll/complete",
 ]);
 
 function walk(directory, files = []) {
@@ -97,6 +106,18 @@ for (const file of apiFiles) {
     continue;
   }
 
+  if (CHALLENGE_ADMIN_API_ROUTES.has(relativeDir)) {
+    const source = readFileSync(file, "utf8");
+
+    if (!source.includes("handleAdminChallengeBffRequest")) {
+      failures.push(
+        `challenge-guarded admin API route does not use the challenge helper: /api/${relativeDir}`,
+      );
+    }
+
+    continue;
+  }
+
   const source = readFileSync(file, "utf8");
 
   if (
@@ -108,6 +129,45 @@ for (const file of apiFiles) {
   }
 }
 
+const challengeHelper = readFileSync(
+  path.join(WEB_ROOT, "src", "lib", "adminChallengeBff.ts"),
+  "utf8",
+);
+
+if (!challengeHelper.includes("getAdminLoginChallengeToken")) {
+  failures.push(
+    "adminChallengeBff.ts does not require the login challenge cookie",
+  );
+}
+
+if (/getAdminSessionToken/.test(challengeHelper)) {
+  failures.push(
+    "adminChallengeBff.ts must not accept the admin session as a challenge",
+  );
+}
+
+const proxySource = readFileSync(
+  path.join(WEB_ROOT, "src", "proxy.ts"),
+  "utf8",
+);
+
+for (const anonymousPage of [
+  "/admin/login/verify",
+  "/admin/login/enroll",
+]) {
+  if (!proxySource.includes(`pathname === "${anonymousPage}"`)) {
+    failures.push(
+      `proxy.ts does not allow the second-step page ${anonymousPage}`,
+    );
+  }
+}
+
+if (/ADMIN_LOGIN_CHALLENGE|zf_admin_login_challenge/.test(proxySource)) {
+  failures.push(
+    "proxy.ts must not treat the login challenge cookie as a session",
+  );
+}
+
 if (failures.length > 0) {
   console.error("Admin guard check failed:");
   for (const failure of failures) {
@@ -117,5 +177,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "PASS: admin page and API guard routes are covered (only login, forgot-password and reset-password are anonymous).",
+  "PASS: admin page and API guard routes are covered (only login, second-step, forgot-password and reset-password pages are anonymous; TOTP routes require a challenge cookie).",
 );

@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADMIN_LOGIN_CHALLENGE_MAX_ATTEMPTS,
+  ADMIN_LOGIN_CHALLENGE_TTL_MS,
   ADMIN_LOGIN_LOCK_MS,
   ADMIN_LOGIN_MAX_FAILED_ATTEMPTS,
   ADMIN_PASSWORD_RESET_TTL_MS,
   ADMIN_PASSWORD_SET_TTL_MS,
   ADMIN_SESSION_TTL_MS,
   adminSessionExpiry,
+  generateAdminLoginChallengeToken,
   generateAdminPasswordToken,
   generateAdminSessionToken,
+  hashAdminLoginChallengeToken,
   hashAdminPasswordToken,
   hashAdminSessionToken,
   normalizeAdminEmail,
@@ -25,6 +29,8 @@ describe("admin auth helpers", () => {
     expect(ADMIN_PASSWORD_SET_TTL_MS).toBe(24 * 60 * 60 * 1000);
     expect(ADMIN_LOGIN_MAX_FAILED_ATTEMPTS).toBe(5);
     expect(ADMIN_LOGIN_LOCK_MS).toBe(15 * 60 * 1000);
+    expect(ADMIN_LOGIN_CHALLENGE_TTL_MS).toBe(5 * 60 * 1000);
+    expect(ADMIN_LOGIN_CHALLENGE_MAX_ATTEMPTS).toBe(5);
   });
 
   it("normalizes emails for lookup and hashing", () => {
@@ -55,5 +61,13 @@ describe("admin token helpers", () => {
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(hashAdminPasswordToken(token)).toMatch(/^[0-9a-f]{64}$/);
     expect(hashAdminPasswordToken(token)).not.toBe(token);
+  });
+
+  it("uses the same 256-bit shape for login challenge tokens", () => {
+    const token = generateAdminLoginChallengeToken();
+
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(hashAdminLoginChallengeToken(token)).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashAdminLoginChallengeToken(token)).not.toBe(token);
   });
 });

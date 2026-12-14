@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ADMIN_GENERIC_LOGIN_ERROR } from "@/lib/adminAuthMessages";
+import {
+  ADMIN_GENERIC_LOGIN_ERROR,
+  ADMIN_RATE_LIMIT_MESSAGE,
+} from "@/lib/adminAuthMessages";
 import { useHydrated } from "@/lib/useHydrated";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
-const RATE_LIMIT_MESSAGE =
-  "Too many attempts. Please wait a few minutes and try again.";
+const RATE_LIMIT_MESSAGE = ADMIN_RATE_LIMIT_MESSAGE;
 
 export function LoginForm({
   expired,
@@ -51,7 +53,14 @@ export function LoginForm({
       });
 
       if (response.ok) {
-        window.location.replace("/admin");
+        const data = (await response.json().catch(() => null)) as
+          | { next?: unknown }
+          | null;
+        window.location.replace(
+          data?.next === "enroll"
+            ? "/admin/login/enroll"
+            : "/admin/login/verify",
+        );
         return;
       }
 

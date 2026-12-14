@@ -12,13 +12,21 @@ import {
   adminLoginEmailRateLimiter,
   adminLoginIpRateLimiter,
   adminResetPasswordIpRateLimiter,
+  adminTotpIpRateLimiter,
 } from "../lib/adminAuthRateLimits";
 import {
+  completeAdminEnrollmentLogin,
+  confirmAdminTotpEnrollment,
+  getAdminChallengeContext,
+  getAdminTotpEnrollmentSetup,
   loginAdmin,
   requestAdminPasswordReset,
   resetAdminPassword,
   revokeAdminSession,
+  useAdminRecoveryCode,
   validateAdminPasswordToken,
+  verifyAdminTotpLogin,
+  type AdminChallengeFailureReason,
 } from "../lib/adminAuthService";
 import {
   readStoreSettings,
@@ -35,6 +43,15 @@ const FORGOT_RESPONSE_MIN_MS = 150;
 
 const GENERIC_LOGIN_FAILURE = {
   error: "Email or password is wrong",
+};
+
+const GENERIC_TOTP_FAILURE = {
+  error: "That code is not valid.",
+};
+
+const EXPIRED_CHALLENGE_FAILURE = {
+  error: "Your sign-in has expired. Sign in again.",
+  code: "challenge_expired",
 };
 
 const GENERIC_FORGOT_RESPONSE = {
@@ -62,6 +79,28 @@ function requireStorefrontKey(
   }
 
   next();
+}
+
+function challengeTokenFromRequest(req: Request): string | null {
+  const value = req.get("x-admin-login-challenge")?.trim();
+
+  return value ? value : null;
+}
+
+function respondChallengeFailure(
+  res: Response,
+  reason: AdminChallengeFailureReason,
+): void {
+  if (reason === "challenge_invalid") {
+    res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+    return;
+  }
+
+  if (reason === "challenge_destroyed") {
+    res.set("x-admin-challenge-destroyed", "1");
+  }
+
+  res.status(401).json(GENERIC_TOTP_FAILURE);
 }
 
 function wait(ms: number): Promise<void> {
@@ -105,13 +144,9 @@ adminAuthRouter.post(
       }
 
       res.json({
-        sessionToken: result.sessionToken,
+        challengeToken: result.challengeToken,
         expiresAt: result.expiresAt.toISOString(),
-        admin: {
-          email: result.admin.email,
-          name: result.admin.name,
-          role: result.admin.role,
-        },
+        purpose: result.purpose,
       });
     } catch (error) {
       console.error(
@@ -259,6 +294,245 @@ adminAuthRouter.post(
       res.status(503).json({
         error: "Password reset is temporarily unavailable.",
       });
+    }
+  },
+);
+
+adminAuthRouter.get(
+  "/auth/totp/context",
+  requireStorefrontKey,
+  adminTotpIpRateLimiter,
+  async (req: Request, res: Response) => {
+    if (!db) {
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+      return;
+    }
+
+    try {
+      const context = await getAdminChallengeContext(
+        db,
+        challengeTokenFromRequest(req),
+      );
+
+      if (!context) {
+        res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+        return;
+      }
+
+      res.json({
+        purpose: context.purpose,
+        email: context.email,
+        expiresAt: context.expiresAt.toISOString(),
+      });
+    } catch (error) {
+      console.error(
+        "Admin challenge context failed:",
+        error instanceof Error ? error.name : "unknown_error",
+      );
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+    }
+  },
+);
+
+adminAuthRouter.get(
+  "/auth/totp/enroll/start",
+  requireStorefrontKey,
+  adminTotpIpRateLimiter,
+  async (req: Request, res: Response) => {
+    if (!db) {
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+      return;
+    }
+
+    try {
+      const setup = await getAdminTotpEnrollmentSetup(
+        db,
+        challengeTokenFromRequest(req),
+      );
+
+      if (!setup) {
+        res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+        return;
+      }
+
+      res.json({
+        secret: setup.secret,
+        otpauthUri: setup.otpauthUri,
+        issuer: setup.issuer,
+        account: setup.account,
+        expiresAt: setup.expiresAt.toISOString(),
+      });
+    } catch (error) {
+      console.error(
+        "Admin authenticator setup failed:",
+        error instanceof Error ? error.name : "unknown_error",
+      );
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+    }
+  },
+);
+
+adminAuthRouter.post(
+  "/auth/totp/verify",
+  requireStorefrontKey,
+  adminTotpIpRateLimiter,
+  async (req: Request, res: Response) => {
+    if (!db) {
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+      return;
+    }
+
+    const body = (req.body as { code?: unknown } | undefined) ?? {};
+
+    try {
+      const result = await verifyAdminTotpLogin(db, {
+        token: challengeTokenFromRequest(req),
+        code: body.code,
+        requestedIp: requestVisitorIp(req),
+        userAgent: req.get("user-agent") ?? null,
+      });
+
+      if (!result.ok) {
+        respondChallengeFailure(res, result.reason);
+        return;
+      }
+
+      res.json({
+        sessionToken: result.sessionToken,
+        expiresAt: result.expiresAt.toISOString(),
+        admin: {
+          email: result.admin.email,
+          name: result.admin.name,
+          role: result.admin.role,
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Admin authenticator verification failed:",
+        error instanceof Error ? error.name : "unknown_error",
+      );
+      res.status(401).json(GENERIC_TOTP_FAILURE);
+    }
+  },
+);
+
+adminAuthRouter.post(
+  "/auth/totp/recovery",
+  requireStorefrontKey,
+  adminTotpIpRateLimiter,
+  async (req: Request, res: Response) => {
+    if (!db) {
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+      return;
+    }
+
+    const body = (req.body as { code?: unknown } | undefined) ?? {};
+
+    try {
+      const result = await useAdminRecoveryCode(db, {
+        token: challengeTokenFromRequest(req),
+        code: body.code,
+        requestedIp: requestVisitorIp(req),
+        userAgent: req.get("user-agent") ?? null,
+      });
+
+      if (!result.ok) {
+        respondChallengeFailure(res, result.reason);
+        return;
+      }
+
+      res.json({
+        sessionToken: result.sessionToken,
+        expiresAt: result.expiresAt.toISOString(),
+        remainingRecoveryCodes: result.remainingRecoveryCodes ?? 0,
+        admin: {
+          email: result.admin.email,
+          name: result.admin.name,
+          role: result.admin.role,
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Admin recovery code verification failed:",
+        error instanceof Error ? error.name : "unknown_error",
+      );
+      res.status(401).json(GENERIC_TOTP_FAILURE);
+    }
+  },
+);
+
+adminAuthRouter.post(
+  "/auth/totp/enroll/confirm",
+  requireStorefrontKey,
+  adminTotpIpRateLimiter,
+  async (req: Request, res: Response) => {
+    if (!db) {
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+      return;
+    }
+
+    const body = (req.body as { code?: unknown } | undefined) ?? {};
+
+    try {
+      const result = await confirmAdminTotpEnrollment(db, {
+        token: challengeTokenFromRequest(req),
+        code: body.code,
+        requestedIp: requestVisitorIp(req),
+      });
+
+      if (!result.ok) {
+        respondChallengeFailure(res, result.reason);
+        return;
+      }
+
+      res.json({ recoveryCodes: result.recoveryCodes });
+    } catch (error) {
+      console.error(
+        "Admin authenticator enrollment failed:",
+        error instanceof Error ? error.name : "unknown_error",
+      );
+      res.status(401).json(GENERIC_TOTP_FAILURE);
+    }
+  },
+);
+
+adminAuthRouter.post(
+  "/auth/totp/enroll/complete",
+  requireStorefrontKey,
+  adminTotpIpRateLimiter,
+  async (req: Request, res: Response) => {
+    if (!db) {
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
+      return;
+    }
+
+    try {
+      const result = await completeAdminEnrollmentLogin(db, {
+        token: challengeTokenFromRequest(req),
+        requestedIp: requestVisitorIp(req),
+        userAgent: req.get("user-agent") ?? null,
+      });
+
+      if (!result.ok) {
+        respondChallengeFailure(res, result.reason);
+        return;
+      }
+
+      res.json({
+        sessionToken: result.sessionToken,
+        expiresAt: result.expiresAt.toISOString(),
+        admin: {
+          email: result.admin.email,
+          name: result.admin.name,
+          role: result.admin.role,
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Admin enrollment completion failed:",
+        error instanceof Error ? error.name : "unknown_error",
+      );
+      res.status(401).json(EXPIRED_CHALLENGE_FAILURE);
     }
   },
 );

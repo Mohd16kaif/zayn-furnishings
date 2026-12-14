@@ -10,6 +10,12 @@ const state = vi.hoisted(() => ({
   validateAdminPasswordToken: vi.fn(),
   resetAdminPassword: vi.fn(),
   revokeAdminSession: vi.fn(),
+  getAdminChallengeContext: vi.fn(),
+  getAdminTotpEnrollmentSetup: vi.fn(),
+  verifyAdminTotpLogin: vi.fn(),
+  useAdminRecoveryCode: vi.fn(),
+  confirmAdminTotpEnrollment: vi.fn(),
+  completeAdminEnrollmentLogin: vi.fn(),
   readStoreSettings: vi.fn(),
 }));
 
@@ -31,6 +37,12 @@ vi.mock("../src/lib/adminAuthService", () => ({
   validateAdminPasswordToken: state.validateAdminPasswordToken,
   resetAdminPassword: state.resetAdminPassword,
   revokeAdminSession: state.revokeAdminSession,
+  getAdminChallengeContext: state.getAdminChallengeContext,
+  getAdminTotpEnrollmentSetup: state.getAdminTotpEnrollmentSetup,
+  verifyAdminTotpLogin: state.verifyAdminTotpLogin,
+  useAdminRecoveryCode: state.useAdminRecoveryCode,
+  confirmAdminTotpEnrollment: state.confirmAdminTotpEnrollment,
+  completeAdminEnrollmentLogin: state.completeAdminEnrollmentLogin,
 }));
 
 vi.mock("../src/lib/storeSettings", () => ({
@@ -135,15 +147,44 @@ async function get(
 
 beforeEach(async () => {
   state.findAdminByAdminSession.mockReset();
-  state.findAdminByAdminSession.mockResolvedValue({
-    admin: ADMIN,
-    sessionId: "session-1",
-  });
+  state.findAdminByAdminSession.mockImplementation(
+    async (_database: unknown, token: unknown) =>
+      token === "session-token"
+        ? {
+            admin: ADMIN,
+            sessionId: "session-1",
+          }
+        : null,
+  );
   state.loginAdmin.mockReset();
   state.requestAdminPasswordReset.mockReset();
   state.validateAdminPasswordToken.mockReset();
   state.resetAdminPassword.mockReset();
   state.revokeAdminSession.mockReset();
+  state.getAdminChallengeContext.mockReset();
+  state.getAdminChallengeContext.mockResolvedValue(null);
+  state.getAdminTotpEnrollmentSetup.mockReset();
+  state.getAdminTotpEnrollmentSetup.mockResolvedValue(null);
+  state.verifyAdminTotpLogin.mockReset();
+  state.verifyAdminTotpLogin.mockResolvedValue({
+    ok: false,
+    reason: "invalid_code",
+  });
+  state.useAdminRecoveryCode.mockReset();
+  state.useAdminRecoveryCode.mockResolvedValue({
+    ok: false,
+    reason: "invalid_code",
+  });
+  state.confirmAdminTotpEnrollment.mockReset();
+  state.confirmAdminTotpEnrollment.mockResolvedValue({
+    ok: false,
+    reason: "invalid_code",
+  });
+  state.completeAdminEnrollmentLogin.mockReset();
+  state.completeAdminEnrollmentLogin.mockResolvedValue({
+    ok: false,
+    reason: "challenge_invalid",
+  });
   state.readStoreSettings.mockReset();
   state.readStoreSettings.mockResolvedValue(STORE_SETTINGS);
 
@@ -258,9 +299,22 @@ describe("admin auth route mounting regression", () => {
         {},
         { "x-admin-session": "session-token" },
       ),
+      post("/admin/auth/totp/verify", { code: "123456" }),
+      post("/admin/auth/totp/recovery", { code: "ABCDEFGHJK" }),
+      post("/admin/auth/totp/enroll/confirm", { code: "123456" }),
+      post("/admin/auth/totp/enroll/complete", {}),
     ]);
 
     for (const response of responses) {
+      expect(response.status).toBe(401);
+    }
+
+    const anonymousGets = await Promise.all([
+      get("/admin/auth/totp/context"),
+      get("/admin/auth/totp/enroll/start"),
+    ]);
+
+    for (const response of anonymousGets) {
       expect(response.status).toBe(401);
     }
 
@@ -269,11 +323,39 @@ describe("admin auth route mounting regression", () => {
     expect(state.validateAdminPasswordToken).not.toHaveBeenCalled();
     expect(state.resetAdminPassword).not.toHaveBeenCalled();
     expect(state.revokeAdminSession).not.toHaveBeenCalled();
+    expect(state.verifyAdminTotpLogin).not.toHaveBeenCalled();
+    expect(state.useAdminRecoveryCode).not.toHaveBeenCalled();
+    expect(state.confirmAdminTotpEnrollment).not.toHaveBeenCalled();
+    expect(state.completeAdminEnrollmentLogin).not.toHaveBeenCalled();
   });
 
   it("keeps protected admin routes protected", async () => {
     const response = await get("/admin/products");
 
     expect(response.status).toBe(401);
+  });
+
+  it("rejects challenge-cookie-only and challenge-token headers on admin routes", async () => {
+    const responses = await Promise.all([
+      get("/admin/me", {
+        "x-admin-login-challenge": "challenge-token",
+      }),
+      get("/admin/products", {
+        "x-admin-login-challenge": "challenge-token",
+      }),
+      get("/admin/me", {
+        "x-admin-session": "challenge-token",
+      }),
+      get("/admin/products", {
+        "x-admin-session": "challenge-token",
+      }),
+      get("/admin/products", {
+        cookie: "zf_admin_login_challenge=challenge-token",
+      }),
+    ]);
+
+    for (const response of responses) {
+      expect(response.status).toBe(401);
+    }
   });
 });

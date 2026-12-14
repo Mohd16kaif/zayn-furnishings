@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { NO_STORE_HEADERS } from "@/lib/authApi";
 import { callAdminAuthApi } from "@/lib/adminAuthApi";
+import { clearAdminLoginChallengeCookie } from "@/lib/adminLoginChallenge";
 import {
   clearAdminSessionCookie,
   getAdminSessionToken,
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
     { status: 200, headers: NO_STORE_HEADERS },
   );
   clearAdminSessionCookie(nextResponse);
+  clearAdminLoginChallengeCookie(nextResponse);
 
   return nextResponse;
 }

@@ -8,11 +8,13 @@ import {
   ADMIN_LOGIN_EMAIL_LIMIT,
   ADMIN_LOGIN_IP_LIMIT,
   ADMIN_RESET_IP_LIMIT,
+  ADMIN_TOTP_IP_LIMIT,
   adminForgotPasswordEmailRateLimiter,
   adminForgotPasswordIpRateLimiter,
   adminLoginEmailRateLimiter,
   adminLoginIpRateLimiter,
   adminResetPasswordIpRateLimiter,
+  adminTotpIpRateLimiter,
 } from "../src/lib/adminAuthRateLimits";
 
 let server: Server | null = null;
@@ -133,6 +135,24 @@ describe("admin forgot-password rate limits", () => {
     }
 
     const limited = await post(email, `198.51.100.${(counter + 30) % 200}`);
+
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({
+      error: "Too many requests. Please try again later.",
+    });
+  });
+});
+
+describe("admin TOTP rate limit", () => {
+  it("limits second-step requests per IP", async () => {
+    await start(adminTotpIpRateLimiter);
+    const ip = `198.51.100.${(counter + 35) % 200}`;
+
+    for (let index = 0; index < ADMIN_TOTP_IP_LIMIT; index += 1) {
+      expect((await post(unique("totp-ip"), ip)).status).toBe(200);
+    }
+
+    const limited = await post(unique("totp-ip"), ip);
 
     expect(limited.status).toBe(429);
     expect(await limited.json()).toMatchObject({
