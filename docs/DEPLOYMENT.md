@@ -83,8 +83,8 @@ Notes:
   but the stub code still works.
 - Missing Resend settings do not stop the API. It logs a warning and writes
   emails to the log instead of sending them.
-- Admin sign-in uses the API's own email-code and session tables. No external
-  auth service key is required.
+- Admin sign-in uses the API's own email + password, password reset token and
+  session tables. No external auth service key is required.
 
 Generate a storefront key without adding any dependency:
 
@@ -179,10 +179,11 @@ variable is empty, the expected response is 404.
 
 - Set `DATABASE_URL` to a plain PostgreSQL database. No external database or
   auth provider is required.
-- Admin sign-in uses the API's own email-code endpoint and the
-  `admin_login_codes` / `admin_sessions` tables. Set `ADMIN_AUTH_SECRET` and
-  `OWNER_EMAIL`; bootstrap the first owner with
-  `pnpm --filter @zayn/api admin:create-owner`.
+- Admin sign-in uses the API's own email + password endpoints, one-time
+  password reset links, and the `admin_password_tokens` / `admin_sessions`
+  tables. Set `ADMIN_AUTH_SECRET` and `OWNER_EMAIL`; bootstrap the first owner
+  with `pnpm --filter @zayn/api admin:create-owner`. The script prints a
+  one-time set-password link that is secret and must be sent privately.
 - Uploaded images are written under `MEDIA_DIR` and served from the API at
   `/media`. Set `MEDIA_PUBLIC_BASE_URL` on the API and
   `NEXT_PUBLIC_MEDIA_BASE_URL` on the web project to the same public origin.
@@ -238,7 +239,9 @@ Run this on staging first, then on production where applicable.
 - [ ] `GET <api>/health` returns 200 with `"status": "ok"`.
 - [ ] `"db": true` in the health response (database connected).
 - [ ] The storefront loads and product images appear.
-- [ ] `/admin/login` loads; the owner can request a code and sign in.
+- [ ] `/admin/login` loads; the owner can sign in with their email and password
+      (use the one-time set-password link printed by `admin:create-owner` first
+      if needed).
 - [ ] On staging, complete a checkout with the Stripe test card
       `4242 4242 4242 4242`, any future expiry, any CVC.
 - [ ] The Stripe Dashboard webhook delivery shows HTTP 200 for

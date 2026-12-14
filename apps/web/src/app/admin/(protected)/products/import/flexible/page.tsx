@@ -9,7 +9,7 @@ export default async function AdminFlexibleProductImportPage() {
   const admin = await getCurrentAdmin();
 
   if (!admin) {
-    redirect("/admin/login");
+    redirect("/admin/login?reason=expired");
   }
 
   if (admin.role !== "owner") {

@@ -3,9 +3,16 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  adminCodeEmailRateLimiter,
-  adminCodeIpRateLimiter,
-  adminCodeResendGapLimiter,
+  ADMIN_FORGOT_EMAIL_LIMIT,
+  ADMIN_FORGOT_IP_LIMIT,
+  ADMIN_LOGIN_EMAIL_LIMIT,
+  ADMIN_LOGIN_IP_LIMIT,
+  ADMIN_RESET_IP_LIMIT,
+  adminForgotPasswordEmailRateLimiter,
+  adminForgotPasswordIpRateLimiter,
+  adminLoginEmailRateLimiter,
+  adminLoginIpRateLimiter,
+  adminResetPasswordIpRateLimiter,
 } from "../src/lib/adminAuthRateLimits";
 
 let server: Server | null = null;
@@ -34,10 +41,7 @@ function unique(prefix: string): string {
   return `${prefix}-${Date.now()}-${counter}@example.com`;
 }
 
-async function post(
-  email: string,
-  ip: string,
-): Promise<Response> {
+async function post(email: string, ip: string): Promise<Response> {
   return fetch(`${baseUrl}/test`, {
     method: "POST",
     headers: {
@@ -63,12 +67,12 @@ afterEach(async () => {
   }
 });
 
-describe("admin code request rate limits", () => {
-  it("limits requests per IP to 10 per hour", async () => {
-    await start(adminCodeIpRateLimiter);
-    const ip = `198.51.100.${counter + 10}`;
+describe("admin login rate limits", () => {
+  it("limits login requests per IP", async () => {
+    await start(adminLoginIpRateLimiter);
+    const ip = `198.51.100.${counter % 200}`;
 
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < ADMIN_LOGIN_IP_LIMIT; index += 1) {
       expect((await post(unique("ip"), ip)).status).toBe(200);
     }
 
@@ -80,21 +84,36 @@ describe("admin code request rate limits", () => {
     });
   });
 
-  it("limits requests per email to 5 per hour", async () => {
-    await start(adminCodeEmailRateLimiter);
-    const email = unique("email");
-    const ipBase = counter + 100;
+  it("limits login requests per email", async () => {
+    await start(adminLoginEmailRateLimiter);
+    const email = unique("login-email");
 
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < ADMIN_LOGIN_EMAIL_LIMIT; index += 1) {
       expect(
-        (await post(email, `198.51.100.${ipBase + index}`)).status,
+        (await post(email, `198.51.100.${(counter + index) % 200}`))
+          .status,
       ).toBe(200);
     }
 
-    const limited = await post(
-      email,
-      `198.51.100.${ipBase + 5}`,
-    );
+    const limited = await post(email, `198.51.100.${counter % 200}`);
+
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({
+      error: "Too many requests. Please try again later.",
+    });
+  });
+});
+
+describe("admin forgot-password rate limits", () => {
+  it("limits forgot-password requests per IP", async () => {
+    await start(adminForgotPasswordIpRateLimiter);
+    const ip = `198.51.100.${(counter + 10) % 200}`;
+
+    for (let index = 0; index < ADMIN_FORGOT_IP_LIMIT; index += 1) {
+      expect((await post(unique("forgot-ip"), ip)).status).toBe(200);
+    }
+
+    const limited = await post(unique("forgot-ip"), ip);
 
     expect(limited.status).toBe(429);
     expect(await limited.json()).toMatchObject({
@@ -102,14 +121,36 @@ describe("admin code request rate limits", () => {
     });
   });
 
-  it("enforces a 60-second resend gap per email", async () => {
-    await start(adminCodeResendGapLimiter);
-    const email = unique("resend");
-    const ip = `198.51.100.${counter + 200}`;
+  it("limits forgot-password requests per email", async () => {
+    await start(adminForgotPasswordEmailRateLimiter);
+    const email = unique("forgot-email");
 
-    expect((await post(email, ip)).status).toBe(200);
+    for (let index = 0; index < ADMIN_FORGOT_EMAIL_LIMIT; index += 1) {
+      expect(
+        (await post(email, `198.51.100.${(counter + index + 20) % 200}`))
+          .status,
+      ).toBe(200);
+    }
 
-    const limited = await post(email, ip);
+    const limited = await post(email, `198.51.100.${(counter + 30) % 200}`);
+
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({
+      error: "Too many requests. Please try again later.",
+    });
+  });
+});
+
+describe("admin reset-password rate limit", () => {
+  it("limits reset requests per IP", async () => {
+    await start(adminResetPasswordIpRateLimiter);
+    const ip = `198.51.100.${(counter + 40) % 200}`;
+
+    for (let index = 0; index < ADMIN_RESET_IP_LIMIT; index += 1) {
+      expect((await post(unique("reset-ip"), ip)).status).toBe(200);
+    }
+
+    const limited = await post(unique("reset-ip"), ip);
 
     expect(limited.status).toBe(429);
     expect(await limited.json()).toMatchObject({

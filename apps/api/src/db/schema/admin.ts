@@ -1,9 +1,11 @@
 import {
   boolean,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
+  timestamp,
 } from "drizzle-orm/pg-core";
 import { baseColumns } from "./common";
 import { adminRoleEnum } from "./enums";
@@ -16,6 +18,10 @@ export const adminUsers = pgTable(
     name: text("name"),
     role: adminRoleEnum("role").default("staff").notNull(),
     isActive: boolean("is_active").default(true).notNull(),
+    passwordHash: text("password_hash"),
+    passwordSetAt: timestamp("password_set_at", { withTimezone: true }),
+    failedLoginCount: integer("failed_login_count").default(0).notNull(),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
   },
   (table) => [index("admin_users_is_active_idx").on(table.isActive)],
 );

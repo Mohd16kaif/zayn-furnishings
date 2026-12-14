@@ -1,146 +1,73 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import {
-  AdminToast,
-  useAdminToast,
-} from "@/components/admin/admin-toast";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { ADMIN_GENERIC_LOGIN_ERROR } from "@/lib/adminAuthMessages";
+import { useHydrated } from "@/lib/useHydrated";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
-const RESEND_SECONDS = 30;
 const RATE_LIMIT_MESSAGE =
   "Too many attempts. Please wait a few minutes and try again.";
-const INVALID_CODE_MESSAGE =
-  "That code is invalid or expired. Check the code and try again.";
 
 export function LoginForm({
-  unauthorized,
   expired,
+  passwordUpdated,
 }: {
-  unauthorized: boolean;
   expired: boolean;
+  passwordUpdated: boolean;
 }) {
-  const router = useRouter();
-  const [step, setStep] = useState<"email" | "code">("email");
+  const ready = useHydrated();
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resendIn, setResendIn] = useState(0);
-  const { toasts, showToast, dismissToast } = useAdminToast();
+  const [error, setError] = useState<string | null>(null);
   const inFlight = useInFlightGuard();
 
-  useEffect(() => {
-    if (resendIn <= 0) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setResendIn((value) => Math.max(0, value - 1));
-    }, 1000);
-
-    return () => window.clearTimeout(timer);
-  }, [resendIn]);
-
-  async function requestCode(address: string, isResend = false) {
-    if (loading || !inFlight.begin()) {
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const response = await fetch("/api/admin-auth/code-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: address }),
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-
-      if (response.status === 429) {
-        throw new Error(RATE_LIMIT_MESSAGE);
-      }
-
-      if (!response.ok) {
-        throw new Error("We could not send a code. Please try again.");
-      }
-
-      setStep("code");
-      setCode("");
-      setResendIn(RESEND_SECONDS);
-      showToast(
-        "info",
-        isResend
-          ? "A new code has been sent."
-          : "If this email is registered, a code has been sent.",
-      );
-    } catch (requestError) {
-      showToast(
-        "error",
-        requestError instanceof Error
-          ? requestError.message
-          : "We could not send a code. Please try again.",
-      );
-    } finally {
-      inFlight.end();
-      setLoading(false);
-    }
-  }
-
-  async function handleRequest(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (!ready || loading || !inFlight.begin()) {
+      return;
+    }
+
     const address = email.trim().toLowerCase();
 
-    if (!address) {
-      showToast("error", "Enter your email address.");
-      return;
-    }
-
-    await requestCode(address);
-  }
-
-  async function handleVerify(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (loading || !inFlight.begin()) {
-      return;
-    }
-
-    if (!/^\d{6}$/.test(code)) {
-      showToast("error", "Enter the six-digit code from your email.");
+    if (!address || !password) {
+      setError(ADMIN_GENERIC_LOGIN_ERROR);
+      inFlight.end();
       return;
     }
 
     setLoading(true);
+    setError(null);
 
     try {
-      const response = await fetch("/api/admin-auth/code-verify", {
+      const response = await fetch("/api/admin-auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code }),
+        body: JSON.stringify({ email: address, password }),
         cache: "no-store",
         credentials: "same-origin",
       });
 
-      if (response.status === 401) {
-        throw new Error(INVALID_CODE_MESSAGE);
+      if (response.ok) {
+        window.location.replace("/admin");
+        return;
       }
 
       if (response.status === 429) {
         throw new Error(RATE_LIMIT_MESSAGE);
       }
 
-      if (!response.ok) {
-        throw new Error("We could not sign you in. Please try again.");
+      if (response.status === 400 || response.status === 401) {
+        throw new Error(ADMIN_GENERIC_LOGIN_ERROR);
       }
 
-      router.replace("/admin");
-    } catch (verifyFailure) {
-      showToast(
-        "error",
-        verifyFailure instanceof Error
-          ? verifyFailure.message
+      throw new Error("We could not sign you in. Please try again.");
+    } catch (loginFailure) {
+      setError(
+        loginFailure instanceof Error
+          ? loginFailure.message
           : "We could not sign you in. Please try again.",
       );
       inFlight.end();
@@ -150,14 +77,12 @@ export function LoginForm({
 
   return (
     <div>
-      <AdminToast toasts={toasts} onDismiss={dismissToast} />
-
-      {unauthorized ? (
+      {passwordUpdated ? (
         <p
-          role="alert"
-          className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          role="status"
+          className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
         >
-          This email is not authorized.
+          Password updated. Sign in with your new password.
         </p>
       ) : null}
 
@@ -170,100 +95,74 @@ export function LoginForm({
         </p>
       ) : null}
 
-      {step === "email" ? (
-        <form onSubmit={handleRequest} className="space-y-5" noValidate>
-          <div>
-            <label
-              htmlFor="admin-email"
-              className="block text-sm font-medium text-stone-800"
-            >
-              Email address
-            </label>
-            <input
-              id="admin-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              autoFocus
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
-              placeholder="Email address"
-            />
-          </div>
+      {error ? (
+        <p
+          role="alert"
+          className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      ) : null}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="flex w-full items-center justify-center rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        <div>
+          <label
+            htmlFor="admin-email"
+            className="block text-sm font-medium text-stone-800"
           >
-            {loading ? "Sending code..." : "Send code"}
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={handleVerify} className="space-y-5" noValidate>
-          <div>
-            <p className="text-sm text-stone-600">
-              Code sent to <span className="font-medium">{email}</span>
-            </p>
-            <label
-              htmlFor="admin-code"
-              className="mt-4 block text-sm font-medium text-stone-800"
-            >
-              Six-digit code
-            </label>
-            <input
-              id="admin-code"
-              name="code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]*"
-              maxLength={6}
-              required
-              autoFocus
-              value={code}
-              onChange={(event) =>
-                setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-              }
-              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-center text-lg tracking-[0.35em] text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
-              placeholder="000000"
-            />
-          </div>
+            Email address
+          </label>
+          <input
+            id="admin-email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            required
+            autoFocus
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+            placeholder="Email address"
+          />
+        </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="flex w-full items-center justify-center rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+        <div>
+          <label
+            htmlFor="admin-password"
+            className="block text-sm font-medium text-stone-800"
           >
-            {loading ? "Verifying..." : "Verify and sign in"}
-          </button>
+            Password
+          </label>
+          <input
+            id="admin-password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+            placeholder="Password"
+          />
+        </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <button
-              type="button"
-              onClick={() => void requestCode(email, true)}
-              disabled={loading || resendIn > 0}
-              className="font-medium text-stone-700 underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-stone-400 disabled:no-underline"
-            >
-              {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStep("email");
-                setCode("");
-                setResendIn(0);
-              }}
-              className="text-stone-500 underline-offset-4 hover:underline"
-            >
-              Use a different email
-            </button>
-          </div>
-        </form>
-      )}
+        <button
+          type="submit"
+          disabled={!ready || loading}
+          className="flex w-full items-center justify-center rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading ? "Signing in..." : "Sign in"}
+        </button>
 
+        <div className="text-center text-sm">
+          <Link
+            href="/admin/forgot-password"
+            className="font-medium text-stone-700 underline-offset-4 hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
+      </form>
     </div>
   );
 }

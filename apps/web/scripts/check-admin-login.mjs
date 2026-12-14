@@ -39,9 +39,13 @@ async function assertLoginRedirect(page, path) {
   assert.equal(url.pathname, "/admin/login");
 }
 
-async function assertAdminBranding(page, label) {
+async function assertAdminBranding(
+  page,
+  label,
+  expectedTitle = "kandmfurniture Admin",
+) {
   const title = await page.title();
-  assert.equal(title, "kandmfurniture Admin");
+  assert.equal(title, expectedTitle);
   const html = await page.content();
   assert.equal(
     /Zayn/.test(html),
@@ -158,11 +162,21 @@ async function main() {
     await page.getByRole("button", { name: "Logout" }).click();
     await page.waitForURL(/\/admin\/login(?:\?.*)?$/, { timeout: 20000 });
 
-    await assertAdminBranding(page, "/admin/login");
+    await assertAdminBranding(page, "/admin/login", "Admin sign in");
     await page
       .locator('img[alt="kandmfurniture"]')
       .first()
       .waitFor({ timeout: 20000 });
+    await page.getByLabel("Email address").waitFor({ timeout: 20000 });
+    await page.getByLabel("Password").waitFor({ timeout: 20000 });
+    const loginText = await page.locator("body").innerText();
+    assert.equal(
+      /Code sent|Verifying|Send code|Six-digit|email you a six-digit/i.test(
+        loginText,
+      ),
+      false,
+      "Logout left code-login text on the page.",
+    );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
     const loginOverflow = await page.evaluate(
@@ -179,6 +193,15 @@ async function main() {
       false,
     );
     console.log("Logout clears the zf_admin_session cookie.");
+
+    await page.goBack({ waitUntil: "domcontentloaded" }).catch(() => undefined);
+    await page.waitForURL(/\/admin\/login(?:\?.*)?$/, { timeout: 20000 });
+    assert.equal(new URL(page.url()).pathname, "/admin/login");
+    assert.equal(
+      await page.getByRole("button", { name: "Logout" }).count(),
+      0,
+    );
+    console.log("Back after logout redirects to a clean /admin/login.");
 
     await page.goto(`${BASE_URL}/admin/products`, {
       waitUntil: "domcontentloaded",

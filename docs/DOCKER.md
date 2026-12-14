@@ -246,15 +246,10 @@ Create the owner admin (the compiled entry exists in the API image):
 docker compose -f docker-compose.stack.yml --env-file .env.compose run --rm api node dist/scripts/createOwner.js
 ```
 
-If your shell needs the project name explicitly, use `-p zayn`. Then open
-`http://localhost:8080/admin/login`, request a code, and read the development
-code from the API logs:
-
-```powershell
-pnpm docker:stack:logs
-```
-
-The code is logged only when `APP_ENV=development` and Resend is not configured.
+If your shell needs the project name explicitly, use `-p zayn`. The command
+prints a one-time set-password link; this link is secret, send it privately and
+open it to choose the owner password. Then sign in at
+`http://localhost:8080/admin/login` with that email and password.
 The local edge itself stays plain HTTP on `:80`; HTTPS is terminated by
 Cloudflare when a tunnel profile is active. Use `NODE_ENV=development` for the
 local HTTP stack (cookies are not marked Secure and work over HTTP) and

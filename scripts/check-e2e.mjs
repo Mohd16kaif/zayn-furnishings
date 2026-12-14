@@ -78,6 +78,16 @@ const checks = [
     requiresToken: true,
   },
   {
+    name: "admin password auth",
+    cwd: REPO_ROOT,
+    script: path.join(
+      REPO_ROOT,
+      "scripts",
+      "check-admin-password-auth.mjs",
+    ),
+    requiresToken: false,
+  },
+  {
     name: "admin BFF",
     cwd: REPO_ROOT,
     script: path.join(REPO_ROOT, "scripts", "check-admin-bff.mjs"),

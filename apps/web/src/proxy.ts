@@ -225,10 +225,17 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  const isLoginPage = pathname === "/admin/login";
+  const isAnonymousAdminPage =
+    pathname === "/admin/login" ||
+    pathname === "/admin/forgot-password" ||
+    pathname === "/admin/reset-password";
 
-  if (isLoginPage) {
-    return NextResponse.next();
+  const response = NextResponse.next();
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+
+  if (isAnonymousAdminPage) {
+    return response;
   }
 
   const hasAdminSession = Boolean(
@@ -236,10 +243,15 @@ export async function proxy(request: NextRequest) {
   );
 
   if (!hasAdminSession) {
-    return NextResponse.redirect(new URL("/admin/login", request.url));
+    const redirect = NextResponse.redirect(
+      new URL("/admin/login", request.url),
+    );
+    redirect.headers.set("Cache-Control", "no-store");
+    redirect.headers.set("Referrer-Policy", "no-referrer");
+    return redirect;
   }
 
-  return NextResponse.next();
+  return response;
 }
 
 export const config = {

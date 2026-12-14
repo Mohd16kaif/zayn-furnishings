@@ -72,7 +72,7 @@ assert.equal(ADMIN_SESSION_MAX_AGE_SECONDS, 7 * 24 * 60 * 60);
 
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/forgot-password", {
       method: "POST",
       headers: { origin: SITE },
     }),
@@ -81,7 +81,7 @@ assert.equal(
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/login", {
       method: "POST",
       headers: { origin: "https://evil.example" },
     }),
@@ -90,13 +90,13 @@ assert.equal(
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", { method: "POST" }),
+    request("/api/admin-auth/login", { method: "POST" }),
   ),
   true,
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/login", {
       method: "POST",
       headers: { "sec-fetch-site": "same-origin" },
     }),
@@ -105,7 +105,7 @@ assert.equal(
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/login", {
       method: "POST",
       headers: { "sec-fetch-site": "cross-site" },
     }),
@@ -114,7 +114,7 @@ assert.equal(
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/login", {
       method: "POST",
       headers: { "sec-fetch-site": "none" },
     }),
@@ -123,7 +123,7 @@ assert.equal(
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/login", {
       method: "POST",
       headers: { origin: "https://localhost:3000" },
     }),
@@ -132,7 +132,7 @@ assert.equal(
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/login", {
       method: "POST",
       headers: { origin: "http://localhost:3001" },
     }),
@@ -141,7 +141,7 @@ assert.equal(
 );
 assert.equal(
   isSameOriginRequest(
-    request("/api/admin-auth/code-request", {
+    request("/api/admin-auth/login", {
       method: "POST",
       headers: { origin: "not-a-url" },
     }),
@@ -162,8 +162,8 @@ assert.deepEqual(
 );
 assert.equal(
   validateAdminProxyPath(
-    ["admin", "auth", "code", "verify"],
-    "/api/admin-proxy/admin/auth/code/verify",
+    ["admin", "auth", "login"],
+    "/api/admin-proxy/admin/auth/login",
   ).ok,
   false,
 );
@@ -199,8 +199,8 @@ assert.equal(
 );
 assert.equal(
   validateAdminProxyPath(
-    ["admin", "auth", "code", "verify"],
-    "/api/admin-proxy/admin/AUTH/code/verify",
+    ["admin", "auth", "login"],
+    "/api/admin-proxy/admin/AUTH/login",
   ).ok,
   false,
 );

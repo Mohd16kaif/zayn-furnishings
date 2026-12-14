@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   findAdminByAdminSession: vi.fn(),
-  requestAdminLoginCode: vi.fn(),
-  verifyAdminLoginCode: vi.fn(),
+  loginAdmin: vi.fn(),
+  requestAdminPasswordReset: vi.fn(),
+  validateAdminPasswordToken: vi.fn(),
+  resetAdminPassword: vi.fn(),
   revokeAdminSession: vi.fn(),
   readStoreSettings: vi.fn(),
 }));
@@ -24,13 +26,22 @@ vi.mock("../src/config/env", () => ({
 
 vi.mock("../src/lib/adminAuthService", () => ({
   findAdminByAdminSession: state.findAdminByAdminSession,
-  requestAdminLoginCode: state.requestAdminLoginCode,
-  verifyAdminLoginCode: state.verifyAdminLoginCode,
+  loginAdmin: state.loginAdmin,
+  requestAdminPasswordReset: state.requestAdminPasswordReset,
+  validateAdminPasswordToken: state.validateAdminPasswordToken,
+  resetAdminPassword: state.resetAdminPassword,
   revokeAdminSession: state.revokeAdminSession,
 }));
 
 vi.mock("../src/lib/storeSettings", () => ({
   readStoreSettings: state.readStoreSettings,
+}));
+
+vi.mock("../src/emails/sender", () => ({
+  getEmailSender: () => ({
+    name: "log",
+    send: vi.fn(async () => ({ providerMessageId: "pm_test" })),
+  }),
 }));
 
 vi.mock("../src/db/client", () => {
@@ -62,7 +73,7 @@ vi.mock("../src/db/client", () => {
   };
 });
 
-import { adminCodeAuthRouter } from "../src/routes/adminCodeAuth";
+import { adminAuthRouter } from "../src/routes/adminAuth";
 import { adminProductsRouter } from "../src/routes/adminProducts";
 import { adminSettingsRouter } from "../src/routes/adminSettings";
 
@@ -128,8 +139,10 @@ beforeEach(async () => {
     admin: ADMIN,
     sessionId: "session-1",
   });
-  state.requestAdminLoginCode.mockReset();
-  state.verifyAdminLoginCode.mockReset();
+  state.loginAdmin.mockReset();
+  state.requestAdminPasswordReset.mockReset();
+  state.validateAdminPasswordToken.mockReset();
+  state.resetAdminPassword.mockReset();
   state.revokeAdminSession.mockReset();
   state.readStoreSettings.mockReset();
   state.readStoreSettings.mockResolvedValue(STORE_SETTINGS);
@@ -137,7 +150,7 @@ beforeEach(async () => {
   const app = express();
   app.set("trust proxy", 1);
   app.use(express.json());
-  app.use("/admin", adminCodeAuthRouter);
+  app.use("/admin", adminAuthRouter);
   app.use("/admin", adminProductsRouter);
   app.use("/admin", adminSettingsRouter);
 
@@ -168,6 +181,19 @@ describe("admin auth route mounting regression", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+
+  it("does not serve the removed code routes", async () => {
+    for (const path of [
+      "/admin/auth/code/request",
+      "/admin/auth/code/verify",
+    ]) {
+      const response = await post(path, {
+        email: "admin@example.com",
+      });
+
+      expect([401, 404]).toContain(response.status);
+    }
   });
 
   it("rejects a bearer token on GET /admin/me", async () => {
@@ -211,31 +237,38 @@ describe("admin auth route mounting regression", () => {
     });
   });
 
-  it("still requires the storefront key on the new code request", async () => {
-    const response = await post("/admin/auth/code/request", {
-      email: "admin@example.com",
-    });
+  it("requires the storefront key on anonymous auth endpoints", async () => {
+    const responses = await Promise.all([
+      post("/admin/auth/login", {
+        email: "admin@example.com",
+        password: "a-strong-password",
+      }),
+      post("/admin/auth/forgot-password", {
+        email: "admin@example.com",
+      }),
+      post("/admin/auth/reset-password/validate", {
+        token: "a-token",
+      }),
+      post("/admin/auth/reset-password", {
+        token: "a-token",
+        password: "a-strong-password",
+      }),
+      post(
+        "/admin/auth/logout",
+        {},
+        { "x-admin-session": "session-token" },
+      ),
+    ]);
 
-    expect(response.status).toBe(401);
-  });
+    for (const response of responses) {
+      expect(response.status).toBe(401);
+    }
 
-  it("still requires the storefront key on the new code verify", async () => {
-    const response = await post("/admin/auth/code/verify", {
-      email: "admin@example.com",
-      code: "123456",
-    });
-
-    expect(response.status).toBe(401);
-  });
-
-  it("still requires the storefront key on the new logout", async () => {
-    const response = await post(
-      "/admin/auth/logout",
-      {},
-      { "x-admin-session": "session-token" },
-    );
-
-    expect(response.status).toBe(401);
+    expect(state.loginAdmin).not.toHaveBeenCalled();
+    expect(state.requestAdminPasswordReset).not.toHaveBeenCalled();
+    expect(state.validateAdminPasswordToken).not.toHaveBeenCalled();
+    expect(state.resetAdminPassword).not.toHaveBeenCalled();
+    expect(state.revokeAdminSession).not.toHaveBeenCalled();
   });
 
   it("keeps protected admin routes protected", async () => {

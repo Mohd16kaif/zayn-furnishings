@@ -7,7 +7,7 @@ import {
 } from "../src/emails/templates/deliveryUpdates";
 import { escapeHtml } from "../src/emails/templates/escape";
 import { formatEmailDate } from "../src/emails/templates/format";
-import { renderAdminLoginCode } from "../src/emails/templates/adminLoginCode";
+import { renderAdminPasswordReset } from "../src/emails/templates/adminPasswordReset";
 import { renderOrderConfirmation } from "../src/emails/templates/orderConfirmation";
 import { renderOwnerNewOrder } from "../src/emails/templates/ownerNewOrder";
 import { renderRefundIssued } from "../src/emails/templates/refundIssued";
@@ -222,9 +222,9 @@ describe("brand name in every email template", () => {
         webOrigin: "http://localhost:3000",
         storeName: API_BRAND.name,
       }),
-      renderAdminLoginCode({
-        code: "123456",
-        expiresMinutes: 10,
+      renderAdminPasswordReset({
+        resetUrl: "http://localhost:3000/admin/reset-password?token=abc",
+        expiresMinutes: 30,
         storeName: API_BRAND.name,
         requestedIp: null,
       }),

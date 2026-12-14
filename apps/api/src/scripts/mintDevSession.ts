@@ -1,14 +1,13 @@
-import { and, eq, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
 import { env } from "../config/env";
 import { connection, db } from "../db/client";
-import { adminSessions, adminUsers, auditLog } from "../db/schema";
-import {
-  generateSessionToken,
-  hashSessionToken,
-} from "../lib/sessionTokens";
+import { adminUsers } from "../db/schema";
+import { normalizeAdminEmail } from "../lib/adminAuth";
+import { loginAdmin } from "../lib/adminAuthService";
+import { hashPassword } from "../lib/passwordHash";
 
-const DEV_SESSION_TTL_MS = 60 * 60 * 1000;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+const SCRATCH_ADMIN_EMAIL = "e2e-scratch-owner@example.com";
 
 function isLocalDatabaseUrl(value: string | undefined): boolean {
   if (!value) {
@@ -39,76 +38,65 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (!env.OWNER_EMAIL) {
-    console.error("OWNER_EMAIL is required.");
-    process.exitCode = 1;
-    return;
-  }
-
   if (!db) {
     console.error("DATABASE_URL is required.");
     process.exitCode = 1;
     return;
   }
 
-  const email = env.OWNER_EMAIL.toLowerCase();
-  const [admin] = await db
-    .select()
-    .from(adminUsers)
-    .where(
-      and(
-        eq(adminUsers.isActive, true),
-        eq(adminUsers.role, "owner"),
-        sql`lower(${adminUsers.email}) = ${email}`,
-      ),
-    )
-    .limit(1);
+  const email =
+    normalizeAdminEmail(process.env.E2E_ADMIN_EMAIL) ??
+    SCRATCH_ADMIN_EMAIL;
+  const password = randomBytes(24).toString("base64url");
+  const passwordHash = await hashPassword(password);
+  const now = new Date();
 
-  if (!admin) {
-    console.error(
-      `No active owner admin found for OWNER_EMAIL. Run admin:create-owner first.`,
-    );
+  await db
+    .insert(adminUsers)
+    .values({
+      email,
+      role: "owner",
+      isActive: true,
+      passwordHash,
+      passwordSetAt: now,
+      failedLoginCount: 0,
+      lockedUntil: null,
+    })
+    .onConflictDoUpdate({
+      target: adminUsers.email,
+      set: {
+        role: "owner",
+        isActive: true,
+        passwordHash,
+        passwordSetAt: now,
+        failedLoginCount: 0,
+        lockedUntil: null,
+      },
+    })
+    .returning({ id: adminUsers.id });
+
+  const result = await loginAdmin(db, {
+    email,
+    password,
+    requestedIp: "127.0.0.1",
+    userAgent: "admin:mint-dev-session",
+  });
+
+  if (!result.ok) {
+    console.error("Dev admin session mint failed.");
     process.exitCode = 1;
     return;
   }
 
-  const sessionToken = generateSessionToken();
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + DEV_SESSION_TTL_MS);
-
-  await db.insert(adminSessions).values({
-    adminUserId: admin.id,
-    tokenHash: hashSessionToken(sessionToken),
-    expiresAt,
-    lastUsedAt: now,
-    createdIp: "127.0.0.1",
-    userAgent: "admin:mint-dev-session",
-    createdAt: now,
-  });
-
-  await db.insert(auditLog).values({
-    adminUserId: admin.id,
-    action: "admin.dev_session",
-    entity: "admin_user",
-    entityId: admin.id,
-    details: {
-      method: "dev_script",
-      expiresAt: expiresAt.toISOString(),
-    },
-  });
-
   console.error(
-    `Dev admin session created for ${admin.email}; expires ${expiresAt.toISOString()}.`,
+    `Dev admin session created for ${email}; expires ${result.expiresAt.toISOString()}.`,
   );
-  console.log(sessionToken);
+  console.log(result.sessionToken);
 }
 
 main()
-  .catch((error) => {
-    console.error(
-      "Dev admin session mint failed:",
-      error instanceof Error ? error.message : error,
-    );
+  .catch(() => {
+    console.error("Dev admin session mint failed.");
     process.exitCode = 1;
   })
   .finally(async () => {

@@ -38,19 +38,19 @@ async function main() {
   assert.equal(noCookieMe.status, 401);
   record("me without cookie", noCookieMe.status);
 
-  const codeRequest = await request("/api/admin-auth/code-request", {
+  const forgotRequest = await request("/api/admin-auth/forgot-password", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "nobody@example.com" }),
   });
-  assert.equal(codeRequest.status, 200);
-  assert.equal(codeRequest.headers.get("cache-control"), "no-store");
-  const codeBody = await json(codeRequest);
+  assert.equal(forgotRequest.status, 200);
+  assert.equal(forgotRequest.headers.get("cache-control"), "no-store");
+  const forgotBody = await json(forgotRequest);
   assert.equal(
-    codeBody?.message,
-    "If this email belongs to an active admin, a sign-in code was sent.",
+    forgotBody?.message,
+    "If this email has an admin account, we sent a reset link.",
   );
-  record("code-request without headers", codeRequest.status);
+  record("forgot-password without headers", forgotRequest.status);
 
   const me = await request("/api/admin-auth/me", {
     headers: { cookie: COOKIE },
@@ -73,20 +73,20 @@ async function main() {
   assert.ok(Array.isArray(productsBody?.items));
   record("proxy GET admin/products", products.status);
 
-  const badCode = await request("/api/admin-auth/code-verify", {
+  const badLogin = await request("/api/admin-auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       email: "nobody@example.com",
-      code: "000000",
+      password: "wrong password value",
     }),
   });
-  const badCodeBody = await json(badCode);
-  assert.equal(badCode.status, 401);
-  assert.equal(badCodeBody?.error, "Invalid or expired code.");
-  record("code-verify generic failure", badCode.status);
+  const badLoginBody = await json(badLogin);
+  assert.equal(badLogin.status, 401);
+  assert.equal(badLoginBody?.error, "Email or password is wrong");
+  record("login generic failure", badLogin.status);
 
-  const foreignOrigin = await request("/api/admin-auth/code-request", {
+  const foreignOrigin = await request("/api/admin-auth/forgot-password", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -95,17 +95,17 @@ async function main() {
     body: JSON.stringify({ email: "nobody@example.com" }),
   });
   assert.equal(foreignOrigin.status, 403);
-  record("code-request foreign origin", foreignOrigin.status);
+  record("forgot-password foreign origin", foreignOrigin.status);
 
   const authProxy = await request(
-    "/api/admin-proxy/admin/auth/code/verify",
+    "/api/admin-proxy/admin/auth/login",
     { headers: { cookie: COOKIE } },
   );
   assert.equal(authProxy.status, 404);
   record("proxy admin/auth blocked", authProxy.status);
 
   const upperAuthProxy = await request(
-    "/api/admin-proxy/admin/AUTH/code/verify",
+    "/api/admin-proxy/admin/AUTH/login",
     { headers: { cookie: COOKIE } },
   );
   assert.equal(upperAuthProxy.status, 404);

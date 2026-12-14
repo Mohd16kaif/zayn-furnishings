@@ -155,21 +155,6 @@ async function waitForEdge() {
   }, "edge");
 }
 
-function extractDevCode(apiContainer) {
-  const logs = docker(["logs", apiContainer]).stdout;
-  const matches = [
-    ...logs.matchAll(
-      /DEV ONLY admin login code for [^:\r\n]+:\s*(\d{6})/g,
-    ),
-  ];
-
-  if (matches.length === 0) {
-    throw new Error("Dev-only admin login code was not found in API logs.");
-  }
-
-  return matches[matches.length - 1][1];
-}
-
 function cookieFromResponse(response) {
   const setCookies =
     response.headers.getSetCookie?.() ??
@@ -774,7 +759,7 @@ async function main() {
     "caddy:2.11.9",
   );
 
-  compose(
+  const ownerBootstrap = compose(
     [
       "run",
       "--rm",
@@ -787,53 +772,59 @@ async function main() {
   );
   check("Compiled owner creation command succeeds", true);
 
-  const codeRequest = await fetchTimeout(
-    `${EDGE}/api/admin-auth/code-request`,
+  const setPasswordLink = (ownerBootstrap.stdout ?? "").match(
+    /https?:\/\/[^\s]+\/admin\/reset-password\?token=[A-Za-z0-9_-]+/,
+  )?.[0];
+  const setPasswordToken = setPasswordLink
+    ? new URL(setPasswordLink).searchParams.get("token")
+    : null;
+  check(
+    "Owner bootstrap prints a one-time set-password link",
+    Boolean(setPasswordToken),
+  );
+
+  const ownerPassword = randomAlphanumeric(32);
+  const resetPassword = await fetchTimeout(
+    `${EDGE}/api/admin-auth/reset-password`,
     {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: EDGE,
       },
-      body: JSON.stringify({ email: ownerEmail }),
+      body: JSON.stringify({
+        token: setPasswordToken,
+        password: ownerPassword,
+      }),
     },
   );
   check(
-    "Admin code request through the edge succeeds",
-    codeRequest.status === 200,
-    `HTTP ${codeRequest.status}`,
+    "Admin password reset through the edge succeeds",
+    resetPassword.status === 200,
+    `HTTP ${resetPassword.status}`,
   );
 
-  const code = await waitFor(
-    async () => {
-      try {
-        return extractDevCode(apiContainer);
-      } catch {
-        return null;
-      }
-    },
-    "dev-only admin code in API logs",
-    20_000,
-  );
-
-  const codeVerify = await fetchTimeout(
-    `${EDGE}/api/admin-auth/code-verify`,
+  const loginResponse = await fetchTimeout(
+    `${EDGE}/api/admin-auth/login`,
     {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: EDGE,
       },
-      body: JSON.stringify({ email: ownerEmail, code }),
+      body: JSON.stringify({
+        email: ownerEmail,
+        password: ownerPassword,
+      }),
     },
   );
   check(
-    "Admin code verification through the edge succeeds",
-    codeVerify.status === 200,
-    `HTTP ${codeVerify.status}`,
+    "Admin password login through the edge succeeds",
+    loginResponse.status === 200,
+    `HTTP ${loginResponse.status}`,
   );
 
-  const adminCookie = cookieFromResponse(codeVerify);
+  const adminCookie = cookieFromResponse(loginResponse);
   const me = await fetchTimeout(`${EDGE}/api/admin-auth/me`, {
     headers: { cookie: adminCookie },
   });

@@ -7,7 +7,7 @@ import {
   env,
 } from "./config/env";
 import { initializeEmailSender } from "./emails/sender";
-import { adminCodeAuthRouter } from "./routes/adminCodeAuth";
+import { adminAuthRouter } from "./routes/adminAuth";
 import { adminAnnouncementRouter } from "./routes/adminAnnouncement";
 import { adminCategoriesRouter } from "./routes/adminCategories";
 import { adminContentRouter } from "./routes/adminContent";
@@ -67,7 +67,7 @@ app.use(healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api", ordersRouter);
 app.use("/api/public", publicRouter);
-app.use("/admin", adminCodeAuthRouter);
+app.use("/admin", adminAuthRouter);
 app.use("/admin", adminCategoriesRouter);
 app.use("/admin", adminContentRouter);
 app.use("/admin", adminAnnouncementRouter);

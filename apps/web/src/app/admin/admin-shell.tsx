@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
 import type { AdminMe } from "@/lib/adminApi";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
@@ -29,10 +29,21 @@ export function AdminShell({
   admin: AdminMe;
   children: ReactNode;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
   const [loggingOut, setLoggingOut] = useState(false);
   const inFlight = useInFlightGuard();
+
+  useEffect(() => {
+    function handlePageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        window.location.reload();
+      }
+    }
+
+    window.addEventListener("pageshow", handlePageShow);
+
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   async function handleLogout() {
     if (loggingOut || !inFlight.begin()) {
@@ -51,7 +62,7 @@ export function AdminShell({
       // The redirect still needs to happen if the request fails.
     } finally {
       inFlight.end();
-      router.replace("/admin/login");
+      window.location.replace("/admin/login");
     }
   }
 

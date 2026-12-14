@@ -32,6 +32,22 @@ const nextConfig: NextConfig = {
       destination: mediaImages.rewriteDestination,
     },
   ],
+  headers: async () => [
+    {
+      source: "/admin",
+      headers: [
+        { key: "Cache-Control", value: "no-store" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ],
+    },
+    {
+      source: "/admin/:path*",
+      headers: [
+        { key: "Cache-Control", value: "no-store" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ],
+    },
+  ],
   turbopack: {
     rules: {
       "*.css": {

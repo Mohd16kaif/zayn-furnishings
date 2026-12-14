@@ -44,3 +44,31 @@ export async function getCurrentAdmin(options: {
     return null;
   }
 }
+
+export async function isAdminPasswordTokenValid(
+  token: string,
+): Promise<boolean> {
+  try {
+    const response = await callAdminAuthApi(
+      "/admin/auth/reset-password/validate",
+      {
+        method: "POST",
+        body: { token },
+      },
+    );
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const data = await readApiJson(response);
+
+    return (
+      typeof data === "object" &&
+      data !== null &&
+      (data as { valid?: unknown }).valid === true
+    );
+  } catch {
+    return false;
+  }
+}

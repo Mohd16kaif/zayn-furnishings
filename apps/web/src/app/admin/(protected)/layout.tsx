@@ -13,7 +13,7 @@ export default async function ProtectedAdminLayout({
   const admin = await getCurrentAdmin();
 
   if (!admin) {
-    redirect("/admin/login");
+    redirect("/admin/login?reason=expired");
   }
 
   return <AdminShell admin={admin}>{children}</AdminShell>;

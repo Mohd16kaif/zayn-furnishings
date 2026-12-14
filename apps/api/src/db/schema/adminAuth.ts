@@ -65,7 +65,34 @@ export const adminSessions = pgTable(
   ],
 );
 
+export const adminPasswordTokens = pgTable(
+  "admin_password_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    adminUserId: uuid("admin_user_id")
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: "cascade" }),
+    purpose: text("purpose").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("admin_password_tokens_admin_user_id_idx").on(table.adminUserId),
+    index("admin_password_tokens_expires_at_idx").on(table.expiresAt),
+    check(
+      "admin_password_tokens_purpose_valid",
+      sql`${table.purpose} in ('set', 'reset')`,
+    ),
+  ],
+);
+
 export type AdminLoginCode = typeof adminLoginCodes.$inferSelect;
 export type NewAdminLoginCode = typeof adminLoginCodes.$inferInsert;
 export type AdminSession = typeof adminSessions.$inferSelect;
 export type NewAdminSession = typeof adminSessions.$inferInsert;
+export type AdminPasswordToken = typeof adminPasswordTokens.$inferSelect;
+export type NewAdminPasswordToken = typeof adminPasswordTokens.$inferInsert;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { ADMIN_FORGOT_RESPONSE_MESSAGE } from "@/lib/adminAuthMessages";
 import { NO_STORE_HEADERS, readApiJson } from "@/lib/authApi";
 import { callAdminAuthApi } from "@/lib/adminAuthApi";
-import { setAdminSessionCookie } from "@/lib/adminSession";
 import {
   createInMemoryRateLimiter,
   getVisitorIp,
@@ -45,59 +45,16 @@ export async function POST(request: Request) {
 
   try {
     const response = await callAdminAuthApi(
-      "/admin/auth/code/verify",
+      "/admin/auth/forgot-password",
       { method: "POST", visitorIp, body },
     );
     const data = await readApiJson(response);
 
     if (response.status === 200) {
-      if (
-        typeof data !== "object" ||
-        data === null ||
-        typeof (data as { sessionToken?: unknown }).sessionToken !==
-          "string"
-      ) {
-        return NextResponse.json(
-          { error: "Sign-in is temporarily unavailable." },
-          { status: 502, headers: NO_STORE_HEADERS },
-        );
-      }
-
-      const payload = data as {
-        sessionToken: string;
-        expiresAt?: unknown;
-        admin?: unknown;
-      };
-      const admin =
-        typeof payload.admin === "object" && payload.admin !== null
-          ? (payload.admin as {
-              email?: unknown;
-              name?: unknown;
-              role?: unknown;
-            })
-          : null;
-      const nextResponse = NextResponse.json(
-        {
-          admin: admin
-            ? {
-                email:
-                  typeof admin.email === "string" ? admin.email : null,
-                name: typeof admin.name === "string" ? admin.name : null,
-                role:
-                  typeof admin.role === "string" ? admin.role : null,
-              }
-            : null,
-          expiresAt:
-            typeof payload.expiresAt === "string"
-              ? payload.expiresAt
-              : null,
-        },
+      return NextResponse.json(
+        { message: ADMIN_FORGOT_RESPONSE_MESSAGE },
         { status: 200, headers: NO_STORE_HEADERS },
       );
-
-      setAdminSessionCookie(nextResponse, payload.sessionToken);
-
-      return nextResponse;
     }
 
     return NextResponse.json(data, {
@@ -106,7 +63,7 @@ export async function POST(request: Request) {
     });
   } catch {
     return NextResponse.json(
-      { error: "Sign-in is temporarily unavailable." },
+      { error: "Password reset is temporarily unavailable." },
       { status: 502, headers: NO_STORE_HEADERS },
     );
   }

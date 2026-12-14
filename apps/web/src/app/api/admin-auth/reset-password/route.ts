@@ -7,7 +7,7 @@ import {
   isSameOriginRequest,
 } from "@/lib/requestGuards";
 
-const limiter = createInMemoryRateLimiter(5);
+const limiter = createInMemoryRateLimiter(10);
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
@@ -43,10 +43,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const response = await callAdminAuthApi(
-      "/admin/auth/code/request",
-      { method: "POST", visitorIp, body },
-    );
+    const response = await callAdminAuthApi("/admin/auth/reset-password", {
+      method: "POST",
+      visitorIp,
+      body,
+    });
     const data = await readApiJson(response);
 
     return NextResponse.json(data, {
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     });
   } catch {
     return NextResponse.json(
-      { error: "Sign-in is temporarily unavailable." },
+      { error: "Password reset is temporarily unavailable." },
       { status: 502, headers: NO_STORE_HEADERS },
     );
   }

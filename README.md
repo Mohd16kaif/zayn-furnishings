@@ -10,7 +10,7 @@ setup only** — product, cart, and checkout features will be added later.
 - **API (`apps/api`):** Node.js + Express + TypeScript
 - **Shared (`packages/shared`):** shared TypeScript types and constants
 - **Database:** PostgreSQL via Drizzle ORM + `drizzle-kit` and the `postgres` driver
-- **Admin auth:** the app's own email-code login and database-backed sessions
+- **Admin auth:** the app's own email + password login, one-time reset links, and database-backed sessions
 - **Media:** local files served from the API at `/media`
 - **Other:** zod (validation), dotenv (env loading), tsx (dev runner), CORS, helmet
 
@@ -115,8 +115,8 @@ layout/checkout also needs `ADMIN_SESSION_TOKEN` when run directly.
 | `WEB_ORIGIN`                | Allowed CORS origin (e.g. `http://localhost:3000`)           |
 
 Local development can use the plain PostgreSQL container documented in
-`docker-compose.dev.yml`. Admin sign-in uses the app's own email-code flow; no
-external auth provider is required.
+`docker-compose.dev.yml`. Admin sign-in uses the app's own email + password flow;
+no external auth provider is required.
 
 ### `apps/web/.env`
 
