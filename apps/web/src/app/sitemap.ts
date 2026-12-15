@@ -2,8 +2,14 @@ import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { isPagePublished, type PublishedPageKey } from "@/config/pages";
 import { IS_STAGING } from "@/lib/appEnv";
+import { faqItemsFromContent } from "@/lib/faqContent";
 import { SITE_URL } from "@/lib/pageMetadata";
-import { getCategories, getProducts, getSettings } from "@/lib/publicApi";
+import {
+  getCategories,
+  getContentHome,
+  getProducts,
+  getSettings,
+} from "@/lib/publicApi";
 
 const PRODUCT_PAGE_SIZE = 48;
 const MAX_PRODUCT_PAGES = 1000;
@@ -85,13 +91,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [];
   }
 
-  const [{ data: categories }, products, activeProducts, saleProducts] =
-    await Promise.all([
-      getCategories(),
-      productSlugs(),
-      getProducts({ page: 1, pageSize: 1 }),
-      getProducts({ page: 1, pageSize: 1, onSale: true }),
-    ]);
+  const [
+    { data: categories },
+    products,
+    activeProducts,
+    saleProducts,
+    { data: content },
+  ] = await Promise.all([
+    getCategories(),
+    productSlugs(),
+    getProducts({ page: 1, pageSize: 1 }),
+    getProducts({ page: 1, pageSize: 1, onSale: true }),
+    getContentHome(),
+  ]);
+  const hasFaq = faqItemsFromContent(content).length > 0;
 
   const now = new Date();
   const conditionalPaths: string[] = [];
@@ -111,9 +124,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   return [
-    ...STATIC_PAGES.filter(
-      (page) => !page.key || isPagePublished(page.key),
-    ).map((page) => ({
+    ...STATIC_PAGES.filter((page) => {
+      if (!page.key) {
+        return true;
+      }
+
+      if (page.key === "faq" && !hasFaq) {
+        return false;
+      }
+
+      return isPagePublished(page.key);
+    }).map((page) => ({
       url: `${SITE_URL}${page.path}`,
       lastModified: now,
       changeFrequency: "weekly" as const,

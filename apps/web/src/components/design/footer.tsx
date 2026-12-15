@@ -11,6 +11,7 @@ import { NewsletterForm } from "@/components/storefront/newsletter-form";
 type FooterProps = {
   categories: PublicCategoryNode[];
   settings: PublicStoreSettings;
+  showFaq: boolean;
 };
 
 type FooterLink = { label: string; href: string };
@@ -49,11 +50,11 @@ function companyLinks(): FooterLink[] {
   ];
 }
 
-function careLinks(): FooterLink[] {
+function careLinks(showFaq: boolean): FooterLink[] {
   return [
     { label: "Delivery", href: "/delivery" },
     { label: "Returns", href: "/returns" },
-    { label: "FAQ", href: "/faq" },
+    ...(showFaq ? [{ label: "FAQ", href: "/faq" }] : []),
   ];
 }
 
@@ -65,7 +66,7 @@ function legalLinks(): FooterLink[] {
   ];
 }
 
-export function Footer({ categories, settings }: FooterProps) {
+export function Footer({ categories, settings, showFaq }: FooterProps) {
   const saleCategory = categories.find(
     (category) => category.slug === "sale" || category.slug === "deals",
   );
@@ -88,7 +89,7 @@ export function Footer({ categories, settings }: FooterProps) {
   const columns: Array<{ title: string; links: FooterLink[] }> = [
     ...(shopColumn ? [shopColumn] : []),
     { title: "Company", links: companyLinks() },
-    { title: "Care", links: careLinks() },
+    { title: "Care", links: careLinks(showFaq) },
     { title: "Legal", links: legalLinks() },
   ];
 

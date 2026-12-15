@@ -11,6 +11,7 @@ import {
   PUBLIC_SETTINGS_TAG,
 } from "@/lib/publicApi";
 import { formatCents } from "@/lib/money";
+import { faqItemsFromContent } from "@/lib/faqContent";
 import { MotionProvider } from "@/components/motion/motion-provider";
 import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
@@ -267,12 +268,7 @@ export default async function HomePage() {
       linkText: block.button_text,
     }));
 
-  const faqs: FaqItem[] = blocksOf(content, "faq")
-    .filter((block) => Boolean(block.title && block.body))
-    .map((block) => ({
-      question: block.title as string,
-      answer: block.body as string,
-    }));
+  const faqs: FaqItem[] = faqItemsFromContent(content);
 
   const productCards: ProductCardData[] = featuredItems.map(
     (product, index) => ({

@@ -1,0 +1,25 @@
+export const DELIVERY_POLICY = {
+  title: "Delivery",
+  sections: [
+    {
+      heading: null,
+      paragraphs: [
+        "Delivery is $199 per order within our service area in Washington, D.C., Maryland, and Virginia.",
+        "We'll contact you when your order is ready to schedule delivery. If you need to reschedule or update your address, email us at info@kandmfurniture.com.",
+      ],
+    },
+    {
+      heading: "Preparing for Delivery",
+      paragraphs: [
+        "Please measure doorways, hallways, stairs, and elevators to make sure your furniture will fit. Let us know in advance about any parking or building access instructions.",
+      ],
+    },
+    {
+      heading: "Receiving Your Order and Reporting Damage",
+      paragraphs: [
+        "Inspect the packaging and any visible furniture surfaces before signing the delivery receipt. Describe any visible damage on the receipt before signing. If you notice significant damage and are considering refusing delivery, contact K&M Furniture for instructions.",
+        "Please report delivery damage within 24 hours of receiving your order by emailing info@kandmfurniture.com. Include your order number, a brief description of the damage, and clear photos of the damaged item and its packaging. Please keep the packaging until we've reviewed your claim.",
+      ],
+    },
+  ],
+} as const;

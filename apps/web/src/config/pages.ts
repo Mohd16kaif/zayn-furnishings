@@ -1,9 +1,9 @@
 export const PAGES_PUBLISHED = {
   about: false,
   contact: false,
-  faq: false,
-  delivery: false,
-  returns: false,
+  faq: true,
+  delivery: true,
+  returns: true,
   privacy: false,
   terms: false,
   accessibility: false,

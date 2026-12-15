@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useEffect,
   useState,
@@ -44,7 +45,13 @@ function deliveryMessage(
   return `Delivering to ${zip}: delivery available`;
 }
 
-export function DeliveryPanel({ priceCents }: { priceCents: number }) {
+export function DeliveryPanel({
+  priceCents,
+  showFaq,
+}: {
+  priceCents: number;
+  showFaq: boolean;
+}) {
   const savedZip = useSyncExternalStore(
     subscribeZipCookie,
     getZipSnapshot,
@@ -167,6 +174,20 @@ export function DeliveryPanel({ priceCents }: { priceCents: number }) {
           ) : null}
         </form>
       )}
+
+      <div className="zf-delivery__links">
+        <Link href="/delivery" prefetch={false}>
+          Delivery
+        </Link>
+        <Link href="/returns" prefetch={false}>
+          Returns
+        </Link>
+        {showFaq ? (
+          <Link href="/faq" prefetch={false}>
+            FAQ
+          </Link>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -49,10 +49,12 @@ function normalize(file) {
 }
 
 function scrubAllowed(text) {
-  let result = text.replace(
-    /(?:[a-z0-9._%+-]+@)?(?:[a-z0-9-]+\.)*kandmfurniture\.com/gi,
-    " ",
-  );
+  let result = text
+    .replace(
+      /(?:[a-z0-9._%+-]+@)?(?:[a-z0-9-]+\.)*kandmfurniture\.com/gi,
+      " ",
+    )
+    .replace(/contact K&M Furniture for instructions\./gi, " ");
 
   for (const pattern of ALLOWED_INTERNAL_PATTERNS) {
     result = result.replace(pattern, " ");

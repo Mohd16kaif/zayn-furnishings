@@ -3,11 +3,18 @@
  * public brand rename. These are not customer, search-engine or email-visible
  * names, so they must not be renamed.
  *
- * The served-output allow-list is deliberately empty: the launch checks fail
- * on any "zayn" occurrence in public HTML, metadata, JSON-LD, sitemap, robots,
- * manifest text or response headers.
+ * The served-output allow-list contains only the client-approved delivery
+ * policy sentence; every other old-brand occurrence in public HTML, metadata,
+ * JSON-LD, sitemap, robots, manifest text or response headers fails the launch
+ * checks.
  */
-export const SERVED_BRAND_ALLOW_LIST = [];
+export const SERVED_BRAND_ALLOW_LIST = [
+  {
+    pattern: "contact K&M Furniture for instructions\\.",
+    flags: "i",
+    reason: "Client-supplied delivery policy text published verbatim.",
+  },
+];
 
 /*
  * The public brand string is "K&M Furniture Gallery", defined once in the shared

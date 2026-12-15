@@ -7,6 +7,7 @@ import type {
 } from "@zayn/shared";
 import { formatCents } from "@/lib/money";
 import { getContentHome, getProduct, getSettings } from "@/lib/publicApi";
+import { faqItemsFromContent } from "@/lib/faqContent";
 import { BRAND } from "@/config/brand";
 import {
   buildPageMetadata,
@@ -251,6 +252,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const contentBlocks = contentResult.ok
     ? Object.values(contentResult.data).flat()
     : [];
+  const hasFaq = faqItemsFromContent(contentResult.data).length > 0;
 
   const deliveryReturns = findSectionContent(
     contentBlocks,
@@ -428,7 +430,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 </p>
               ) : null}
 
-              <DeliveryPanel priceCents={effectivePriceCents} />
+              <DeliveryPanel
+                priceCents={effectivePriceCents}
+                showFaq={hasFaq}
+              />
             </div>
           </div>
 
