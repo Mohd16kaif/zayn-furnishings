@@ -322,11 +322,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
           <nav className="zf-breadcrumb zf-pdp__crumb" aria-label="Breadcrumb">
             <ol>
               <li>
-                <Link href="/">Home</Link>
+                <Link href="/" prefetch={false}>Home</Link>
               </li>
               {product.breadcrumb.map((item) => (
                 <li key={item.slug}>
-                  <Link href={`/c/${item.slug}`}>{item.name}</Link>
+                  <Link href={`/c/${item.slug}`} prefetch={false}>{item.name}</Link>
                 </li>
               ))}
               <li aria-current="page">{product.name}</li>
@@ -350,6 +350,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 <Link
                   className="zf-pdp__category"
                   href={`/c/${product.category.slug}`}
+                  prefetch={false}
                 >
                   {product.category.name}
                 </Link>

@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, type Variants } from "motion/react";
+import { m, type Variants } from "motion/react";
 
 const easing = [0.22, 1, 0.36, 1] as const;
 
@@ -36,7 +36,7 @@ export function TextReveal({
   const words = text.split(/\s+/).filter(Boolean);
 
   return (
-    <motion.span
+    <m.span
       className={className}
       aria-hidden="true"
       data-text-reveal=""
@@ -48,11 +48,11 @@ export function TextReveal({
       {words.map((word, index) => (
         <span key={`${word}-${index}`}>
           <span className="zf-text-reveal__word">
-            <motion.span variants={wordVariants}>{word}</motion.span>
+            <m.span variants={wordVariants}>{word}</m.span>
           </span>
           {index < words.length - 1 ? " " : null}
         </span>
       ))}
-    </motion.span>
+    </m.span>
   );
 }

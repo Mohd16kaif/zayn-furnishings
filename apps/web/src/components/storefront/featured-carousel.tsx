@@ -177,7 +177,7 @@ export function FeaturedCarousel({
           onDragStart={(event) => event.preventDefault()}
         >
           {products.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard key={product.id} product={product} layout="carousel" />
           ))}
         </div>
       </div>

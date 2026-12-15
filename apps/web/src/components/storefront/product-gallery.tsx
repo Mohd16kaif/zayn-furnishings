@@ -139,8 +139,9 @@ export function ProductGallery({
           <SmartImage
             src={current.url}
             alt={current.alt_text ?? `${name} image ${safeIndex + 1}`}
-            sizes="(max-width: 940px) 100vw, 56vw"
-            priority
+            sizes="(max-width: 940px) 100vw, (max-width: 1400px) 50vw, 660px"
+            loading="eager"
+            fetchPriority="high"
             tone={2}
             label={name}
             focalX={current.focal_x}
@@ -152,7 +153,7 @@ export function ProductGallery({
         <div className="zf-gallery__main zf-gallery__main--empty">
           <SmartImage
             alt={`${name} image unavailable`}
-            sizes="(max-width: 940px) 100vw, 56vw"
+            sizes="(max-width: 940px) 100vw, (max-width: 1400px) 50vw, 660px"
             tone={2}
             label={name}
           />
@@ -176,7 +177,7 @@ export function ProductGallery({
                   <SmartImage
                     src={image.url}
                     alt={`${name} thumbnail ${index + 1}`}
-                    sizes="96px"
+                    sizes="84px"
                     tone={2}
                     label={name}
                     focalX={image.focal_x}

@@ -8,8 +8,10 @@ import { formatCents } from "@/lib/money";
 
 export type ProductTone = 1 | 2 | 3 | 4 | 5 | 6;
 
-const CARD_IMAGE_SIZES =
-  "(max-width: 560px) 82vw, (max-width: 1099px) 45vw, (max-width: 1535px) 31vw, 24vw";
+const GRID_IMAGE_SIZES =
+  "(max-width: 560px) calc(50vw - 25px), (max-width: 1023px) 45vw, (max-width: 1099px) 35vw, (max-width: 1535px) min(24vw, 313px), 230px";
+const CAROUSEL_IMAGE_SIZES =
+  "(max-width: 560px) 82vw, (max-width: 1035px) 300px, (max-width: 1310px) 29vw, 380px";
 
 function canPreviewOnHover(): boolean {
   return (
@@ -41,10 +43,14 @@ export type ProductCardData = {
 export function ProductCard({
   product,
   headingLevel = 3,
+  layout = "grid",
 }: {
   product: ProductCardData;
   headingLevel?: 2 | 3;
+  layout?: "grid" | "carousel";
 }) {
+  const imageSizes =
+    layout === "carousel" ? CAROUSEL_IMAGE_SIZES : GRID_IMAGE_SIZES;
   const {
     name,
     slug,
@@ -85,7 +91,7 @@ export function ProductCard({
         <SmartImage
           src={imageUrl ?? undefined}
           alt={`${name} product photo`}
-          sizes={CARD_IMAGE_SIZES}
+          sizes={imageSizes}
           tone={tone}
           label="Product"
           focalX={focalX}
@@ -97,7 +103,7 @@ export function ProductCard({
           <SmartImage
             src={secondaryImageUrl ?? undefined}
             alt=""
-            sizes={CARD_IMAGE_SIZES}
+            sizes={imageSizes}
             tone={tone}
             label="Product"
             fit="contain"
@@ -157,6 +163,7 @@ export function ProductCard({
         <Link
           className="zf-product__link"
           href={`/p/${slug}`}
+          prefetch={false}
           onPointerEnter={requestSecondaryImage}
           onFocus={requestSecondaryImage}
         >

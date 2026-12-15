@@ -201,11 +201,11 @@ export default async function CategoryPage({
             <nav className="zf-breadcrumb" aria-label="Breadcrumb">
               <ol>
                 <li>
-                  <Link href="/">Home</Link>
+                  <Link href="/" prefetch={false}>Home</Link>
                 </li>
                 {match.parents.map((parent) => (
                   <li key={parent.slug}>
-                    <Link href={`/c/${parent.slug}`}>{parent.name}</Link>
+                    <Link href={`/c/${parent.slug}`} prefetch={false}>{parent.name}</Link>
                   </li>
                 ))}
                 <li aria-current="page">{category.name}</li>
@@ -233,6 +233,7 @@ export default async function CategoryPage({
                     <Link
                       className="zf-subcategory-chip"
                       href={`/c/${child.slug}`}
+                      prefetch={false}
                     >
                       {child.name}
                       <span>{child.product_count}</span>

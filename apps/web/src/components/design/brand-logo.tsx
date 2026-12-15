@@ -62,7 +62,7 @@ export function BrandLockup({
         <Image
           {...LOGO_DARK}
           alt={BRAND.name}
-          sizes="(max-width: 700px) 60vw, 240px"
+          sizes="220px"
           priority={priority}
           className="zf-brand-lockup__img"
         />
@@ -75,14 +75,14 @@ export function BrandLockup({
       <Image
         {...LOGO_LIGHT}
         alt={BRAND.name}
-        sizes="(max-width: 700px) 60vw, 240px"
+          sizes="220px"
         priority={priority}
         className="zf-brand-lockup__img zf-brand-lockup__img--light"
       />
       <Image
         {...LOGO_DARK}
         alt={BRAND.name}
-        sizes="(max-width: 700px) 60vw, 240px"
+          sizes="220px"
         priority={priority}
         className="zf-brand-lockup__img zf-brand-lockup__img--dark"
       />

@@ -27,6 +27,7 @@ export function CategorySuggestions({
             <Link
               className="zf-subcategory-chip"
               href={`/c/${category.slug}`}
+              prefetch={false}
             >
               {category.name}
               <span>{category.product_count}</span>

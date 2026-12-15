@@ -36,6 +36,7 @@ export function RelatedProducts({
           {products.map((product, index) => (
             <ProductCard
               key={product.id}
+              layout="carousel"
               product={{
                 id: product.id,
                 name: product.name,

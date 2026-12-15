@@ -44,34 +44,43 @@ export function Rooms({
 
         <Reveal variant="rise">
           <div className="zf-rooms">
-            {tiles.map((room, index) => (
-              <a className="zf-room" href={room.href} key={room.name}>
-                <div className="zf-room__media">
-                  <SmartImage
-                    src={room.image ?? images[index] ?? undefined}
-                    alt={`${room.name} collection`}
-                    sizes="(max-width: 760px) 50vw, (max-width: 1023px) 40vw, 33vw"
-                    tone={room.tone}
-                    label={room.name}
-                    focalX={room.focalX}
-                    focalY={room.focalY}
-                  />
-                </div>
-                <span className="zf-room__shade" aria-hidden="true" />
-                <span className="zf-room__content">
-                  <span>
-                    <span className="zf-room__name">{room.name}</span>
-                    {room.count ? (
-                      <span className="zf-room__count">{room.count}</span>
-                    ) : null}
+            {tiles.map((room, index) => {
+              const roomSizes =
+                index === 0
+                  ? "(max-width: 760px) calc(100vw - 40px), min(50vw, 630px)"
+                  : index === 2 || index === 3
+                    ? "(max-width: 760px) calc(50vw - 26px), min(25vw, 315px)"
+                    : "(max-width: 760px) calc(50vw - 26px), min(50vw, 630px)";
+
+              return (
+                <a className="zf-room" href={room.href} key={room.name}>
+                  <div className="zf-room__media">
+                    <SmartImage
+                      src={room.image ?? images[index] ?? undefined}
+                      alt={`${room.name} collection`}
+                      sizes={roomSizes}
+                      tone={room.tone}
+                      label={room.name}
+                      focalX={room.focalX}
+                      focalY={room.focalY}
+                    />
+                  </div>
+                  <span className="zf-room__shade" aria-hidden="true" />
+                  <span className="zf-room__content">
+                    <span>
+                      <span className="zf-room__name">{room.name}</span>
+                      {room.count ? (
+                        <span className="zf-room__count">{room.count}</span>
+                      ) : null}
+                    </span>
+                    <span className="zf-room__explore">
+                      <span>Explore</span>
+                      <ArrowRightIcon aria-hidden="true" />
+                    </span>
                   </span>
-                  <span className="zf-room__explore">
-                    <span>Explore</span>
-                    <ArrowRightIcon aria-hidden="true" />
-                  </span>
-                </span>
-              </a>
-            ))}
+                </a>
+              );
+            })}
           </div>
         </Reveal>
       </div>

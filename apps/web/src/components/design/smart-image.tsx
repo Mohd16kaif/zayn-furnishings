@@ -19,6 +19,7 @@ type SmartImageProps = {
   fit?: "cover" | "contain";
   loading?: "lazy" | "eager";
   decoding?: "async" | "sync" | "auto";
+  fetchPriority?: "high" | "low" | "auto";
 };
 
 export function SmartImage({
@@ -34,6 +35,7 @@ export function SmartImage({
   fit = "cover",
   loading,
   decoding,
+  fetchPriority,
 }: SmartImageProps) {
   const [failed, setFailed] = useState(false);
   const resolvedSrc = resolveMediaImageSrc(src);
@@ -51,6 +53,7 @@ export function SmartImage({
           priority={priority}
           loading={loading}
           decoding={decoding}
+          fetchPriority={fetchPriority}
           className={`zf-image${contain ? " zf-image--contain" : ""}`}
           style={
             contain

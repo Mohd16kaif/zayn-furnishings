@@ -77,6 +77,7 @@ function CartIconLink({ count }: { count: number }) {
     <Link
       className="zf-icon-btn"
       href="/cart"
+      prefetch={false}
       aria-label={`Cart${
         count > 0
           ? `, ${count} item${count === 1 ? "" : "s"}`
@@ -687,6 +688,7 @@ export function Navbar({
             <Link
               className="zf-wordmark"
               href="/"
+              prefetch={false}
               aria-label={`${BRAND.name} home`}
             >
               <BrandMark priority />
@@ -711,6 +713,7 @@ export function Navbar({
                 <Link
                   className="zf-icon-btn zf-nav__account"
                   href="/account"
+                  prefetch={false}
                   aria-label={
                     customer
                       ? `Account, signed in as ${customer.phone_masked}`
@@ -722,6 +725,7 @@ export function Navbar({
                 <Link
                   className="zf-icon-btn zf-nav__action--optional"
                   href="/wishlist"
+                  prefetch={false}
                   aria-label={wishlistLabel}
                 >
                   <HeartIcon />
@@ -763,6 +767,7 @@ export function Navbar({
                                 : ""
                             }`}
                             href={entry.href}
+                            prefetch={false}
                             onClick={closeMega}
                           >
                             {entry.label}
@@ -832,6 +837,7 @@ export function Navbar({
                                   <Link
                                     className="zf-mega__shop-all"
                                     href={`/c/${category.slug}`}
+                                    prefetch={false}
                                     onClick={closeMega}
                                   >
                                     Shop All {category.name}
@@ -847,10 +853,11 @@ export function Navbar({
                                     {category.children.map(
                                       (child) => (
                                         <li key={child.slug}>
-                                          <Link
-                                            href={`/c/${child.slug}`}
-                                            onClick={closeMega}
-                                          >
+                                  <Link
+                                    href={`/c/${child.slug}`}
+                                    prefetch={false}
+                                    onClick={closeMega}
+                                  >
                                             {child.name}
                                           </Link>
                                         </li>
@@ -880,6 +887,7 @@ export function Navbar({
                                     <Link
                                       className="zf-mega__tile-link"
                                       href={`/c/${category.slug}`}
+                                      prefetch={false}
                                       onClick={closeMega}
                                     >
                                       Shop now
@@ -941,6 +949,7 @@ export function Navbar({
                                     ? `/c/${entry.category.slug}`
                                     : entry.href
                                 }
+                                prefetch={false}
                                 onClick={() => setMoreOpen(false)}
                               >
                                 {navEntryLabel(entry)}
@@ -1066,6 +1075,7 @@ export function Navbar({
                 <Link
                   className="zf-wordmark"
                   href="/"
+                  prefetch={false}
                   aria-label={`${BRAND.name} home`}
                   onClick={() => closeDrawer(false)}
                 >
@@ -1095,6 +1105,7 @@ export function Navbar({
                 <Link
                   className="zf-drawer__quick-btn"
                   href="/account"
+                  prefetch={false}
                   onClick={() => closeDrawer(false)}
                 >
                   <UserIcon />
@@ -1131,6 +1142,7 @@ export function Navbar({
                       <Link
                         className="zf-drawer__row"
                         href="/new"
+                        prefetch={false}
                         onClick={() => closeDrawer(false)}
                       >
                         <span>New Arrivals</span>
@@ -1144,6 +1156,7 @@ export function Navbar({
                       <Link
                         className="zf-drawer__row zf-drawer__row--sale"
                         href="/sale"
+                        prefetch={false}
                         onClick={() => closeDrawer(false)}
                       >
                         <span>Sale</span>
@@ -1177,6 +1190,7 @@ export function Navbar({
                   <Link
                     className="zf-icon-btn"
                     href="/wishlist"
+                    prefetch={false}
                     aria-label={wishlistLabel}
                     onClick={() => closeDrawer(false)}
                   >
@@ -1227,6 +1241,7 @@ export function Navbar({
                     <li>
                       <Link
                         href={`/c/${drawerCategory.slug}`}
+                        prefetch={false}
                         onClick={() => closeDrawer(false)}
                       >
                         Shop All {drawerCategory.name}
@@ -1236,6 +1251,7 @@ export function Navbar({
                       <li key={child.slug}>
                         <Link
                           href={`/c/${child.slug}`}
+                          prefetch={false}
                           onClick={() => closeDrawer(false)}
                         >
                           {child.name}

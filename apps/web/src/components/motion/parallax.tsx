@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useScroll, useTransform } from "motion/react";
+import { m, useScroll, useTransform } from "motion/react";
 import { useRef, type ReactNode } from "react";
 
 export function Parallax({
@@ -24,8 +24,8 @@ export function Parallax({
   );
 
   return (
-    <motion.div ref={ref} className={className} data-parallax="" style={{ y }}>
+    <m.div ref={ref} className={className} data-parallax="" style={{ y }}>
       {children}
-    </motion.div>
+    </m.div>
   );
 }

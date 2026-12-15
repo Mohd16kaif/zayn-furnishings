@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, type Variants } from "motion/react";
+import { m, type Variants } from "motion/react";
 import type { ReactNode } from "react";
 
 type RevealVariant = "fade" | "rise" | "scaleIn";
@@ -27,7 +27,7 @@ export function Reveal({
   className?: string;
 }) {
   return (
-    <motion.div
+    <m.div
       className={className}
       data-reveal=""
       initial={hiddenStates[variant]}
@@ -36,7 +36,7 @@ export function Reveal({
       transition={{ duration: 0.8, ease: easing, delay }}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -59,7 +59,7 @@ export function RevealGroup({
   };
 
   return (
-    <motion.div
+    <m.div
       className={className}
       variants={container}
       initial="hidden"
@@ -67,7 +67,7 @@ export function RevealGroup({
       viewport={{ once: true, margin: "-10%" }}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -88,8 +88,8 @@ export function RevealItem({
   className?: string;
 }) {
   return (
-    <motion.div className={className} data-reveal-item="" variants={itemVariants}>
+    <m.div className={className} data-reveal-item="" variants={itemVariants}>
       {children}
-    </motion.div>
+    </m.div>
   );
 }

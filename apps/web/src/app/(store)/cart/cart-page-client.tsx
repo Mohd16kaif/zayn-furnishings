@@ -490,7 +490,7 @@ export function CartPageClient({
             <nav className="zf-breadcrumb" aria-label="Breadcrumb">
               <ol>
                 <li>
-                  <Link href="/">Home</Link>
+                  <Link href="/" prefetch={false}>Home</Link>
                 </li>
                 <li aria-current="page">Cart</li>
               </ol>
@@ -510,7 +510,7 @@ export function CartPageClient({
                   heading="Shop by room"
                 />
               ) : null}
-              <Link className="zf-btn zf-btn--primary" href="/">
+              <Link className="zf-btn zf-btn--primary" href="/" prefetch={false}>
                 Continue shopping
               </Link>
             </EmptyState>
@@ -527,7 +527,7 @@ export function CartPageClient({
         <nav className="zf-breadcrumb" aria-label="Breadcrumb">
           <ol>
             <li>
-              <Link href="/">Home</Link>
+              <Link href="/" prefetch={false}>Home</Link>
             </li>
             <li aria-current="page">Cart</li>
           </ol>
@@ -591,6 +591,7 @@ export function CartPageClient({
                       <Link
                         className="zf-cart-item__name"
                         href={`/p/${row.slug}`}
+                        prefetch={false}
                       >
                         {row.displayName}
                       </Link>
@@ -769,7 +770,7 @@ export function CartPageClient({
                       ? "Remove unavailable items to continue to checkout."
                       : "Secure checkout"}
               </p>
-              <Link className="zf-cart-summary__continue" href="/">
+              <Link className="zf-cart-summary__continue" href="/" prefetch={false}>
                 Continue shopping
               </Link>
             </div>

@@ -11,6 +11,7 @@ import {
   PUBLIC_SETTINGS_TAG,
 } from "@/lib/publicApi";
 import { formatCents } from "@/lib/money";
+import { MotionProvider } from "@/components/motion/motion-provider";
 import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { availableHomeImage } from "@/lib/homeImages";
@@ -347,39 +348,41 @@ export default async function HomePage() {
         />
       ) : null}
 
-      {heroSlides.length > 0 ? (
-        <Hero slides={heroSlides} />
-      ) : (
-        <section className="zf-hero" aria-labelledby="home-title">
-          <div className="zf-container zf-hero__inner">
-            <div className="zf-hero__copy">
-              <h1 className="zf-hero__title" id="home-title">
-                {settings.store_name}
-              </h1>
+      <MotionProvider>
+        {heroSlides.length > 0 ? (
+          <Hero slides={heroSlides} />
+        ) : (
+          <section className="zf-hero" aria-labelledby="home-title">
+            <div className="zf-container zf-hero__inner">
+              <div className="zf-hero__copy">
+                <h1 className="zf-hero__title" id="home-title">
+                  {settings.store_name}
+                </h1>
+              </div>
             </div>
-          </div>
-        </section>
-      )}
-      <TrustStrip items={trustItems} />
-      <Rooms tiles={roomTiles} />
-      <Signature />
-      {productCards.length >= 4 ? (
-        <FeaturedCarousel
-          products={productCards}
-          heading="Pieces with presence, made for everyday living."
-          lede={null}
+          </section>
+        )}
+        <TrustStrip items={trustItems} />
+        <Rooms tiles={roomTiles} />
+        <Signature />
+        {productCards.length >= 4 ? (
+          <FeaturedCarousel
+            products={productCards}
+            heading="Pieces with presence, made for everyday living."
+            lede={null}
+          />
+        ) : null}
+        {craftStats.length === 2 && craftImage ? (
+          <Craft stats={craftStats} image={craftImage} />
+        ) : null}
+        {promoCard ? <Promo card={promoCard} /> : null}
+        <InfoCards cards={infoCards} />
+        <Faq
+          faqs={faqs}
+          email={settings.email}
+          phone={settings.phone}
         />
-      ) : null}
-      {craftStats.length === 2 && craftImage ? (
-        <Craft stats={craftStats} image={craftImage} />
-      ) : null}
-      {promoCard ? <Promo card={promoCard} /> : null}
-      <InfoCards cards={infoCards} />
-      <Faq
-        faqs={faqs}
-        email={settings.email}
-        phone={settings.phone}
-      />
+      </MotionProvider>
     </>
   );
 }

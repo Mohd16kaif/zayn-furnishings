@@ -85,7 +85,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           <nav className="zf-breadcrumb" aria-label="Breadcrumb">
             <ol>
               <li>
-                <Link href="/">Home</Link>
+                <Link href="/" prefetch={false}>Home</Link>
               </li>
               <li aria-current="page">Search</li>
             </ol>

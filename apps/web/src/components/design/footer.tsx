@@ -110,6 +110,7 @@ export function Footer({ categories, settings }: FooterProps) {
             <Link
               className="zf-footer__logo"
               href="/"
+              prefetch={false}
               aria-label={`${BRAND.name} home`}
             >
               <BrandLockup variant="dark" />
@@ -130,7 +131,7 @@ export function Footer({ categories, settings }: FooterProps) {
               <ul>
                 {column.links.map((link) => (
                   <li key={`${column.title}-${link.href}`}>
-                    <Link href={link.href}>{link.label}</Link>
+                    <Link href={link.href} prefetch={false}>{link.label}</Link>
                   </li>
                 ))}
               </ul>
