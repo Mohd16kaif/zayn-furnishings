@@ -2427,7 +2427,7 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   text-decoration: none;
 }
 
-/* Wishlist heart: 44px hit area with a 40px visible circle. */
+/* Wishlist heart: 44px transparent hit area with a bare glyph. */
 
 .zf-wishlist-heart {
   position: relative;
@@ -2439,24 +2439,10 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: 0;
   background: transparent;
-  color: #2a1d14;
+  color: var(--ink);
   cursor: pointer;
-}
-
-.zf-wishlist-heart::before {
-  position: absolute;
-  inset: 2px;
-  border: 1px solid rgba(42, 29, 20, 0.14);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  content: "";
-  transition: background-color 180ms ease;
-}
-
-.zf-wishlist-heart:hover::before {
-  background: #ffffff;
 }
 
 .zf-wishlist-heart:focus-visible {
@@ -2466,11 +2452,14 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
 
 .zf-wishlist-heart svg {
   position: relative;
-  z-index: 1;
   width: 18px;
   height: 18px;
   fill: none;
   stroke: currentColor;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  transition:
+    fill 180ms ease,
+    stroke 180ms ease;
 }
 
 .zf-wishlist-heart[aria-pressed="true"] svg {
@@ -2480,9 +2469,18 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
 
 .zf-wishlist-heart--card {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 12px;
+  right: 12px;
   z-index: 2;
+  color: #ffffff;
+}
+
+.zf-wishlist-heart--card svg {
+  width: 20px;
+  height: 20px;
+  filter:
+    drop-shadow(0 0 1px rgba(0, 0, 0, 0.55))
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 
 .zf-wishlist-heart--pdp {
@@ -2490,7 +2488,7 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zf-wishlist-heart::before {
+  .zf-wishlist-heart svg {
     transition: none;
   }
 }
@@ -3930,6 +3928,10 @@ a.zf-product {
   padding-block: clamp(24px, 4vw, 44px) clamp(56px, 7vw, 96px);
 }
 
+.zf-catalog > .zf-container {
+  max-width: none;
+}
+
 @media (max-width: 639px) {
   .zf-catalog:not(.zf-notfound) {
     padding-top: 12px;
@@ -4128,6 +4130,12 @@ a.zf-product {
   padding: 0;
   border: 0;
   background: var(--bg);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.zf-catalog__sidebar::-webkit-scrollbar {
+  display: none;
 }
 
 .zf-filter-form {

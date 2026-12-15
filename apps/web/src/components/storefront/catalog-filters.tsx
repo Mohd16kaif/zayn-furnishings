@@ -417,7 +417,11 @@ export function CatalogFilterPanel({
         ) : null}
       </button>
 
-      <aside className="zf-catalog__sidebar" aria-label="Filters">
+      <aside
+        className="zf-catalog__sidebar"
+        aria-label="Filters"
+        data-lenis-prevent="true"
+      >
         {fields}
       </aside>
 

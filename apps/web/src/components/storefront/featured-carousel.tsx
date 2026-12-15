@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { Reveal } from "@/components/motion/reveal";
 import { ArrowLeftIcon, ArrowRightIcon } from "@/components/design/icons";
 import {
@@ -10,9 +16,13 @@ import {
 
 type DragState = {
   active: boolean;
+  dragging: boolean;
+  pointerId: number | null;
   startX: number;
   scrollLeft: number;
 };
+
+const DRAG_THRESHOLD_PX = 6;
 
 export function FeaturedCarousel({
   products,
@@ -24,7 +34,14 @@ export function FeaturedCarousel({
   lede?: string | null;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<DragState>({ active: false, startX: 0, scrollLeft: 0 });
+  const dragRef = useRef<DragState>({
+    active: false,
+    dragging: false,
+    pointerId: null,
+    startX: 0,
+    scrollLeft: 0,
+  });
+  const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(true);
@@ -78,7 +95,7 @@ export function FeaturedCarousel({
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType !== "mouse") {
+    if (event.pointerType !== "mouse" || event.button !== 0) {
       return;
     }
 
@@ -88,17 +105,20 @@ export function FeaturedCarousel({
       return;
     }
 
+    suppressClickRef.current = false;
     dragRef.current = {
       active: true,
+      dragging: false,
+      pointerId: event.pointerId,
       startX: event.clientX,
       scrollLeft: track.scrollLeft,
     };
-    setDragging(true);
-    track.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
-    if (!dragRef.current.active) {
+    const state = dragRef.current;
+
+    if (!state.active || state.pointerId !== event.pointerId) {
       return;
     }
 
@@ -108,20 +128,66 @@ export function FeaturedCarousel({
       return;
     }
 
-    const distance = event.clientX - dragRef.current.startX;
-    track.scrollLeft = dragRef.current.scrollLeft - distance;
+    const distance = event.clientX - state.startX;
+
+    if (!state.dragging) {
+      if (Math.abs(distance) < DRAG_THRESHOLD_PX) {
+        return;
+      }
+
+      state.dragging = true;
+      suppressClickRef.current = true;
+      setDragging(true);
+
+      if (!track.hasPointerCapture(event.pointerId)) {
+        track.setPointerCapture(event.pointerId);
+      }
+    }
+
+    track.scrollLeft = state.scrollLeft - distance;
   }
 
   function endDrag(event: PointerEvent<HTMLDivElement>) {
-    if (!dragRef.current.active) {
+    const state = dragRef.current;
+
+    if (!state.active || state.pointerId !== event.pointerId) {
       return;
     }
-    dragRef.current.active = false;
+
+    const wasDragging = state.dragging;
+    dragRef.current = {
+      active: false,
+      dragging: false,
+      pointerId: null,
+      startX: 0,
+      scrollLeft: 0,
+    };
     setDragging(false);
+
     const track = trackRef.current;
+
     if (track?.hasPointerCapture(event.pointerId)) {
       track.releasePointerCapture(event.pointerId);
     }
+
+    if (!wasDragging) {
+      suppressClickRef.current = false;
+    }
+  }
+
+  function onClickCapture(event: MouseEvent<HTMLDivElement>) {
+    if (!suppressClickRef.current) {
+      return;
+    }
+
+    suppressClickRef.current = false;
+
+    if (event.detail === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   return (
@@ -174,6 +240,7 @@ export function FeaturedCarousel({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onPointerLeave={endDrag}
+          onClickCapture={onClickCapture}
           onDragStart={(event) => event.preventDefault()}
         >
           {products.map((product) => (
