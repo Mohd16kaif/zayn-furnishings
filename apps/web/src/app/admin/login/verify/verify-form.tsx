@@ -116,10 +116,10 @@ export function VerifyTotpForm({
 
   if (remainingRecoveryCodes !== null) {
     return (
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         <p
           role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800"
         >
           Recovery code accepted.{" "}
           {remainingRecoveryCodes === 1
@@ -145,13 +145,17 @@ export function VerifyTotpForm({
       {error ? (
         <p
           role="alert"
-          className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
         >
           {error}
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-3 sm:space-y-4"
+        noValidate
+      >
         <div>
           <label
             htmlFor={
@@ -177,12 +181,10 @@ export function VerifyTotpForm({
             autoFocus
             value={code}
             onChange={(event) => setCode(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+            className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
             placeholder={mode === "totp" ? "6-digit code" : "Recovery code"}
           />
-          <p className="mt-1.5 text-xs text-stone-500">
-            Signed in as {email}
-          </p>
+          <p className="mt-1 text-xs text-stone-500">Signed in as {email}</p>
         </div>
 
         <button
@@ -197,7 +199,7 @@ export function VerifyTotpForm({
               : "Use recovery code"}
         </button>
 
-        <div className="space-y-3 text-center text-sm">
+        <div className="space-y-1.5 text-center text-sm">
           {mode === "totp" ? (
             <div>
               <Link

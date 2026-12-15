@@ -18,7 +18,6 @@ import { availableHomeImage } from "@/lib/homeImages";
 import { Hero, type HeroSlide } from "@/components/storefront/hero";
 import { TrustStrip, type TrustItem } from "@/components/storefront/trust-strip";
 import { Rooms, type RoomTile } from "@/components/storefront/rooms";
-import { Signature } from "@/components/storefront/signature";
 import {
   FeaturedCarousel,
 } from "@/components/storefront/featured-carousel";
@@ -364,7 +363,6 @@ export default async function HomePage() {
         )}
         <TrustStrip items={trustItems} />
         <Rooms tiles={roomTiles} />
-        <Signature />
         {productCards.length >= 4 ? (
           <FeaturedCarousel
             products={productCards}

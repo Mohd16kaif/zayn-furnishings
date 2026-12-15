@@ -18,11 +18,6 @@ const navItems: Array<{ label: string; href: string }> = [
   { label: "Settings", href: "/admin/settings" },
 ];
 
-const comingSoonItems = [
-  "Deliveries",
-  "Customers",
-];
-
 export function AdminShell({
   admin,
   children,
@@ -105,26 +100,6 @@ export function AdminShell({
                 </Link>
               );
             })}
-
-            <div
-              className="pt-4"
-              aria-label="Coming soon"
-            >
-              <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-stone-400">
-                Coming soon
-              </p>
-              <div className="mt-2 space-y-1 border-t border-stone-200 pt-3">
-                {comingSoonItems.map((label) => (
-                  <span
-                    key={label}
-                    aria-disabled="true"
-                    className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-stone-400"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-            </div>
           </nav>
         </aside>
 
@@ -174,24 +149,6 @@ export function AdminShell({
                   </Link>
                 );
               })}
-            </nav>
-
-            <nav
-              className="mb-6 flex flex-wrap items-center gap-2 border-t border-stone-200 pt-3 lg:hidden"
-              aria-label="Coming soon"
-            >
-              <span className="w-full text-[10px] font-semibold uppercase tracking-[0.2em] text-stone-400">
-                Coming soon
-              </span>
-              {comingSoonItems.map((label) => (
-                <span
-                  key={label}
-                  aria-disabled="true"
-                  className="rounded-full border border-stone-200 px-3 py-1 text-xs text-stone-400"
-                >
-                  {label}
-                </span>
-              ))}
             </nav>
             {children}
           </div>

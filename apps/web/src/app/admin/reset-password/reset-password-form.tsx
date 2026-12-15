@@ -92,10 +92,10 @@ export function ResetPasswordForm({ token }: { token: string }) {
 
   if (invalidToken) {
     return (
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         <p
           role="alert"
-          className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"
+          className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm text-stone-700"
         >
           {ADMIN_INVALID_RESET_TOKEN_MESSAGE}
         </p>
@@ -122,13 +122,17 @@ export function ResetPasswordForm({ token }: { token: string }) {
       {error ? (
         <p
           role="alert"
-          className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
         >
           {error}
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-3 sm:space-y-4"
+        noValidate
+      >
         <div>
           <label
             htmlFor="admin-new-password"
@@ -145,7 +149,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
             autoFocus
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+            className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
             placeholder="New password"
           />
           <p className="mt-1.5 text-xs text-stone-500">
@@ -168,7 +172,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
             required
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+            className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
             placeholder="Confirm new password"
           />
         </div>

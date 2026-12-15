@@ -55,7 +55,7 @@ export function ForgotPasswordForm() {
       {message ? (
         <p
           role="status"
-          className="mb-5 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"
+          className="mb-3 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm text-stone-700"
         >
           {message}
         </p>
@@ -64,13 +64,17 @@ export function ForgotPasswordForm() {
       {error ? (
         <p
           role="alert"
-          className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
         >
           {error}
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-3 sm:space-y-4"
+        noValidate
+      >
         <div>
           <label
             htmlFor="admin-forgot-email"
@@ -87,7 +91,7 @@ export function ForgotPasswordForm() {
             autoFocus
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+            className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
             placeholder="Email address"
           />
         </div>
