@@ -510,8 +510,8 @@ describe("admin TOTP second-step routes", () => {
     state.enrollmentSetupResult = {
       secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
       otpauthUri:
-        "otpauth://totp/K%20%26%20M%20Furniture:owner@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
-      issuer: "K & M Furniture",
+        "otpauth://totp/K%26M%20Furniture%20Gallery:owner@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      issuer: "K&M Furniture Gallery",
       account: "owner@example.com",
       expiresAt: new Date("2026-01-08T00:05:00.000Z"),
     };
@@ -523,7 +523,7 @@ describe("admin TOTP second-step routes", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toMatchObject({
       secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
-      issuer: "K & M Furniture",
+      issuer: "K&M Furniture Gallery",
       account: "owner@example.com",
     });
   });

@@ -50,7 +50,7 @@ describe("admin password reset email", () => {
       resetUrl:
         "http://localhost:3000/admin/reset-password?token=secret-token",
       expiresMinutes: 30,
-      storeName: "kandmfurniture",
+      storeName: "K&M Furniture Gallery",
       requestedIp: "203.0.113.10",
     });
 

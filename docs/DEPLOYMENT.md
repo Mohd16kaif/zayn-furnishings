@@ -57,7 +57,7 @@ are never committed.
 | `WEB_ORIGIN` | Exact web origin allowed by CORS; no trailing slash | The staging or production web origin |
 | `STOREFRONT_API_KEY` | Random shared secret between the web server and API | One random value; same value on API and web |
 | `RESEND_API_KEY` | Resend API key for order/sign-in emails | Staging/test key or production key for the verified domain |
-| `EMAIL_FROM` | Sender shown on transactional email | Resend verified sender |
+| `EMAIL_FROM` | Sender shown on transactional email | Resend verified sender; example: `EMAIL_FROM="K&M Furniture Gallery <orders@kandmfurniture.com>"` |
 | `STRIPE_SECRET_KEY` | Stripe secret API key | `sk_test_...` or `sk_live_...` (or a live restricted key) |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for that environment's webhook endpoint | Staging endpoint's `whsec_...` or production endpoint's |
 | `TWILIO_ACCOUNT_SID` | Twilio account SID | Optional on staging; required for production phone sign-in |

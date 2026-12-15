@@ -231,13 +231,14 @@ describe("brand name in every email template", () => {
     ];
     const escapedBrand = escapeHtml(API_BRAND.name);
 
-    expect(API_BRAND.name).toBe("kandmfurniture");
+    expect(API_BRAND.name).toBe("K&M Furniture Gallery");
 
     for (const email of rendered) {
       expect(email.html).toContain(escapedBrand);
+      expect(email.html).toContain("K&amp;M Furniture Gallery");
       expect(email.html).not.toContain("<script>");
       expect(email.html).not.toContain("Zayn");
-      expect(email.html).not.toContain("K&M");
+      expect(email.html).not.toContain("kandmfurniture");
       expect(email.subject).not.toContain("&amp;");
       expect(email.text).not.toContain("&amp;");
       expect(email.text).toContain(API_BRAND.name);

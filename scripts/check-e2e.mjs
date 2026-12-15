@@ -66,6 +66,12 @@ function tokenForCheck() {
 
 const checks = [
   {
+    name: "brand source",
+    cwd: REPO_ROOT,
+    script: path.join(REPO_ROOT, "scripts", "check-brand-source.mjs"),
+    requiresToken: false,
+  },
+  {
     name: "price change",
     cwd: REPO_ROOT,
     script: path.join(REPO_ROOT, "scripts", "check-price-change.mjs"),

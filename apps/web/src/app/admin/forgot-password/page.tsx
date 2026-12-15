@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { BRAND } from "@/config/brand";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
 export const instant = false;
@@ -22,14 +23,14 @@ export default function AdminForgotPasswordPage() {
         <div className="mb-8 text-center">
           <Image
             src="/brand/mark-light.png"
-            alt="kandmfurniture"
+            alt={BRAND.name}
             width={512}
             height={334}
             className="mx-auto h-12 w-auto"
             priority
           />
           <p className="mt-4 text-xs font-semibold uppercase tracking-[0.25em] text-stone-400">
-            kandmfurniture
+            {BRAND.name}
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
             Forgot password

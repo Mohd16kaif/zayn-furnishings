@@ -31,11 +31,18 @@ const CLOSED_STORE = process.env.EXPECT_CLOSED === "1";
 const WIDTHS = [360, 390, 1280];
 const HERO_WIDTHS = [360, 390, 430, 768];
 const HEIGHT = 900;
-const SITE_NAME = "kandmfurniture";
+const SITE_NAME = "K&M Furniture Gallery";
 const BRAND = SITE_NAME;
 const OLD_PUBLIC_BRAND_PATTERNS = [
   { label: "Zayn", pattern: /zayn/gi },
-  { label: "K&M Furniture", pattern: /k\s*&\s*m(?:\s+furniture)?/gi },
+  {
+    label: "kandmfurniture",
+    pattern: /kandmfurniture(?!\.com)/gi,
+  },
+  {
+    label: "K&M Furniture (old)",
+    pattern: /k(?:\s+|&amp;|&)\s*m(?!\s+furniture\s+gallery\b)(?:\s+furniture)?/gi,
+  },
 ];
 
 const FIXED_PUBLIC_PATHS = [

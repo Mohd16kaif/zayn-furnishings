@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { BRAND } from "@/config/brand";
 import type { AdminMe } from "@/lib/adminApi";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
@@ -73,7 +74,7 @@ export function AdminShell({
           <div className="flex min-h-[44px] items-center gap-3">
             <Image
               src="/brand/mark-light.png"
-              alt="kandmfurniture"
+              alt={BRAND.name}
               width={512}
               height={334}
               className="h-8 w-auto"

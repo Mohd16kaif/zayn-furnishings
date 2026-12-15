@@ -42,17 +42,24 @@ async function assertLoginRedirect(page, path) {
 async function assertAdminBranding(
   page,
   label,
-  expectedTitle = "kandmfurniture Admin",
+  expectedTitle = "K&M Furniture Gallery Admin",
 ) {
   const title = await page.title();
   assert.equal(title, expectedTitle);
   const html = await page.content();
   assert.equal(
-    /Zayn/.test(html),
+    /Zayn/i.test(html),
     false,
     `${label} still renders the old "Zayn" brand text.`,
   );
-  console.log(`${label} title is "${title}" and renders no "Zayn".`);
+  assert.equal(
+    /kandmfurniture(?!\.com)/i.test(html),
+    false,
+    `${label} still renders the old lowercase brand text.`,
+  );
+  console.log(
+    `${label} title is "${title}" and renders no old brand text.`,
+  );
 }
 
 async function main() {
@@ -84,7 +91,9 @@ async function main() {
     assert.equal(new URL(page.url()).pathname, "/admin");
     await assertAdminBranding(page, "/admin");
 
-    const sidebarMark = page.locator('aside img[alt="kandmfurniture"]').first();
+    const sidebarMark = page
+      .locator('aside img[alt="K&M Furniture Gallery"]')
+      .first();
     await sidebarMark.waitFor({ timeout: 20000 });
     const markBox = await sidebarMark.evaluate((element) => ({
       width: element.getAttribute("width"),
@@ -164,7 +173,7 @@ async function main() {
 
     await assertAdminBranding(page, "/admin/login", "Admin sign in");
     await page
-      .locator('img[alt="kandmfurniture"]')
+      .locator('img[alt="K&M Furniture Gallery"]')
       .first()
       .waitFor({ timeout: 20000 });
     await page.getByLabel("Email address").waitFor({ timeout: 20000 });

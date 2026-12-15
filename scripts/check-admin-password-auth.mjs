@@ -168,7 +168,7 @@ async function run() {
     });
     assert.equal(await loginPage.title(), "Admin sign in");
     await loginPage
-      .locator('img[alt="kandmfurniture"]')
+      .locator('img[alt="K&M Furniture Gallery"]')
       .first()
       .waitFor({ timeout: 20000 });
 

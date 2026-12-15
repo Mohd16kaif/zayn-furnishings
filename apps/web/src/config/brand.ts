@@ -1,4 +1,6 @@
-const NAME = "kandmfurniture";
+import { PUBLIC_BRAND_NAME } from "@zayn/shared";
+
+const NAME = PUBLIC_BRAND_NAME;
 const SITE_URL_FALLBACK = "https://kandmfurniture.com";
 
 export const BRAND = {

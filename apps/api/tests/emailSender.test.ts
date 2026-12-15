@@ -34,9 +34,9 @@ describe("email sender selection", () => {
     expect(
       formatFromHeader(
         API_BRAND.name,
-        "K & M Furniture <orders@example.com>",
+        "K&M Furniture Gallery <orders@example.com>",
       ),
-    ).toBe("K & M Furniture <orders@example.com>");
+    ).toBe("K&M Furniture Gallery <orders@example.com>");
   });
 
   it("falls back to the store name when EMAIL_FROM is address-only", () => {

@@ -1022,7 +1022,7 @@ async function main() {
   );
   check(
     "Storefront HTML rendered",
-    edgeBody.includes("kandmfurniture") &&
+    edgeBody.includes("K&amp;M Furniture Gallery") &&
       edgeBody.includes("zf-nav"),
     `${edgeBody.length} bytes`,
   );

@@ -6,8 +6,9 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
+import { PUBLIC_BRAND_NAME } from "@zayn/shared";
 
-export const TOTP_ISSUER = "K & M Furniture";
+export const TOTP_ISSUER = PUBLIC_BRAND_NAME;
 export const TOTP_SECRET_BYTES = 20;
 export const TOTP_DIGITS = 6;
 export const TOTP_PERIOD_SECONDS = 30;

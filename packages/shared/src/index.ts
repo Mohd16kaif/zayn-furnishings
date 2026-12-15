@@ -20,6 +20,7 @@ export * from "./deliveryEmails";
 export * from "./productImport";
 export * from "./flexibleImport";
 
+export const PUBLIC_BRAND_NAME = "K&M Furniture Gallery";
 export const API_NAME = "zayn-furnishings-api";
 
 export interface HealthResponse {

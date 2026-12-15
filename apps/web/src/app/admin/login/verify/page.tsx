@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
+import { BRAND } from "@/config/brand";
 import { getAdminLoginChallengeInfo } from "@/lib/adminServer";
 import { VerifyTotpForm } from "./verify-form";
 
@@ -41,14 +42,14 @@ export default async function AdminVerifyPage({
         <div className="mb-8 text-center">
           <Image
             src="/brand/mark-light.png"
-            alt="kandmfurniture"
+            alt={BRAND.name}
             width={512}
             height={334}
             className="mx-auto h-12 w-auto"
             priority
           />
           <p className="mt-4 text-xs font-semibold uppercase tracking-[0.25em] text-stone-400">
-            kandmfurniture
+            {BRAND.name}
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
             Verify your sign-in

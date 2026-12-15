@@ -391,7 +391,7 @@ describeWithDatabase("admin password and TOTP auth database behavior", () => {
       expect(setup.secret).toMatch(/^[A-Z2-7]{32}$/);
       expect(setup.otpauthUri).toContain("otpauth://totp/");
       expect(setup.otpauthUri).toContain(
-        encodeURIComponent("K & M Furniture"),
+        encodeURIComponent("K&M Furniture Gallery"),
       );
       expect(setup.otpauthUri).toContain(
         encodeURIComponent(admin.email),

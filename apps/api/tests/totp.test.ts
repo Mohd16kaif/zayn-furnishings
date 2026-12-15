@@ -148,7 +148,8 @@ describe("TOTP helpers", () => {
     const parsed = new URL(uri);
 
     expect(uri.startsWith("otpauth://totp/")).toBe(true);
-    expect(parsed.searchParams.get("issuer")).toBe("K & M Furniture");
+    expect(uri).toContain("K%26M");
+    expect(parsed.searchParams.get("issuer")).toBe("K&M Furniture Gallery");
     expect(parsed.searchParams.get("secret")).toBe(
       "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
     );
@@ -156,7 +157,7 @@ describe("TOTP helpers", () => {
     expect(parsed.searchParams.get("digits")).toBe("6");
     expect(parsed.searchParams.get("period")).toBe("30");
     expect(decodeURIComponent(parsed.pathname)).toContain(
-      "K & M Furniture:owner@example.com",
+      "K&M Furniture Gallery:owner@example.com",
     );
   });
 

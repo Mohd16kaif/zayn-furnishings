@@ -194,9 +194,63 @@ async function waitForImage(locator) {
   throw new Error("image did not finish loading");
 }
 
+async function waitForCartPriceRefresh(page) {
+  const timeout = 15_000;
+
+  try {
+    await page
+      .locator(".zf-cart-page__refreshing")
+      .waitFor({ state: "detached", timeout });
+  } catch {
+    throw new Error(
+      `cart price refresh did not finish: .zf-cart-page__refreshing was still attached after ${timeout}ms`,
+    );
+  }
+}
+
+async function waitForStableImageRect(locator, timeout = 10_000) {
+  const deadline = Date.now() + timeout;
+  const readRect = () =>
+    locator.evaluate((image) => {
+      const rect = image.getBoundingClientRect();
+
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      };
+    });
+  let previous = await readRect();
+
+  while (Date.now() < deadline) {
+    await locator.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    const next = await readRect();
+    const unchanged = ["x", "y", "width", "height"].every(
+      (key) => Math.abs(next[key] - previous[key]) < 0.01,
+    );
+
+    if (unchanged) {
+      return;
+    }
+
+    previous = next;
+  }
+
+  throw new Error(
+    `image rect stayed unstable for ${timeout}ms before the screenshot`,
+  );
+}
+
 async function measureOnce(locator, frameLocator, shape, label, fileKey) {
   await locator.scrollIntoViewIfNeeded();
   await waitForImage(locator);
+  await waitForStableImageRect(locator);
 
   const info = await locator.evaluate((image) => {
     const style = window.getComputedStyle(image);
@@ -589,6 +643,7 @@ async function run() {
               .locator(".zf-cart-item", { hasText: name })
               .first();
             await line.waitFor({ state: "visible", timeout: 45_000 });
+            await waitForCartPriceRefresh(page);
             await measure(
               line.locator(".zf-cart-item__media img"),
               line.locator(".zf-cart-item__media"),
