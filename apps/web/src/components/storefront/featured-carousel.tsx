@@ -28,10 +28,20 @@ export function FeaturedCarousel({
   products,
   heading,
   lede = null,
+  eyebrow = "Featured pieces",
+  sectionId = "featured",
+  viewAllHref = null,
+  viewAllLabel = "View all",
+  carouselLabel = "Featured pieces",
 }: {
   products: ProductCardData[];
   heading: string;
   lede?: string | null;
+  eyebrow?: string;
+  sectionId?: string;
+  viewAllHref?: string | null;
+  viewAllLabel?: string;
+  carouselLabel?: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState>({
@@ -191,13 +201,17 @@ export function FeaturedCarousel({
   }
 
   return (
-    <section className="zf-section" id="featured" aria-labelledby="featured-title">
+    <section
+      className="zf-section"
+      id={sectionId}
+      aria-labelledby={`${sectionId}-title`}
+    >
       <div className="zf-container">
         <Reveal variant="fade">
           <div className="zf-carousel-head">
             <div className="zf-carousel-head__copy">
-              <span className="zf-eyebrow">Featured pieces</span>
-              <h2 className="zf-heading" id="featured-title">
+              <span className="zf-eyebrow">{eyebrow}</span>
+              <h2 className="zf-heading" id={`${sectionId}-title`}>
                 {heading}
               </h2>
               {lede ? (
@@ -206,25 +220,36 @@ export function FeaturedCarousel({
                 </p>
               ) : null}
             </div>
-            <div className="zf-carousel-nav">
-              <button
-                type="button"
-                className="zf-round-btn"
-                aria-label="Previous pieces"
-                disabled={!canPrev}
-                onClick={() => scrollByCard(-1)}
-              >
-                <ArrowLeftIcon />
-              </button>
-              <button
-                type="button"
-                className="zf-round-btn"
-                aria-label="Next pieces"
-                disabled={!canNext}
-                onClick={() => scrollByCard(1)}
-              >
-                <ArrowRightIcon />
-              </button>
+            <div className="zf-carousel-head__actions">
+              {viewAllHref ? (
+                <a
+                  className="zf-info-card__link zf-carousel__view-all"
+                  href={viewAllHref}
+                >
+                  {viewAllLabel}
+                  <ArrowRightIcon aria-hidden="true" />
+                </a>
+              ) : null}
+              <div className="zf-carousel-nav">
+                <button
+                  type="button"
+                  className="zf-round-btn"
+                  aria-label="Previous pieces"
+                  disabled={!canPrev}
+                  onClick={() => scrollByCard(-1)}
+                >
+                  <ArrowLeftIcon />
+                </button>
+                <button
+                  type="button"
+                  className="zf-round-btn"
+                  aria-label="Next pieces"
+                  disabled={!canNext}
+                  onClick={() => scrollByCard(1)}
+                >
+                  <ArrowRightIcon />
+                </button>
+              </div>
             </div>
           </div>
         </Reveal>
@@ -233,7 +258,7 @@ export function FeaturedCarousel({
           ref={trackRef}
           className={`zf-carousel${dragging ? " is-dragging" : ""}`}
           role="region"
-          aria-label="Featured pieces carousel"
+          aria-label={`${carouselLabel} carousel`}
           tabIndex={0}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

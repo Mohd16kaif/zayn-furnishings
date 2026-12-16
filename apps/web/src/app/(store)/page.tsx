@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
-import type { PublicCategoryNode, PublicContentBlock } from "@zayn/shared";
+import type {
+  PublicCategoryNode,
+  PublicContentBlock,
+  PublicProductCard,
+} from "@zayn/shared";
 import {
   getCategories,
   getContentHome,
@@ -20,8 +24,13 @@ import { Hero, type HeroSlide } from "@/components/storefront/hero";
 import { TrustStrip, type TrustItem } from "@/components/storefront/trust-strip";
 import { Rooms, type RoomTile } from "@/components/storefront/rooms";
 import {
+  CategoryTiles,
+  type CategoryTile,
+} from "@/components/storefront/category-tiles";
+import {
   FeaturedCarousel,
 } from "@/components/storefront/featured-carousel";
+import { MoreWaysToShop } from "@/components/storefront/more-ways-to-shop";
 import type { ProductCardData } from "@/components/storefront/product-card";
 import { Craft, type CraftStat } from "@/components/storefront/craft";
 import { Promo, type PromoCard } from "@/components/storefront/promo";
@@ -41,13 +50,23 @@ async function loadHomeData() {
   cacheLife("minutes");
   cacheTag(PUBLIC_SETTINGS_TAG, PUBLIC_CONTENT_TAG, PUBLIC_CATEGORIES_TAG);
 
-  const [settingsResult, contentResult, categoriesResult, featuredResult] =
-    await Promise.all([
-      getSettings(),
-      getContentHome(),
-      getCategories(),
-      getProducts({ featured: true, pageSize: 8 }),
-    ]);
+  const [
+    settingsResult,
+    contentResult,
+    categoriesResult,
+    featuredResult,
+    newestResult,
+    saleResult,
+    allProducts,
+  ] = await Promise.all([
+    getSettings(),
+    getContentHome(),
+    getCategories(),
+    getProducts({ featured: true, pageSize: 8 }),
+    getProducts({ sort: "newest", hasImage: true, pageSize: 16 }),
+    getProducts({ onSale: true, sort: "newest", pageSize: 8 }),
+    getProducts({ pageSize: 1 }),
+  ]);
 
   const featuredItems = featuredResult.data.items.slice(0, 8);
   const featuredIds = new Set(
@@ -55,13 +74,7 @@ async function loadHomeData() {
   );
 
   if (featuredItems.length < 8) {
-    const newest = await getProducts({
-      sort: "newest",
-      hasImage: true,
-      pageSize: 16,
-    });
-
-    for (const product of newest.data.items) {
+    for (const product of newestResult.data.items) {
       if (featuredItems.length >= 8) {
         break;
       }
@@ -75,7 +88,16 @@ async function loadHomeData() {
     }
   }
 
-  const allProducts = await getProducts({ pageSize: 1 });
+  const categoryProducts = await Promise.all(
+    categoriesResult.data.map(async (category) => ({
+      category,
+      result: await getProducts({
+        categorySlug: category.slug,
+        hasImage: true,
+        pageSize: 1,
+      }),
+    })),
+  );
 
   return {
     settingsResult,
@@ -83,6 +105,9 @@ async function loadHomeData() {
     categoriesResult,
     featuredResult,
     featuredItems,
+    newestResult,
+    saleResult,
+    categoryProducts,
     allProducts,
   };
 }
@@ -112,6 +137,27 @@ const TONES = [1, 2, 3, 4, 5, 6] as const;
 
 function toneFor(index: number): (typeof TONES)[number] {
   return TONES[index % TONES.length];
+}
+
+function toProductCard(
+  product: PublicProductCard,
+  index: number,
+): ProductCardData {
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    category: product.category_name,
+    description: product.short_description,
+    priceCents: product.price_cents,
+    salePriceCents: product.sale_price_cents,
+    inStock: product.in_stock,
+    imageUrl: product.primary_image_url,
+    secondaryImageUrl: product.secondary_image_url,
+    focalX: product.primary_image_focal_x,
+    focalY: product.primary_image_focal_y,
+    tone: toneFor(index),
+  };
 }
 
 /** Whole-dollar display for the free-delivery threshold. */
@@ -177,6 +223,9 @@ export default async function HomePage() {
     categoriesResult,
     featuredResult,
     featuredItems,
+    newestResult,
+    saleResult,
+    categoryProducts,
     allProducts,
   } = await loadHomeData();
 
@@ -270,23 +319,71 @@ export default async function HomePage() {
 
   const faqs: FaqItem[] = faqItemsFromContent(content);
 
-  const productCards: ProductCardData[] = featuredItems.map(
-    (product, index) => ({
-      id: product.id,
-      name: product.name,
-      slug: product.slug,
-      category: product.category_name,
-      description: product.short_description,
-      priceCents: product.price_cents,
-      salePriceCents: product.sale_price_cents,
-      inStock: product.in_stock,
-      imageUrl: product.primary_image_url,
-      secondaryImageUrl: product.secondary_image_url,
-      focalX: product.primary_image_focal_x,
-      focalY: product.primary_image_focal_y,
-      tone: toneFor(index),
-    }),
+  const productCards: ProductCardData[] = featuredItems.map(toProductCard);
+
+  const qualifyingCategories = categoryProducts.flatMap(
+    ({ category, result }) => {
+      if (!result.ok || result.data.total < 3) {
+        return [];
+      }
+
+      const product = result.data.items[0];
+
+      if (!product?.primary_image_url) {
+        return [];
+      }
+
+      return [
+        {
+          name: category.name,
+          slug: category.slug,
+          image: product.primary_image_url,
+          focalX: product.primary_image_focal_x,
+          focalY: product.primary_image_focal_y,
+          count: result.data.total,
+        },
+      ];
+    },
   );
+
+  qualifyingCategories.sort((left, right) => right.count - left.count);
+
+  const categoryTiles: CategoryTile[] = qualifyingCategories
+    .slice(0, 8)
+    .map((tile, index) => ({
+      name: tile.name,
+      slug: tile.slug,
+      image: tile.image,
+      focalX: tile.focalX,
+      focalY: tile.focalY,
+      tone: toneFor(index),
+    }));
+
+  const newArrivalItems = newestResult.ok
+    ? newestResult.data.items
+        .filter((product) => Boolean(product.primary_image_url))
+        .slice(0, 8)
+    : [];
+  const newArrivalCards: ProductCardData[] =
+    newArrivalItems.length >= 4 ? newArrivalItems.map(toProductCard) : [];
+
+  const saleItems = saleResult.ok
+    ? saleResult.data.items
+        .filter(
+          (product) =>
+            product.sale_price_cents !== null &&
+            product.sale_price_cents < product.price_cents,
+        )
+        .slice(0, 8)
+    : [];
+  const saleCards: ProductCardData[] =
+    saleItems.length >= 4 ? saleItems.map(toProductCard) : [];
+
+  const showMoreWays =
+    categoryTiles.length >= 4 ||
+    newArrivalCards.length >= 4 ||
+    productCards.length >= 4 ||
+    saleCards.length >= 4;
 
   const craftStats: CraftStat[] = [];
 
@@ -359,6 +456,20 @@ export default async function HomePage() {
         )}
         <TrustStrip items={trustItems} />
         <Rooms tiles={roomTiles} />
+        {categoryTiles.length >= 4 ? (
+          <CategoryTiles tiles={categoryTiles} />
+        ) : null}
+        {newArrivalCards.length >= 4 ? (
+          <FeaturedCarousel
+            products={newArrivalCards}
+            heading="New arrivals"
+            lede={null}
+            eyebrow="Just in"
+            sectionId="new-arrivals"
+            viewAllHref="/new"
+            carouselLabel="New arrivals"
+          />
+        ) : null}
         {productCards.length >= 4 ? (
           <FeaturedCarousel
             products={productCards}
@@ -366,6 +477,18 @@ export default async function HomePage() {
             lede={null}
           />
         ) : null}
+        {saleCards.length >= 4 ? (
+          <FeaturedCarousel
+            products={saleCards}
+            heading="Sale"
+            lede={null}
+            eyebrow="On sale"
+            sectionId="sale"
+            viewAllHref="/sale"
+            carouselLabel="Sale"
+          />
+        ) : null}
+        {showMoreWays ? <MoreWaysToShop /> : null}
         {craftStats.length === 2 && craftImage ? (
           <Craft stats={craftStats} image={craftImage} />
         ) : null}

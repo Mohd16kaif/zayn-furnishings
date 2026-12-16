@@ -3909,6 +3909,103 @@ a.zf-product {
   height: 14px;
 }
 
+.zf-carousel-head__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.zf-carousel__view-all {
+  min-height: 44px;
+  margin-top: 0;
+}
+
+.zf-info-card--compact {
+  gap: 8px;
+  padding: 20px;
+}
+
+.zf-info-card--compact .zf-info-card__title {
+  font-size: 19px;
+}
+
+.zf-info-card--compact .zf-info-card__body {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.zf-more-ways__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: auto;
+}
+
+.zf-more-ways__link {
+  min-height: 44px;
+  margin-top: 0;
+}
+
+/* Category tiles reuse the room bento on a white photo mat. */
+.zf-rooms--categories {
+  grid-auto-rows: 220px;
+}
+
+.zf-rooms--categories .zf-room,
+.zf-rooms--categories .zf-room:nth-child(n) {
+  grid-column: span 1;
+  grid-row: span 1;
+}
+
+.zf-room--category {
+  background: var(--photo-mat);
+}
+
+.zf-room--category .zf-room__media {
+  background: var(--photo-mat);
+}
+
+.zf-room--category .zf-room__media .zf-photo {
+  position: absolute;
+  inset: 10px;
+  width: auto;
+  height: auto;
+  background: var(--photo-mat);
+}
+
+.zf-room--category .zf-room__media img {
+  object-fit: contain;
+}
+
+.zf-room--category .zf-room__shade {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0) 55%,
+    rgba(255, 255, 255, 0.92) 100%
+  );
+}
+
+.zf-room--category .zf-room__content {
+  color: #2a1d14;
+}
+
+.zf-room--category .zf-room__explore {
+  color: #5a3a22;
+}
+
+@media (max-width: 760px) {
+  .zf-rooms--categories {
+    grid-template-rows: none;
+    grid-auto-rows: 190px;
+  }
+
+  .zf-carousel-head__actions {
+    justify-content: flex-start;
+  }
+}
+
 @media (max-width: 900px) {
   .zf-info-grid {
     grid-template-columns: 1fr;
