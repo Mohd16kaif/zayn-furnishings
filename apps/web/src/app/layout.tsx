@@ -8,6 +8,7 @@ import {
   TITLE_TEMPLATE,
 } from "@/lib/pageMetadata";
 import { getSettings, PUBLIC_SETTINGS_TAG } from "@/lib/publicApi";
+import { introSeedScript } from "@/components/design/intro-overlay";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -84,7 +85,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-US" suppressHydrationWarning data-scroll-behavior="smooth">
-      <body>{children}</body>
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: introSeedScript }} />
+        {children}
+      </body>
     </html>
   );
 }

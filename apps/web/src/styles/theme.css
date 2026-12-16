@@ -1076,6 +1076,64 @@ html[data-zf-theme="dark"] .zf-brand-lockup__img--light {
   visibility: hidden;
 }
 
+/* ---------- First-visit home intro ---------- */
+
+.zf-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--ink);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+html[data-zf-intro="show"] .zf-intro {
+  display: flex;
+  visibility: visible;
+  animation: zf-intro-overlay 1000ms ease-out forwards;
+}
+
+html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
+  animation: zf-intro-logo 1000ms ease-out forwards;
+}
+
+@keyframes zf-intro-overlay {
+  0%,
+  60% {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes zf-intro-logo {
+  0% {
+    opacity: 0;
+  }
+
+  30%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-zf-intro="show"] .zf-intro {
+    display: none;
+    visibility: hidden;
+    animation: none;
+  }
+}
+
 @media (max-width: 640px) {
   .zf-nav .zf-brand__text {
     display: none;

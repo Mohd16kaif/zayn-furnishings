@@ -17,6 +17,7 @@ import {
 import { formatCents } from "@/lib/money";
 import { faqItemsFromContent } from "@/lib/faqContent";
 import { MotionProvider } from "@/components/motion/motion-provider";
+import { IntroOverlay } from "@/components/design/intro-overlay";
 import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { availableHomeImage } from "@/lib/homeImages";
@@ -439,6 +440,7 @@ export default async function HomePage() {
           dangerouslySetInnerHTML={{ __html: faqJsonLd(faqs) }}
         />
       ) : null}
+      <IntroOverlay />
 
       <MotionProvider>
         {heroSlides.length > 0 ? (
