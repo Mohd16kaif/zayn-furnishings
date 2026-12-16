@@ -6,14 +6,34 @@ import {
 
 const TONES: ReadonlyArray<ProductTone> = [1, 2, 3, 4, 5, 6];
 
+function toCardProduct(product: PublicProductCard, index: number) {
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    category: product.category_name,
+    description: product.short_description,
+    priceCents: product.price_cents,
+    salePriceCents: product.sale_price_cents,
+    inStock: product.in_stock,
+    imageUrl: product.primary_image_url,
+    secondaryImageUrl: product.secondary_image_url,
+    focalX: product.primary_image_focal_x,
+    focalY: product.primary_image_focal_y,
+    tone: TONES[index % TONES.length],
+  };
+}
+
 export function RelatedProducts({
   products,
 }: {
   products: PublicProductCard[];
 }) {
-  if (products.length === 0) {
+  if (products.length < 4) {
     return null;
   }
+
+  const showGrid = products.length >= 8;
 
   return (
     <section className="zf-related" aria-labelledby="related-title">
@@ -27,34 +47,31 @@ export function RelatedProducts({
           </div>
         </div>
 
-        <div
-          className="zf-carousel"
-          role="region"
-          aria-label="Related products"
-          tabIndex={0}
-        >
-          {products.map((product, index) => (
-            <ProductCard
-              key={product.id}
-              layout="carousel"
-              product={{
-                id: product.id,
-                name: product.name,
-                slug: product.slug,
-                category: product.category_name,
-                description: product.short_description,
-                priceCents: product.price_cents,
-                salePriceCents: product.sale_price_cents,
-                inStock: product.in_stock,
-                imageUrl: product.primary_image_url,
-                secondaryImageUrl: product.secondary_image_url,
-                focalX: product.primary_image_focal_x,
-                focalY: product.primary_image_focal_y,
-                tone: TONES[index % TONES.length],
-              }}
-            />
-          ))}
-        </div>
+        {showGrid ? (
+          <div className="zf-product-grid zf-related__grid">
+            {products.map((product, index) => (
+              <ProductCard
+                key={product.id}
+                product={toCardProduct(product, index)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div
+            className="zf-carousel"
+            role="region"
+            aria-label="Related products"
+            tabIndex={0}
+          >
+            {products.map((product, index) => (
+              <ProductCard
+                key={product.id}
+                layout="carousel"
+                product={toCardProduct(product, index)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ContentPage } from "@/components/storefront/content-page";
+import { DeliveryIllustration } from "@/components/storefront/content-illustrations";
 import { DELIVERY_POLICY } from "@/content/deliveryPolicy";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 
@@ -13,7 +14,10 @@ export const metadata: Metadata = buildPageMetadata({
 
 export default function DeliveryPage() {
   return (
-    <ContentPage title={DELIVERY_POLICY.title}>
+    <ContentPage
+      title={DELIVERY_POLICY.title}
+      illustration={<DeliveryIllustration />}
+    >
       {DELIVERY_POLICY.sections.map((section, sectionIndex) => (
         <section key={section.heading ?? `delivery-${sectionIndex}`}>
           {section.heading ? <h2>{section.heading}</h2> : null}

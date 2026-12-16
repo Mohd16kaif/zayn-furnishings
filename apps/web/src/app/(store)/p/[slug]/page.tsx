@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/storefront/empty-state";
 import { ProductGallery } from "@/components/storefront/product-gallery";
 import { ProductPurchase } from "@/components/storefront/product-purchase";
 import { RelatedProducts } from "@/components/storefront/related-products";
+import { RecentlyViewed } from "@/components/storefront/recently-viewed";
 import { WishlistHeart } from "@/components/design/wishlist-heart";
 
 export const instant = false;
@@ -514,6 +515,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
       </section>
 
       <RelatedProducts products={product.related_products} />
+      <RecentlyViewed productId={product.id} />
     </>
   );
 }

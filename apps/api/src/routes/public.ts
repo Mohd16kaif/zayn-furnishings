@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   and,
   asc,
@@ -65,6 +66,19 @@ const PUBLIC_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300";
 const PUBLIC_RATE_LIMIT = 120;
 const STOREFRONT_RATE_LIMIT = 300;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+
+const RELATED_PRODUCTS_LIMIT = 18;
+const RELATED_PRODUCTS_BUCKET_MS = 6 * 60 * 60 * 1000;
+const RELATED_PRODUCTS_NEWEST_POOL = 60;
+
+const productDetailQuerySchema = z.object({
+  related_bucket: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(1_000_000_000)
+    .optional(),
+});
 
 const publicRateLimiter = rateLimit({
   windowMs: RATE_LIMIT_WINDOW_MS,
@@ -193,6 +207,149 @@ function serializePublicProductCard(
     color: row.product.color,
     short_description: shortProductDescription(row.product.description),
   };
+}
+
+function rotationRank(bucket: number, id: string): string {
+  return createHash("sha256").update(`${bucket}:${id}`).digest("hex");
+}
+
+function hasProductPhotoCondition(): SQL {
+  return sql`exists (select 1 from ${productImages} where ${productImages.productId} = ${products.id})`;
+}
+
+function relatedRotationOrder(bucket: number): SQL {
+  return sql`md5(${products.id}::text || ':' || ${bucket})`;
+}
+
+async function loadRelatedProducts(
+  current: {
+    id: string;
+    categoryId: string | null;
+    categoryParentId: string | null;
+  },
+  bucket: number,
+): Promise<ReturnType<typeof serializePublicProductCard>[]> {
+  const selected: PublicProductRow[] = [];
+  const seen = new Set<string>([current.id]);
+  const hasPhoto = hasProductPhotoCondition();
+
+  const addRows = (rows: PublicProductRow[]) => {
+    for (const item of rows) {
+      if (selected.length >= RELATED_PRODUCTS_LIMIT) {
+        return;
+      }
+
+      if (seen.has(item.product.id)) {
+        continue;
+      }
+
+      seen.add(item.product.id);
+      selected.push(item);
+    }
+  };
+
+  if (current.categoryId) {
+    const sameCategoryRows = await db!
+      .select({
+        product: products,
+        categoryName: categories.name,
+        categorySlug: categories.slug,
+      })
+      .from(products)
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .where(
+        and(
+          eq(products.status, "active"),
+          eq(products.categoryId, current.categoryId),
+          sql`${products.id} <> ${current.id}`,
+          hasPhoto,
+        ),
+      )
+      .orderBy(relatedRotationOrder(bucket))
+      .limit(RELATED_PRODUCTS_LIMIT);
+
+    addRows(sameCategoryRows);
+
+    const siblingRows = await db!
+      .select({ id: categories.id })
+      .from(categories)
+      .where(
+        and(
+          current.categoryParentId
+            ? eq(categories.parentId, current.categoryParentId)
+            : isNull(categories.parentId),
+          eq(categories.isActive, true),
+          sql`${categories.id} <> ${current.categoryId}`,
+        ),
+      );
+    const siblingIds = siblingRows.map((item) => item.id);
+
+    if (siblingIds.length > 0) {
+      const siblingProducts = await db!
+        .select({
+          product: products,
+          categoryName: categories.name,
+          categorySlug: categories.slug,
+        })
+        .from(products)
+        .leftJoin(categories, eq(products.categoryId, categories.id))
+        .where(
+          and(
+            eq(products.status, "active"),
+            inArray(products.categoryId, siblingIds),
+            sql`${products.id} <> ${current.id}`,
+            hasPhoto,
+          ),
+        )
+        .orderBy(relatedRotationOrder(bucket))
+        .limit(RELATED_PRODUCTS_LIMIT);
+
+      addRows(siblingProducts);
+    }
+  }
+
+  if (selected.length < RELATED_PRODUCTS_LIMIT) {
+    const newestRows = await db!
+      .select({
+        product: products,
+        categoryName: categories.name,
+        categorySlug: categories.slug,
+      })
+      .from(products)
+      .leftJoin(categories, eq(products.categoryId, categories.id))
+      .where(
+        and(
+          eq(products.status, "active"),
+          sql`${products.id} <> ${current.id}`,
+          hasPhoto,
+        ),
+      )
+      .orderBy(desc(products.createdAt))
+      .limit(RELATED_PRODUCTS_NEWEST_POOL);
+
+    const rankedNewest = newestRows
+      .filter((item) => !seen.has(item.product.id))
+      .sort((left, right) => {
+        const leftRank = rotationRank(bucket, left.product.id);
+        const rightRank = rotationRank(bucket, right.product.id);
+
+        return leftRank < rightRank ? -1 : leftRank > rightRank ? 1 : 0;
+      });
+
+    addRows(rankedNewest);
+  }
+
+  const images = await primaryImagesByProduct(
+    db!,
+    selected.map((item) => item.product.id),
+  );
+
+  return selected.map((item) =>
+    serializePublicProductCard(
+      item,
+      images.get(item.product.id) ?? null,
+    ),
+  );
 }
 
 const MAX_WISHLIST_IDS = 100;
@@ -851,9 +1008,20 @@ publicRouter.get(
       return;
     }
 
+    const query = productDetailQuerySchema.safeParse(req.query);
+
+    if (!query.success) {
+      sendValidationError(res, query.error);
+      return;
+    }
+
     if (!requireDatabase(res)) {
       return;
     }
+
+    const relatedBucket =
+      query.data.related_bucket ??
+      Math.floor(Date.now() / RELATED_PRODUCTS_BUCKET_MS);
 
     try {
       const [row] = await db!
@@ -916,39 +1084,14 @@ publicRouter.get(
         });
       }
 
-      let related: ReturnType<typeof serializePublicProductCard>[] = [];
-
-      if (row.product.categoryId) {
-        const relatedRows = await db!
-          .select({
-            product: products,
-            categoryName: categories.name,
-            categorySlug: categories.slug,
-          })
-          .from(products)
-          .leftJoin(categories, eq(products.categoryId, categories.id))
-          .where(
-            and(
-              eq(products.categoryId, row.product.categoryId),
-              eq(products.status, "active"),
-              sql`${products.id} <> ${row.product.id}`,
-            ),
-          )
-          .orderBy(desc(products.createdAt))
-          .limit(4);
-
-        const relatedImages = await primaryImagesByProduct(
-          db!,
-          relatedRows.map((item) => item.product.id),
-        );
-
-        related = relatedRows.map((item) =>
-          serializePublicProductCard(
-            item,
-            relatedImages.get(item.product.id) ?? null,
-          ),
-        );
-      }
+      const related = await loadRelatedProducts(
+        {
+          id: row.product.id,
+          categoryId: row.product.categoryId,
+          categoryParentId: row.categoryParentId,
+        },
+        relatedBucket,
+      );
 
       res.json({
         id: row.product.id,

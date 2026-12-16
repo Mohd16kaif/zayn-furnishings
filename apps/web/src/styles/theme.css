@@ -3522,10 +3522,49 @@ html.lenis body {
   max-width: 560px;
 }
 
+.zf-page__copy {
+  min-width: 0;
+}
+
+.zf-page__art {
+  display: none;
+}
+
+.zf-page-illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .zf-page__body {
   display: grid;
   gap: 22px;
   max-width: 760px;
+}
+
+@media (min-width: 1024px) {
+  .zf-page--with-art .zf-page__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+    gap: clamp(40px, 5vw, 88px);
+    align-items: start;
+  }
+
+  .zf-page--with-art .zf-page__art {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    align-self: start;
+    position: sticky;
+    top: calc(var(--zf-header-height, 0px) + 48px);
+    min-width: 0;
+    padding-top: 10px;
+  }
+
+  .zf-page--with-art .zf-page__art .zf-page-illustration {
+    width: 100%;
+    max-width: 340px;
+  }
 }
 
 .zf-page__body section {

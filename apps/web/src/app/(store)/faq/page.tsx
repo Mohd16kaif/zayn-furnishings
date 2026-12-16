@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ContentPage } from "@/components/storefront/content-page";
+import { FaqIllustration } from "@/components/storefront/content-illustrations";
 import { FaqAccordion } from "@/components/storefront/faq";
 import { BRAND } from "@/config/brand";
 import { faqItemsFromContent } from "@/lib/faqContent";
@@ -41,7 +42,7 @@ export default async function FaqPage() {
   }
 
   return (
-    <ContentPage title="FAQ">
+    <ContentPage title="FAQ" illustration={<FaqIllustration />}>
       <div className="zf-faq__list">
         <FaqAccordion faqs={faqs} headingLevel={2} />
       </div>
