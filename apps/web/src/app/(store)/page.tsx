@@ -63,29 +63,61 @@ async function loadHomeData() {
     getSettings(),
     getContentHome(),
     getCategories(),
-    getProducts({ featured: true, pageSize: 8 }),
-    getProducts({ sort: "newest", hasImage: true, pageSize: 16 }),
+    getProducts({ featured: true, pageSize: 16 }),
+    getProducts({ sort: "newest", hasImage: true, pageSize: 24 }),
     getProducts({ onSale: true, sort: "newest", pageSize: 8 }),
     getProducts({ pageSize: 1 }),
   ]);
 
-  const featuredItems = featuredResult.data.items.slice(0, 8);
-  const featuredIds = new Set(
-    featuredItems.map((product) => product.id),
+  const newestItems = newestResult.ok
+    ? newestResult.data.items.filter((product) =>
+        Boolean(product.primary_image_url),
+      )
+    : [];
+  const newArrivalItems = newestItems.slice(0, 12);
+  const newArrivalIds = new Set(
+    newArrivalItems.map((product) => product.id),
   );
+  const featuredPool = featuredResult.ok
+    ? featuredResult.data.items.filter((product) =>
+        Boolean(product.primary_image_url),
+      )
+    : [];
+  const featuredItems: PublicProductCard[] = [];
+  const featuredIds = new Set<string>();
+
+  const addFeatured = (product: PublicProductCard) => {
+    if (featuredItems.length >= 12 || featuredIds.has(product.id)) {
+      return;
+    }
+
+    featuredIds.add(product.id);
+    featuredItems.push(product);
+  };
+
+  for (const product of featuredPool) {
+    if (!newArrivalIds.has(product.id)) {
+      addFeatured(product);
+    }
+  }
+
+  for (const product of newestItems) {
+    if (featuredItems.length >= 12) {
+      break;
+    }
+
+    if (!newArrivalIds.has(product.id)) {
+      addFeatured(product);
+    }
+  }
 
   if (featuredItems.length < 8) {
-    for (const product of newestResult.data.items) {
-      if (featuredItems.length >= 8) {
+    for (const product of newestItems) {
+      if (featuredItems.length >= 12) {
         break;
       }
 
-      if (featuredIds.has(product.id) || !product.primary_image_url) {
-        continue;
-      }
-
-      featuredIds.add(product.id);
-      featuredItems.push(product);
+      addFeatured(product);
     }
   }
 
@@ -106,7 +138,7 @@ async function loadHomeData() {
     categoriesResult,
     featuredResult,
     featuredItems,
-    newestResult,
+    newArrivalItems,
     saleResult,
     categoryProducts,
     allProducts,
@@ -138,6 +170,14 @@ const TONES = [1, 2, 3, 4, 5, 6] as const;
 
 function toneFor(index: number): (typeof TONES)[number] {
   return TONES[index % TONES.length];
+}
+
+function fitTwoRows<T>(items: T[]): T[] {
+  if (items.length < 8 || items.length % 2 === 0) {
+    return items;
+  }
+
+  return items.slice(0, -1);
 }
 
 function toProductCard(
@@ -224,7 +264,7 @@ export default async function HomePage() {
     categoriesResult,
     featuredResult,
     featuredItems,
-    newestResult,
+    newArrivalItems,
     saleResult,
     categoryProducts,
     allProducts,
@@ -320,7 +360,10 @@ export default async function HomePage() {
 
   const faqs: FaqItem[] = faqItemsFromContent(content);
 
-  const productCards: ProductCardData[] = featuredItems.map(toProductCard);
+  const productCards: ProductCardData[] =
+    featuredItems.length >= 4
+      ? fitTwoRows(featuredItems).map(toProductCard)
+      : [];
 
   const qualifyingCategories = categoryProducts.flatMap(
     ({ category, result }) => {
@@ -349,8 +392,11 @@ export default async function HomePage() {
 
   qualifyingCategories.sort((left, right) => right.count - left.count);
 
+  const qualifyingCount = Math.min(12, qualifyingCategories.length);
+  const tileCount =
+    qualifyingCount >= 4 ? Math.floor(qualifyingCount / 4) * 4 : 0;
   const categoryTiles: CategoryTile[] = qualifyingCategories
-    .slice(0, 8)
+    .slice(0, tileCount)
     .map((tile, index) => ({
       name: tile.name,
       slug: tile.slug,
@@ -360,13 +406,10 @@ export default async function HomePage() {
       tone: toneFor(index),
     }));
 
-  const newArrivalItems = newestResult.ok
-    ? newestResult.data.items
-        .filter((product) => Boolean(product.primary_image_url))
-        .slice(0, 8)
-    : [];
   const newArrivalCards: ProductCardData[] =
-    newArrivalItems.length >= 4 ? newArrivalItems.map(toProductCard) : [];
+    newArrivalItems.length >= 4
+      ? fitTwoRows(newArrivalItems).map(toProductCard)
+      : [];
 
   const saleItems = saleResult.ok
     ? saleResult.data.items
@@ -443,6 +486,7 @@ export default async function HomePage() {
       <IntroOverlay />
 
       <MotionProvider>
+        <div className="zf-home">
         {heroSlides.length > 0 ? (
           <Hero slides={heroSlides} />
         ) : (
@@ -470,6 +514,7 @@ export default async function HomePage() {
             sectionId="new-arrivals"
             viewAllHref="/new"
             carouselLabel="New arrivals"
+            allowTwoRows
           />
         ) : null}
         {productCards.length >= 4 ? (
@@ -477,6 +522,7 @@ export default async function HomePage() {
             products={productCards}
             heading="Pieces with presence, made for everyday living."
             lede={null}
+            allowTwoRows
           />
         ) : null}
         {saleCards.length >= 4 ? (
@@ -501,6 +547,7 @@ export default async function HomePage() {
           email={settings.email}
           phone={settings.phone}
         />
+        </div>
       </MotionProvider>
     </>
   );

@@ -33,6 +33,7 @@ export function FeaturedCarousel({
   viewAllHref = null,
   viewAllLabel = "View all",
   carouselLabel = "Featured pieces",
+  allowTwoRows = false,
 }: {
   products: ProductCardData[];
   heading: string;
@@ -42,6 +43,7 @@ export function FeaturedCarousel({
   viewAllHref?: string | null;
   viewAllLabel?: string;
   carouselLabel?: string;
+  allowTwoRows?: boolean;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState>({
@@ -84,6 +86,8 @@ export function FeaturedCarousel({
   if (products.length === 0) {
     return null;
   }
+
+  const twoRows = allowTwoRows && products.length >= 8;
 
   function scrollByCard(direction: -1 | 1) {
     const track = trackRef.current;
@@ -256,7 +260,9 @@ export function FeaturedCarousel({
 
         <div
           ref={trackRef}
-          className={`zf-carousel${dragging ? " is-dragging" : ""}`}
+          className={`zf-carousel${twoRows ? " zf-carousel--two-row" : ""}${
+            dragging ? " is-dragging" : ""
+          }`}
           role="region"
           aria-label={`${carouselLabel} carousel`}
           tabIndex={0}

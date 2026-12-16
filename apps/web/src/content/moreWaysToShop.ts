@@ -1,6 +1,6 @@
 export const MORE_WAYS_TO_SHOP = {
-  eyebrow: "Before you buy",
-  heading: "More ways to shop",
+  eyebrow: "Good to know",
+  heading: "Delivery and availability",
   delivery: {
     title: "Delivery",
     body: "Flat-rate delivery with setup included in Washington, D.C., Maryland, and Virginia.",

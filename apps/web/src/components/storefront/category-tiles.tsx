@@ -1,5 +1,4 @@
 import { Reveal } from "@/components/motion/reveal";
-import { ArrowRightIcon } from "@/components/design/icons";
 import { SmartImage } from "@/components/design/smart-image";
 import type { ProductTone } from "@/components/storefront/product-card";
 
@@ -62,10 +61,6 @@ export function CategoryTiles({ tiles }: { tiles: CategoryTile[] }) {
                 />
                 <span className="zf-room__content">
                   <span className="zf-room__name">{tile.name}</span>
-                  <span className="zf-room__explore">
-                    <span>Explore</span>
-                    <ArrowRightIcon aria-hidden="true" />
-                  </span>
                 </span>
               </a>
             ))}

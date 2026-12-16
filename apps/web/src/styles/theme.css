@@ -27,8 +27,8 @@ html[data-zf-theme="dark"] {
   --gold-text: #86601d;
   --gold-soft: #d9b66f;
   --gold-grad: linear-gradient(135deg, #8e6a2a 0%, #d9b66f 45%, #b8893b 100%);
-  --nav-bg: rgba(255, 255, 255, 0.82);
-  --nav-solid: rgba(255, 255, 255, 0.94);
+  --nav-bg: rgba(255, 255, 255, 0.97);
+  --nav-solid: rgba(255, 255, 255, 0.99);
   --footer-bg: #1a120c;
   --footer-ink: #f3ebdd;
   --footer-muted: #b2a08b;
@@ -69,8 +69,8 @@ html[data-zf-theme="dark"] .zf {
   --gold-text: var(--gold);
   --gold-soft: #e8ce8f;
   --gold-grad: linear-gradient(135deg, #8e6a2a 0%, #d9b66f 45%, #b8893b 100%);
-  --nav-bg: rgba(20, 16, 12, 0.78);
-  --nav-solid: rgba(20, 16, 12, 0.94);
+  --nav-bg: rgba(20, 16, 12, 0.96);
+  --nav-solid: rgba(20, 16, 12, 0.99);
   --shadow-soft: 0 24px 60px -32px rgba(0, 0, 0, 0.65);
   --shadow-lift: 0 34px 70px -34px rgba(0, 0, 0, 0.8);
 }
@@ -624,7 +624,7 @@ html[data-zf-theme="dark"] .zf-announce-bar--ivory {
   color: var(--ink);
   backdrop-filter: blur(16px) saturate(130%);
   -webkit-backdrop-filter: blur(16px) saturate(130%);
-  border-bottom: 1px solid transparent;
+  border-bottom: 1px solid var(--line);
   transition:
     background-color 300ms ease,
     border-color 300ms ease,
@@ -1878,8 +1878,8 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(90deg, rgba(20, 13, 8, 0.76) 0%, rgba(20, 13, 8, 0.5) 60%, rgba(20, 13, 8, 0.26) 100%),
-    linear-gradient(180deg, rgba(20, 13, 8, 0.22) 0%, rgba(20, 13, 8, 0.32) 50%, rgba(20, 13, 8, 0.82) 100%);
+    radial-gradient(125% 105% at 0% 100%, rgba(20, 13, 8, 0.86) 0%, rgba(20, 13, 8, 0.64) 32%, rgba(20, 13, 8, 0.22) 60%, rgba(20, 13, 8, 0) 80%),
+    linear-gradient(0deg, rgba(20, 13, 8, 0.74) 0%, rgba(20, 13, 8, 0.42) 28%, rgba(20, 13, 8, 0) 54%);
 }
 
 .zf-hero__inner {
@@ -1916,7 +1916,7 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
 
 .zf-hero__sub {
   max-width: 520px;
-  color: rgba(251, 246, 237, 0.78);
+  color: #fbf6ed;
   font-size: clamp(0.9rem, 1.05vw, 1rem);
   line-height: 1.65;
   text-shadow: 0 1px 2px rgba(20, 13, 8, 0.6);
@@ -1927,6 +1927,10 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   flex-wrap: wrap;
   gap: 12px;
   padding-top: 0;
+}
+
+.zf-hero .zf-btn--primary {
+  background: linear-gradient(135deg, #b8893b 0%, #e2c281 45%, #b8893b 100%);
 }
 
 .zf-hero .zf-btn--ghost {
@@ -2182,7 +2186,7 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: linear-gradient(180deg, rgba(20, 13, 8, 0) 38%, rgba(20, 13, 8, 0.7) 100%);
+  background: linear-gradient(180deg, rgba(20, 13, 8, 0) 58%, rgba(20, 13, 8, 0.38) 82%, rgba(20, 13, 8, 0.62) 100%);
 }
 
 .zf-room__content {
@@ -2514,7 +2518,7 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   height: 18px;
   fill: none;
   stroke: currentColor;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  stroke-width: 1.6;
   transition:
     fill 180ms ease,
     stroke 180ms ease;
@@ -2530,15 +2534,12 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   top: 12px;
   right: 12px;
   z-index: 2;
-  color: #ffffff;
+  color: #2a1d14;
 }
 
 .zf-wishlist-heart--card svg {
   width: 20px;
   height: 20px;
-  filter:
-    drop-shadow(0 0 1px rgba(0, 0, 0, 0.55))
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 
 .zf-wishlist-heart--pdp {
@@ -7557,4 +7558,44 @@ html[data-zf-theme="dark"] .zf .zf-form__error {
 
 .zf-coming-soon__contact a:hover {
   color: var(--ink);
+}
+
+/* ---------- Home polish ---------- */
+
+.zf-home > .zf-section {
+  padding-block: 28px;
+}
+
+.zf-carousel--two-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: clamp(300px, 29vw, 380px);
+  column-gap: 20px;
+  row-gap: 24px;
+  align-items: stretch;
+}
+
+.zf-carousel--two-row .zf-product {
+  width: 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+@media (max-width: 760px) {
+  .zf-home > .zf-section {
+    padding-block: 20px;
+  }
+
+  .zf-hero__overlay {
+    background:
+      radial-gradient(150% 115% at 0% 100%, rgba(20, 13, 8, 0.88) 0%, rgba(20, 13, 8, 0.68) 38%, rgba(20, 13, 8, 0.22) 64%, rgba(20, 13, 8, 0) 86%),
+      linear-gradient(0deg, rgba(20, 13, 8, 0.8) 0%, rgba(20, 13, 8, 0.58) 35%, rgba(20, 13, 8, 0.22) 54%, rgba(20, 13, 8, 0) 72%);
+  }
+}
+
+@media (max-width: 560px) {
+  .zf-carousel--two-row {
+    grid-auto-columns: 82vw;
+  }
 }
