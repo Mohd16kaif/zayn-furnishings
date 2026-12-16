@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
   calculateStockDeduction,
   type StockDeduction,
@@ -70,6 +70,7 @@ export type MarkOrderPaidResult = {
     | "already_processed"
     | "order_not_found"
     | "amount_mismatch"
+    | "currency_mismatch"
     | "database_unavailable";
   orderId?: string;
   orderNumber?: string;
@@ -91,6 +92,17 @@ export type MarkOrderPaidInput = {
 export async function markOrderPaid(
   input: MarkOrderPaidInput,
 ): Promise<MarkOrderPaidResult> {
+  if (input.currency !== "usd") {
+    console.error(
+      `Refusing to mark order paid: currency mismatch (received ${input.currency || "missing"}).`,
+    );
+    return {
+      status: "currency_mismatch",
+      stock: [],
+      shortages: [],
+    };
+  }
+
   if (!db) {
     return {
       status: "database_unavailable",
@@ -306,13 +318,28 @@ export async function markOrderPaid(
     }
 
     if (order.discountCode) {
-      await tx
+      const [incremented] = await tx
         .update(discountCodes)
         .set({
           usedCount: sql`${discountCodes.usedCount} + 1`,
           updatedAt: now,
         })
-        .where(eq(discountCodes.code, order.discountCode));
+        .where(
+          and(
+            eq(discountCodes.code, order.discountCode),
+            or(
+              isNull(discountCodes.usageLimit),
+              lt(discountCodes.usedCount, discountCodes.usageLimit),
+            ),
+          ),
+        )
+        .returning({ id: discountCodes.id });
+
+      if (!incremented) {
+        console.warn(
+          `Discount usage limit reached while marking order ${order.orderNumber} paid for code ${order.discountCode}.`,
+        );
+      }
     }
 
     return {

@@ -69,6 +69,16 @@ export function ZipControl({
   const inputId = `${uid}-input`;
 
   useEffect(() => {
+    if (variant !== "popover") {
+      return;
+    }
+
+    window.dispatchEvent(
+      new CustomEvent("zf-zip-popover", { detail: { open } }),
+    );
+  }, [open, variant]);
+
+  useEffect(() => {
     if (!open) {
       return;
     }

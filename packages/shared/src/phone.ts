@@ -1,6 +1,9 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { STORE_COUNTRY } from "./store";
 
+export const PHONE_START_COOLDOWN_SECONDS = 60;
+export const PHONE_START_COOLDOWN_MS = PHONE_START_COOLDOWN_SECONDS * 1000;
+
 const PHONE_INPUT_PATTERN = /^[+\d\s().-]+$/;
 const FAKE_NATIONAL_NUMBERS = new Set([
   "0000000000",

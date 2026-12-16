@@ -1,8 +1,10 @@
+import { headers } from "next/headers";
 import type { AdminMe } from "./adminApi";
 import { callAdminAuthApi } from "./adminAuthApi";
 import { getAdminLoginChallengeToken } from "./adminLoginChallenge";
 import { getAdminSessionToken } from "./adminSession";
 import { readApiJson } from "./authApi";
+import { getVisitorIp } from "./requestGuards";
 
 export type AdminChallengeInfo = {
   purpose: "verify" | "enroll";
@@ -17,6 +19,14 @@ export type AdminEnrollmentSetupInfo = {
   account: string;
   expiresAt: string;
 };
+
+async function visitorIpFromRequestHeaders(): Promise<string | null> {
+  try {
+    return getVisitorIp({ headers: await headers() });
+  } catch {
+    return null;
+  }
+}
 
 function isAdminMe(value: unknown): value is AdminMe {
   if (typeof value !== "object" || value === null) {
@@ -45,6 +55,7 @@ export async function getCurrentAdmin(options: {
   try {
     const response = await callAdminAuthApi("/admin/me", {
       sessionToken: token,
+      visitorIp: await visitorIpFromRequestHeaders(),
       timeoutMs: options.timeoutMs,
     });
 
@@ -72,6 +83,7 @@ export async function getAdminLoginChallengeInfo(): Promise<
   try {
     const response = await callAdminAuthApi("/admin/auth/totp/context", {
       challengeToken: token,
+      visitorIp: await visitorIpFromRequestHeaders(),
       timeoutMs: 5_000,
     });
 
@@ -120,6 +132,7 @@ export async function getAdminEnrollmentSetupInfo(): Promise<
       "/admin/auth/totp/enroll/start",
       {
         challengeToken: token,
+        visitorIp: await visitorIpFromRequestHeaders(),
         timeoutMs: 5_000,
       },
     );
@@ -166,6 +179,7 @@ export async function isAdminPasswordTokenValid(
       "/admin/auth/reset-password/validate",
       {
         method: "POST",
+        visitorIp: await visitorIpFromRequestHeaders(),
         body: { token },
       },
     );

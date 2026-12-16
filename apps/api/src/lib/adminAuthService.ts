@@ -1,4 +1,4 @@
-import { and, count, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { env } from "../config/env";
 import type { Database } from "../db/client";
 import {
@@ -1337,6 +1337,16 @@ export async function confirmAdminTotpEnrollment(
       throw new AdminAuthTransactionAbort();
     }
 
+    await tx
+      .delete(adminLoginChallenges)
+      .where(
+        and(
+          eq(adminLoginChallenges.adminUserId, admin.id),
+          eq(adminLoginChallenges.purpose, "enroll"),
+          ne(adminLoginChallenges.id, challenge.id),
+        ),
+      );
+
     await tx.insert(adminRecoveryCodes).values(
       recoveryCodes.map((code) => ({
         adminUserId: admin.id,
@@ -1387,6 +1397,7 @@ export async function completeAdminEnrollmentLogin(
 
   if (
     challenge.purpose !== "enroll" ||
+    challenge.pendingSecretEncrypted !== null ||
     !admin.totpEnabledAt ||
     !admin.totpSecretEncrypted
   ) {

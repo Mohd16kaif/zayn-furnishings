@@ -1,8 +1,8 @@
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, or, sql } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { normalizeUsPhone } from "@zayn/shared";
 import { z } from "zod";
-import { db } from "../db/client";
+import { db, type Database } from "../db/client";
 import {
   customerSessions,
   customers,
@@ -26,8 +26,10 @@ import {
   storefrontKeyMatches,
 } from "../lib/storefrontAccess";
 import {
+  CHECK_IP_FAILURE_WINDOW_MS,
   CHECK_LOCK_MS,
   decideStartLimit,
+  decideVerifyIpLimit,
   decideVerifyLock,
   type VerificationAttempt,
 } from "../lib/verificationLimits";
@@ -55,10 +57,13 @@ function tooManyAttempts(res: Response, retryAfterSeconds: number): void {
   });
 }
 
+type QueryExecutor = Pick<Database, "select">;
+
 async function recentStartAttempts(
+  executor: QueryExecutor,
   now: Date,
 ): Promise<VerificationAttempt[]> {
-  const rows = await db!
+  const rows = await executor
     .select({
       phone: phoneVerificationAttempts.phone,
       ip: phoneVerificationAttempts.ip,
@@ -81,10 +86,19 @@ async function recentStartAttempts(
 }
 
 async function recentFailedChecks(
+  executor: QueryExecutor,
   phone: string,
+  ip: string | null,
   now: Date,
 ): Promise<VerificationAttempt[]> {
-  const rows = await db!
+  const lookbackMs = Math.max(CHECK_LOCK_MS, CHECK_IP_FAILURE_WINDOW_MS);
+  const identityMatches = [eq(phoneVerificationAttempts.phone, phone)];
+
+  if (ip) {
+    identityMatches.push(eq(phoneVerificationAttempts.ip, ip));
+  }
+
+  const rows = await executor
     .select({
       phone: phoneVerificationAttempts.phone,
       ip: phoneVerificationAttempts.ip,
@@ -96,11 +110,11 @@ async function recentFailedChecks(
     .where(
       and(
         eq(phoneVerificationAttempts.kind, "check"),
-        eq(phoneVerificationAttempts.phone, phone),
         eq(phoneVerificationAttempts.success, false),
+        or(...identityMatches),
         gte(
           phoneVerificationAttempts.createdAt,
-          new Date(now.getTime() - CHECK_LOCK_MS),
+          new Date(now.getTime() - lookbackMs),
         ),
       ),
     );
@@ -152,8 +166,41 @@ authRouter.post(
     const now = new Date();
 
     try {
-      const attempts = await recentStartAttempts(now);
-      const decision = decideStartLimit(attempts, phone, ip, now);
+      const decision = await db.transaction(async (tx) => {
+        const lockKeys = [`phone-start:${phone}`];
+
+        if (ip) {
+          lockKeys.push(`phone-start-ip:${ip}`);
+        }
+
+        for (const key of lockKeys.sort()) {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`,
+          );
+        }
+
+        const attempts = await recentStartAttempts(tx, now);
+        const limit = decideStartLimit(attempts, phone, ip, now);
+
+        if (!limit.allowed) {
+          return {
+            allowed: false as const,
+            retryAfterSeconds: limit.retryAfterSeconds,
+          };
+        }
+
+        const [attempt] = await tx
+          .insert(phoneVerificationAttempts)
+          .values({
+            phone,
+            ip,
+            kind: "start",
+            success: true,
+          })
+          .returning({ id: phoneVerificationAttempts.id });
+
+        return { allowed: true as const, attemptId: attempt.id };
+      });
 
       if (!decision.allowed) {
         tooManyAttempts(res, decision.retryAfterSeconds);
@@ -167,16 +214,23 @@ authRouter.post(
           "Phone verification start failed:",
           error instanceof Error ? error.message : error,
         );
+
+        try {
+          await db
+            .delete(phoneVerificationAttempts)
+            .where(eq(phoneVerificationAttempts.id, decision.attemptId));
+        } catch (cleanupError) {
+          console.error(
+            "Phone verification start cleanup failed:",
+            cleanupError instanceof Error
+              ? cleanupError.message
+              : cleanupError,
+          );
+        }
+
         signInUnavailable(res);
         return;
       }
-
-      await db.insert(phoneVerificationAttempts).values({
-        phone,
-        ip,
-        kind: "start",
-        success: true,
-      });
 
       res.json({
         ok: true,
@@ -225,11 +279,15 @@ authRouter.post(
     const now = new Date();
 
     try {
-      const failures = await recentFailedChecks(phone, now);
+      const failures = await recentFailedChecks(db, phone, ip, now);
       const lock = decideVerifyLock(failures, phone, now);
+      const ipLock = decideVerifyIpLimit(failures, ip, now);
 
-      if (!lock.allowed) {
-        tooManyAttempts(res, lock.retryAfterSeconds);
+      if (!lock.allowed || !ipLock.allowed) {
+        tooManyAttempts(
+          res,
+          Math.max(lock.retryAfterSeconds, ipLock.retryAfterSeconds),
+        );
         return;
       }
 

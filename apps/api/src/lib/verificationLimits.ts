@@ -1,3 +1,5 @@
+import { PHONE_START_COOLDOWN_MS } from "@zayn/shared";
+
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -10,6 +12,8 @@ export const START_IP_DAILY_LIMIT = 30;
 export const START_IP_DAILY_WINDOW_MS = DAY_MS;
 export const CHECK_FAILURE_LIMIT = 5;
 export const CHECK_FAILURE_WINDOW_MS = 10 * MINUTE_MS;
+export const CHECK_IP_FAILURE_LIMIT = 20;
+export const CHECK_IP_FAILURE_WINDOW_MS = CHECK_FAILURE_WINDOW_MS;
 export const CHECK_LOCK_MS = 15 * MINUTE_MS;
 
 export type VerificationAttemptKind = "start" | "check";
@@ -70,8 +74,25 @@ export function decideStartLimit(
           nowMs - attempt.createdAt.getTime() < START_IP_DAILY_WINDOW_MS,
       )
     : [];
+  const recentPhoneStart = phoneStarts.reduce<number | null>(
+    (latest, attempt) => {
+      const createdAt = attempt.createdAt.getTime();
+
+      if (nowMs - createdAt >= PHONE_START_COOLDOWN_MS) {
+        return latest;
+      }
+
+      return latest === null || createdAt > latest ? createdAt : latest;
+    },
+    null,
+  );
+  const cooldownRetryAfter =
+    recentPhoneStart === null
+      ? 0
+      : secondsUntil(recentPhoneStart + PHONE_START_COOLDOWN_MS, nowMs);
 
   const retryAfterSeconds = Math.max(
+    cooldownRetryAfter,
     windowRetryAfter(
       phoneStarts,
       START_PHONE_LIMIT,
@@ -93,6 +114,37 @@ export function decideStartLimit(
       START_IP_DAILY_WINDOW_MS,
       nowMs,
     ),
+  );
+
+  if (retryAfterSeconds > 0) {
+    return { allowed: false, retryAfterSeconds };
+  }
+
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+export function decideVerifyIpLimit(
+  attempts: VerificationAttempt[],
+  ip: string | null,
+  now: Date = new Date(),
+): VerificationLimitDecision {
+  if (!ip) {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  const nowMs = now.getTime();
+  const failures = attempts.filter(
+    (attempt) =>
+      attempt.kind === "check" &&
+      !attempt.success &&
+      attempt.ip === ip &&
+      nowMs - attempt.createdAt.getTime() < CHECK_IP_FAILURE_WINDOW_MS,
+  );
+  const retryAfterSeconds = windowRetryAfter(
+    failures,
+    CHECK_IP_FAILURE_LIMIT,
+    CHECK_IP_FAILURE_WINDOW_MS,
+    nowMs,
   );
 
   if (retryAfterSeconds > 0) {

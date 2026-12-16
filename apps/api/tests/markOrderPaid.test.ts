@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   decidePaidTransition,
+  markOrderPaid,
   succeededPaymentRawEventId,
 } from "../src/lib/markOrderPaid";
 
@@ -32,5 +33,26 @@ describe("markOrderPaid helpers", () => {
     expect(decidePaidTransition("cancelled", 12500, 12500)).toBe(
       "already_processed",
     );
+  });
+
+  it("refuses a non-USD currency safely and logs it", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const result = await markOrderPaid({
+        paymentIntentId: "pi_currency",
+        amountReceivedCents: 12500,
+        currency: "eur",
+      });
+
+      expect(result).toEqual({
+        status: "currency_mismatch",
+        stock: [],
+        shortages: [],
+      });
+      expect(log).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

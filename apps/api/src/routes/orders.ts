@@ -1,6 +1,6 @@
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
-import { ipKeyGenerator, rateLimit } from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import type Stripe from "stripe";
 import {
   calculateOrderTotals,
@@ -9,6 +9,7 @@ import {
   evaluateDiscountCode,
   isDeliveryState,
   isUuidV4,
+  MAX_ORDER_QTY,
   ORDER_IDEMPOTENCY_KEY_HEADER,
   stateForZip,
   zipMatchesState,
@@ -43,6 +44,7 @@ import {
   buildDiscountedTaxLineItems,
   getTaxClient,
 } from "../lib/stripeTax";
+import { rateLimitVisitorKey } from "../lib/storefrontAccess";
 import { readStoreSettings } from "../lib/storeSettings";
 
 const ORDER_RATE_LIMIT = 10;
@@ -53,7 +55,18 @@ const orderRateLimiter = rateLimit({
   limit: ORDER_RATE_LIMIT,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  keyGenerator: (req: Request) => ipKeyGenerator(req.ip ?? ""),
+  keyGenerator: rateLimitVisitorKey,
+  message: {
+    error: "Too many order attempts. Please try again in a minute.",
+  },
+});
+
+export const orderCustomerRateLimiter = rateLimit({
+  windowMs: ORDER_RATE_LIMIT_WINDOW_MS,
+  limit: ORDER_RATE_LIMIT,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => `order-customer:${req.customer?.id ?? "unknown"}`,
   message: {
     error: "Too many order attempts. Please try again in a minute.",
   },
@@ -87,7 +100,7 @@ const createOrderSchema = z
             .number()
             .int("Quantity must be a whole number.")
             .min(1, "Quantity must be at least 1.")
-            .max(10, "Quantity cannot exceed 10 per item."),
+            .max(MAX_ORDER_QTY, `Quantity cannot exceed ${MAX_ORDER_QTY} per item.`),
         }),
       )
       .min(1, "Your cart is empty.")
@@ -113,6 +126,24 @@ const createOrderSchema = z
         path: ["shipping_address", "zip"],
         message: "Shipping ZIP must match the delivery ZIP.",
       });
+    }
+
+    const quantities = new Map<string, number>();
+
+    for (const item of value.items) {
+      const total = (quantities.get(item.product_id) ?? 0) + item.quantity;
+      quantities.set(item.product_id, total);
+    }
+
+    for (const quantity of quantities.values()) {
+      if (quantity > MAX_ORDER_QTY) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items"],
+          message: `Quantity cannot exceed ${MAX_ORDER_QTY} per item.`,
+        });
+        break;
+      }
     }
   });
 
@@ -330,6 +361,7 @@ ordersRouter.post(
   "/orders",
   orderRateLimiter,
   requireCustomer,
+  orderCustomerRateLimiter,
   async (req: Request, res: Response) => {
     const parsed = createOrderSchema.safeParse(normalizeOrderBody(req.body));
 

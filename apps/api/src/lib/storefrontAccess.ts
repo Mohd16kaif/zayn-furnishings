@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import type { Request } from "express";
+import { ipKeyGenerator } from "express-rate-limit";
 import { env } from "../config/env";
 
 export function storefrontKeyMatches(req: Request): boolean {
@@ -33,4 +34,8 @@ export function trustedVisitorIp(req: Request): string | null {
 
 export function requestVisitorIp(req: Request): string | null {
   return trustedVisitorIp(req) ?? (req.ip?.trim() || null);
+}
+
+export function rateLimitVisitorKey(req: Request): string {
+  return ipKeyGenerator(requestVisitorIp(req) ?? "");
 }

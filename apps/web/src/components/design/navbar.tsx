@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -105,7 +105,11 @@ export function Navbar({
   showSale,
 }: NavbarProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isHome = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
+  const [homeElevated, setHomeElevated] = useState(false);
+  const [zipOpen, setZipOpen] = useState(false);
   const [openMega, setOpenMega] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -116,6 +120,7 @@ export function Navbar({
   const triggerRefs = useRef(new Map<string, HTMLButtonElement | null>());
   const hoverTimerRef = useRef<number | null>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const categoriesRowRef = useRef<HTMLDivElement>(null);
   const navBarRef = useRef<HTMLDivElement>(null);
   const navRowRef = useRef<HTMLUListElement>(null);
@@ -296,18 +301,32 @@ export function Navbar({
 
   useEffect(() => {
     function onScroll() {
-      setScrolled(window.scrollY > 40);
+      const scrollY = window.scrollY;
+
+      setScrolled(scrollY > 40);
+      setHomeElevated(isHome && scrollY >= 8);
     }
 
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, [isHome]);
+
+  useEffect(() => {
+    function onZipPopover(event: Event) {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      setZipOpen(Boolean(detail?.open));
+    }
+
+    window.addEventListener("zf-zip-popover", onZipPopover);
+    return () => window.removeEventListener("zf-zip-popover", onZipPopover);
   }, []);
 
   useEffect(() => {
     const header = headerRef.current;
+    const surface = surfaceRef.current;
 
-    if (!header) {
+    if (!header || !surface) {
       return;
     }
 
@@ -325,9 +344,7 @@ export function Navbar({
         }
       }
 
-      const height = Math.round(
-        header.getBoundingClientRect().height + extra,
-      );
+      const height = Math.round(surface.getBoundingClientRect().height + extra);
 
       document.documentElement.style.setProperty(
         "--zf-header-height",
@@ -336,7 +353,7 @@ export function Navbar({
     };
 
     const observer = new ResizeObserver(updateHeaderHeight);
-    observer.observe(header);
+    observer.observe(surface);
 
     if (announcement) {
       observer.observe(announcement);
@@ -642,6 +659,16 @@ export function Navbar({
   const shownCount = Math.min(visibleCount, navEntries.length);
   const visibleEntries = navEntries.slice(0, shownCount);
   const overflowEntries = navEntries.slice(shownCount);
+  const overlayOpen =
+    openMega !== null ||
+    moreOpen ||
+    searchOpen ||
+    drawerOpen ||
+    zipOpen;
+  const homeOpaque = isHome && (homeElevated || overlayOpen);
+  const navClassName = `zf-nav${scrolled ? " zf-nav--scrolled" : ""}${
+    isHome ? " zf-nav--home" : ""
+  }${homeOpaque ? " zf-nav--elevated" : ""}`;
 
   const thresholdCents = settings.free_delivery_threshold_cents;
   const thresholdText =
@@ -652,10 +679,8 @@ export function Navbar({
 
   return (
     <>
-      <header
-        ref={headerRef}
-        className={`zf-nav${scrolled ? " zf-nav--scrolled" : ""}`}
-      >
+      <header ref={headerRef} className={navClassName}>
+        <div ref={surfaceRef} className="zf-nav__surface">
         <div className="zf-nav__utility">
           <div className="zf-container zf-nav__utility-inner">
             <div className="zf-nav__contact">
@@ -1041,6 +1066,7 @@ export function Navbar({
             loading.
           </div>
         ) : null}
+        </div>
       </header>
 
       <div

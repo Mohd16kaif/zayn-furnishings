@@ -3,12 +3,20 @@ import { previewDiscount } from "@/lib/publicApi";
 import {
   createInMemoryRateLimiter,
   getVisitorIp,
+  isSameOriginRequest,
 } from "@/lib/requestGuards";
 
 const MAX_CART_ITEMS = 50;
 const limiter = createInMemoryRateLimiter(20);
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Forbidden" },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const visitorIp = getVisitorIp(request);
   const decision = limiter.check(visitorIp ?? "unknown");
 

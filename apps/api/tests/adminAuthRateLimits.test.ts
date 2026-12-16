@@ -2,6 +2,7 @@ import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { env } from "../src/config/env";
 import {
   ADMIN_FORGOT_EMAIL_LIMIT,
   ADMIN_FORGOT_IP_LIMIT,
@@ -54,10 +55,12 @@ async function post(email: string, ip: string): Promise<Response> {
   });
 }
 
-afterEach(async () => {
+async function stopServer(): Promise<void> {
   if (server) {
+    const current = server;
+    server = null;
     await new Promise<void>((resolve, reject) => {
-      server!.close((error) => {
+      current.close((error) => {
         if (error) {
           reject(error);
         } else {
@@ -65,8 +68,96 @@ afterEach(async () => {
         }
       });
     });
-    server = null;
   }
+}
+
+afterEach(stopServer);
+
+async function postFromVisitor(
+  email: string,
+  visitorIp: string,
+  storefrontKey: string | null = "test-storefront-key",
+): Promise<Response> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "x-forwarded-for": "10.0.0.5",
+    "x-visitor-ip": visitorIp,
+  };
+
+  if (storefrontKey) {
+    headers["x-storefront-key"] = storefrontKey;
+  }
+
+  return fetch(`${baseUrl}/test`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ email }),
+  });
+}
+
+describe("admin visitor IP rate-limit keys", () => {
+  const previousKey = env.STOREFRONT_API_KEY;
+  const visitorLimiters = [
+    {
+      name: "login",
+      limiter: adminLoginIpRateLimiter,
+      limit: ADMIN_LOGIN_IP_LIMIT,
+    },
+    {
+      name: "forgot-password",
+      limiter: adminForgotPasswordIpRateLimiter,
+      limit: ADMIN_FORGOT_IP_LIMIT,
+    },
+    {
+      name: "reset-password",
+      limiter: adminResetPasswordIpRateLimiter,
+      limit: ADMIN_RESET_IP_LIMIT,
+    },
+    {
+      name: "TOTP",
+      limiter: adminTotpIpRateLimiter,
+      limit: ADMIN_TOTP_IP_LIMIT,
+    },
+  ];
+
+  it.each(visitorLimiters)(
+    "gives two visitor IPs separate buckets for the $name limiter",
+    async ({ limiter, limit }) => {
+      (env as { STOREFRONT_API_KEY?: string }).STOREFRONT_API_KEY =
+        "test-storefront-key";
+
+      try {
+        await start(limiter);
+        const visitorA = `203.0.113.${100 + Math.floor(Math.random() * 50)}`;
+        const visitorB = `203.0.113.${150 + Math.floor(Math.random() * 50)}`;
+
+        for (let index = 0; index < limit; index += 1) {
+          expect(
+            (await postFromVisitor(unique("visitor"), visitorA)).status,
+          ).toBe(200);
+        }
+
+        expect(
+          (await postFromVisitor(unique("visitor"), visitorA)).status,
+        ).toBe(429);
+        expect(
+          (await postFromVisitor(unique("visitor"), visitorB)).status,
+        ).toBe(200);
+        expect(
+          (
+            await postFromVisitor(
+              unique("visitor"),
+              visitorA,
+              null,
+            )
+          ).status,
+        ).toBe(200);
+      } finally {
+        (env as { STOREFRONT_API_KEY?: string }).STOREFRONT_API_KEY =
+          previousKey;
+      }
+    },
+  );
 });
 
 describe("admin login rate limits", () => {

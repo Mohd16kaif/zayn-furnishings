@@ -103,7 +103,7 @@ if (stripeKeyWarning) {
 
 console.log(
   env.STRIPE_WEBHOOK_SECRET
-    ? `Stripe webhook secret configured, ends ...${env.STRIPE_WEBHOOK_SECRET.slice(-4)}`
+    ? "Stripe webhook secret configured"
     : "Stripe webhook secret not configured",
 );
 

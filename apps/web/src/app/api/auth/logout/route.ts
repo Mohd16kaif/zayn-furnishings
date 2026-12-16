@@ -7,11 +7,19 @@ import {
 import {
   createInMemoryRateLimiter,
   getVisitorIp,
+  isSameOriginRequest,
 } from "@/lib/requestGuards";
 
 const limiter = createInMemoryRateLimiter(30);
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Forbidden" },
+      { status: 403, headers: NO_STORE_HEADERS },
+    );
+  }
+
   const visitorIp = getVisitorIp(request);
   const decision = limiter.check(visitorIp ?? "unknown");
 

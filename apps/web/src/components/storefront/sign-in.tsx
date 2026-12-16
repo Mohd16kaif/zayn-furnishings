@@ -8,7 +8,10 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { normalizeUsPhone } from "@zayn/shared";
+import {
+  normalizeUsPhone,
+  PHONE_START_COOLDOWN_SECONDS,
+} from "@zayn/shared";
 import type { SessionCustomer } from "@/lib/customer";
 import { BRAND } from "@/config/brand";
 import { focusFieldById } from "@/lib/formErrors";
@@ -24,7 +27,7 @@ type SignInProps = {
   onSmsOptInChange?: (checked: boolean) => void;
 };
 
-const RESEND_SECONDS = 30;
+const RESEND_SECONDS = PHONE_START_COOLDOWN_SECONDS;
 
 function waitMessage(seconds: number): string {
   return `Too many attempts. Please try again in ${Math.max(

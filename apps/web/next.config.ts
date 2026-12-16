@@ -10,6 +10,7 @@ for (const warning of mediaImages.warnings) {
 }
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   ...(standaloneOutput
     ? {
         output: "standalone" as const,

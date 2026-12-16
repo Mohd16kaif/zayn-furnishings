@@ -6,6 +6,7 @@ import {
 import {
   createInMemoryRateLimiter,
   getVisitorIp,
+  isSameOriginRequest,
 } from "@/lib/requestGuards";
 
 const MAX_CART_ITEMS = 50;
@@ -56,6 +57,13 @@ function parseItems(value: unknown): CartValidateItem[] | null {
  * durable backstop keyed to the forwarded visitor IP.
  */
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Forbidden" },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const visitorIp = getVisitorIp(request);
   const decision = limiter.check(visitorIp ?? "unknown");
 

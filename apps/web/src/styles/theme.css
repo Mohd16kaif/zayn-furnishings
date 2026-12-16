@@ -626,15 +626,98 @@ html[data-zf-theme="dark"] .zf-announce-bar--ivory {
   -webkit-backdrop-filter: blur(16px) saturate(130%);
   border-bottom: 1px solid var(--line);
   transition:
-    background-color 300ms ease,
-    border-color 300ms ease,
-    box-shadow 300ms ease;
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
 }
 
 .zf-nav--scrolled {
   background: var(--nav-solid);
   border-bottom-color: var(--line);
   box-shadow: 0 10px 30px -24px rgba(42, 29, 20, 0.45);
+}
+
+.zf-nav__surface {
+  position: relative;
+}
+
+.zf-nav--home {
+  height: 1px;
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.zf-nav--home .zf-nav__surface {
+  color: #fbf6ed;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    color 200ms ease;
+}
+
+.zf-nav--home .zf-nav__utility,
+.zf-nav--home .zf-nav__categories-row {
+  background: transparent;
+  border-color: transparent;
+}
+
+.zf-nav--home .zf-nav__utility {
+  color: rgba(251, 246, 237, 0.86);
+}
+
+.zf-nav--home.zf-nav--elevated .zf-nav__surface {
+  background: var(--nav-solid);
+  color: var(--ink);
+  border-bottom-color: var(--line);
+  box-shadow: 0 10px 30px -24px rgba(42, 29, 20, 0.45);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+}
+
+.zf-nav--home.zf-nav--elevated .zf-nav__utility {
+  border-bottom-color: var(--line);
+  color: var(--muted);
+}
+
+.zf-nav--home.zf-nav--elevated .zf-nav__categories-row {
+  border-top-color: var(--line);
+}
+
+.zf-nav--home.zf-nav--scrolled {
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.zf-nav--home:not(.zf-nav--elevated) .zf-nav__link,
+.zf-nav--home:not(.zf-nav--elevated) .zf-wordmark,
+.zf-nav--home:not(.zf-nav--elevated) .zf-icon-btn,
+.zf-nav--home:not(.zf-nav--elevated) .zf-nav__contact a,
+.zf-nav--home:not(.zf-nav--elevated) .zf-zip__trigger {
+  color: #fbf6ed;
+  text-shadow: 0 1px 2px rgba(20, 13, 8, 0.45);
+}
+
+.zf-nav--home:not(.zf-nav--elevated) .zf-nav__link--sale {
+  color: var(--gold-soft);
+}
+
+.zf-nav--home:not(.zf-nav--elevated) .zf-icon-btn:hover {
+  background: rgba(251, 246, 237, 0.12);
+  color: #ffffff;
+}
+
+.zf-nav--home:not(.zf-nav--elevated) .zf-nav__contact a:hover,
+.zf-nav--home:not(.zf-nav--elevated) .zf-zip__trigger:hover {
+  color: #ffffff;
 }
 
 .zf-nav__inner {
@@ -1887,6 +1970,28 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   z-index: 2;
   width: 100%;
   padding-block: clamp(56px, 8vh, 96px) clamp(56px, 8vh, 96px);
+}
+
+.zf-home .zf-hero {
+  min-height: 92vh;
+  top: -1px;
+}
+
+.zf-home .zf-hero::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: calc(var(--zf-header-height, 180px) + 160px);
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 13, 8, 0.72) 0%,
+    rgba(20, 13, 8, 0.62) calc(var(--zf-header-height, 180px) + 12px),
+    rgba(20, 13, 8, 0) 100%
+  );
 }
 
 .zf-hero__copy {
@@ -3143,6 +3248,11 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
     scroll-behavior: auto !important;
   }
 
+  .zf-nav,
+  .zf-nav__surface {
+    transition: none !important;
+  }
+
   .zf [data-reveal],
   .zf [data-reveal-item],
   .zf [data-text-reveal],
@@ -3399,6 +3509,10 @@ html.lenis body {
   }
 
   .zf-hero {
+    min-height: 88vh;
+  }
+
+  .zf-home .zf-hero {
     min-height: 88vh;
   }
 
@@ -7629,7 +7743,7 @@ html[data-zf-theme="dark"] .zf .zf-form__error {
   .zf-hero__overlay {
     background:
       radial-gradient(150% 115% at 0% 100%, rgba(20, 13, 8, 0.88) 0%, rgba(20, 13, 8, 0.68) 38%, rgba(20, 13, 8, 0.22) 64%, rgba(20, 13, 8, 0) 86%),
-      linear-gradient(0deg, rgba(20, 13, 8, 0.8) 0%, rgba(20, 13, 8, 0.58) 35%, rgba(20, 13, 8, 0.22) 54%, rgba(20, 13, 8, 0) 72%);
+      linear-gradient(0deg, rgba(20, 13, 8, 0.84) 0%, rgba(20, 13, 8, 0.66) 36%, rgba(20, 13, 8, 0.32) 56%, rgba(20, 13, 8, 0) 76%);
   }
 }
 

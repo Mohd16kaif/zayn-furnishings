@@ -552,6 +552,101 @@ describeWithDatabase("admin password and TOTP auth database behavior", () => {
   );
 
   it(
+    "keeps an unconfirmed enrollment challenge bound to its own confirmation",
+    async () => {
+      const admin = await createAdmin("staff");
+      const now = new Date("2026-02-01T13:00:00.000Z");
+      const unconfirmed = await login(admin.email, PASSWORD, now);
+      const secondNow = new Date(now.getTime() + 1000);
+      const enrolling = await login(admin.email, PASSWORD, secondNow);
+
+      if (
+        !unconfirmed.ok ||
+        unconfirmed.purpose !== "enroll" ||
+        !enrolling.ok ||
+        enrolling.purpose !== "enroll"
+      ) {
+        throw new Error("Expected two enroll challenges.");
+      }
+
+      expect(unconfirmed.challengeToken).not.toBe(enrolling.challengeToken);
+
+      const beforeConfirm = await completeAdminEnrollmentLogin(
+        database,
+        {
+          token: unconfirmed.challengeToken,
+          requestedIp: REQUEST_IP,
+          userAgent: USER_AGENT,
+        },
+        { now: secondNow },
+      );
+      expect(beforeConfirm).toEqual({
+        ok: false,
+        reason: "challenge_invalid",
+      });
+
+      const setup = await getAdminTotpEnrollmentSetup(
+        database,
+        enrolling.challengeToken,
+        { now: secondNow },
+      );
+
+      if (!setup) {
+        throw new Error("Enrollment setup failed.");
+      }
+
+      const confirmed = await confirmAdminTotpEnrollment(
+        database,
+        {
+          token: enrolling.challengeToken,
+          code: generateTotpCodeAtStep(
+            base32Decode(setup.secret),
+            currentTotpStep(secondNow),
+          ),
+          requestedIp: REQUEST_IP,
+        },
+        { now: secondNow },
+      );
+      expect(confirmed.ok).toBe(true);
+
+      const exploit = await completeAdminEnrollmentLogin(
+        database,
+        {
+          token: unconfirmed.challengeToken,
+          requestedIp: REQUEST_IP,
+          userAgent: USER_AGENT,
+        },
+        { now: secondNow },
+      );
+      expect(exploit).toEqual({ ok: false, reason: "challenge_invalid" });
+
+      const remaining = await database
+        .select({
+          pendingSecretEncrypted:
+            adminLoginChallenges.pendingSecretEncrypted,
+          usedAt: adminLoginChallenges.usedAt,
+        })
+        .from(adminLoginChallenges)
+        .where(eq(adminLoginChallenges.adminUserId, admin.id));
+      expect(remaining).toEqual([
+        { pendingSecretEncrypted: null, usedAt: null },
+      ]);
+
+      const completed = await completeAdminEnrollmentLogin(
+        database,
+        {
+          token: enrolling.challengeToken,
+          requestedIp: REQUEST_IP,
+          userAgent: USER_AGENT,
+        },
+        { now: secondNow },
+      );
+      expect(completed.ok).toBe(true);
+    },
+    60_000,
+  );
+
+  it(
     "returns the same generic failure for unknown, inactive, no-password and wrong-password cases with comparable work",
     async () => {
       const active = await createAdmin("staff");

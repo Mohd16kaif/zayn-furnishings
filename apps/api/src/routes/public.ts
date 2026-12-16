@@ -57,6 +57,7 @@ import {
   type PrimaryProductImage,
 } from "../lib/productImages";
 import {
+  rateLimitVisitorKey,
   storefrontKeyMatches,
   trustedVisitorIp,
 } from "../lib/storefrontAccess";
@@ -462,7 +463,7 @@ const discountPreviewLimiter = rateLimit({
   limit: 20,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  keyGenerator: (req: Request) => ipKeyGenerator(req.ip ?? ""),
+  keyGenerator: rateLimitVisitorKey,
   message: { error: "Too many discount attempts. Please try again shortly." },
 });
 

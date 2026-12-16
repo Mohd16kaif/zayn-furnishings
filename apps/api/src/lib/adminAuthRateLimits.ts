@@ -1,6 +1,7 @@
 import type { Request } from "express";
 import { rateLimit } from "express-rate-limit";
 import { normalizeAdminEmail } from "./adminAuth";
+import { rateLimitVisitorKey } from "./storefrontAccess";
 
 export const ADMIN_LOGIN_IP_LIMIT = 30;
 export const ADMIN_LOGIN_IP_WINDOW_MS = 15 * 60 * 1000;
@@ -34,6 +35,7 @@ export const adminLoginIpRateLimiter = rateLimit({
   limit: ADMIN_LOGIN_IP_LIMIT,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  keyGenerator: rateLimitVisitorKey,
   message: RATE_LIMIT_MESSAGE,
 });
 
@@ -51,6 +53,7 @@ export const adminForgotPasswordIpRateLimiter = rateLimit({
   limit: ADMIN_FORGOT_IP_LIMIT,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  keyGenerator: rateLimitVisitorKey,
   message: RATE_LIMIT_MESSAGE,
 });
 
@@ -68,6 +71,7 @@ export const adminResetPasswordIpRateLimiter = rateLimit({
   limit: ADMIN_RESET_IP_LIMIT,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  keyGenerator: rateLimitVisitorKey,
   message: RATE_LIMIT_MESSAGE,
 });
 
@@ -76,5 +80,6 @@ export const adminTotpIpRateLimiter = rateLimit({
   limit: ADMIN_TOTP_IP_LIMIT,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  keyGenerator: rateLimitVisitorKey,
   message: RATE_LIMIT_MESSAGE,
 });

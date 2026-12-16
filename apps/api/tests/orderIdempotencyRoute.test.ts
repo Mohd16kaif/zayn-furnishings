@@ -76,7 +76,10 @@ vi.mock("../src/lib/stripe", () => ({
   },
 }));
 
-import { ordersRouter } from "../src/routes/orders";
+import {
+  orderCustomerRateLimiter,
+  ordersRouter,
+} from "../src/routes/orders";
 import { setTaxClientForTests } from "../src/lib/stripeTax";
 
 const body = {
@@ -144,6 +147,8 @@ let ipCounter = 0;
 
 beforeEach(async () => {
   mock.customerId = CUSTOMER_A;
+  orderCustomerRateLimiter.resetKey(`order-customer:${CUSTOMER_A}`);
+  orderCustomerRateLimiter.resetKey(`order-customer:${CUSTOMER_B}`);
   mock.createPaymentIntent.mockReset();
   mock.retrievePaymentIntent.mockReset();
   mock.taxEnabled = false;
@@ -413,6 +418,29 @@ describe("POST /api/orders idempotency", () => {
     expect(state.orders[1].customerId).toBe(CUSTOMER_B);
     expect(mock.createPaymentIntent).toHaveBeenCalledTimes(1);
     expect(mock.retrievePaymentIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/orders duplicate product quantity cap", () => {
+  it("rejects duplicate product lines whose combined quantity exceeds the cap", async () => {
+    state.products[0].stockQty = 50;
+
+    const response = await postOrder({
+      ...body,
+      items: [
+        { product_id: PRODUCT_ID, quantity: 6 },
+        { product_id: PRODUCT_ID, quantity: 5 },
+      ],
+    });
+    const responseBody = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(responseBody).toEqual({
+      error: "Please check the highlighted fields.",
+      fields: { items: "Quantity cannot exceed 10 per item." },
+    });
+    expect(state.orders).toHaveLength(0);
+    expect(mock.createPaymentIntent).not.toHaveBeenCalled();
   });
 });
 

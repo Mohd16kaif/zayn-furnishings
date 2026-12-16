@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { PHONE_START_COOLDOWN_SECONDS } from "@zayn/shared";
 import {
   DevStubVerifier,
   selectPhoneVerifierName,
 } from "../src/lib/phoneVerifier";
 import {
+  CHECK_IP_FAILURE_LIMIT,
   decideStartLimit,
+  decideVerifyIpLimit,
   decideVerifyLock,
   type VerificationAttempt,
 } from "../src/lib/verificationLimits";
@@ -25,10 +28,14 @@ function startAttempt(
   };
 }
 
-function failedCheck(phone: string, minutesAgo: number): VerificationAttempt {
+function failedCheck(
+  phone: string,
+  minutesAgo: number,
+  ip: string | null = "203.0.113.10",
+): VerificationAttempt {
   return {
     phone,
-    ip: "203.0.113.10",
+    ip,
     kind: "check",
     success: false,
     createdAt: new Date(NOW.getTime() - minutesAgo * 60 * 1000),
@@ -137,6 +144,101 @@ describe("decideStartLimit", () => {
     );
 
     expect(decision.allowed).toBe(true);
+  });
+
+  it("enforces the shared resend cooldown per phone", () => {
+    const phone = "+14155550123";
+    const blocked = decideStartLimit(
+      [startAttempt(phone, 0.5)],
+      phone,
+      "203.0.113.10",
+      NOW,
+    );
+
+    expect(blocked.allowed).toBe(false);
+
+    if (!blocked.allowed) {
+      expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+      expect(blocked.retryAfterSeconds).toBeLessThanOrEqual(
+        PHONE_START_COOLDOWN_SECONDS,
+      );
+    }
+
+    expect(
+      decideStartLimit(
+        [startAttempt(phone, 0.5)],
+        "+14155550124",
+        "203.0.113.10",
+        NOW,
+      ).allowed,
+    ).toBe(true);
+    expect(
+      decideStartLimit(
+        [startAttempt(phone, 1.5)],
+        phone,
+        "203.0.113.10",
+        NOW,
+      ).allowed,
+    ).toBe(true);
+  });
+});
+
+describe("decideVerifyIpLimit", () => {
+  it("limits failed checks per IP and keeps other IPs separate", () => {
+    const ip = "203.0.113.10";
+    const attempts = Array.from(
+      { length: CHECK_IP_FAILURE_LIMIT - 1 },
+      (_, index) =>
+        failedCheck(
+          `+1415555${String(index).padStart(4, "0")}`,
+          1,
+          ip,
+        ),
+    );
+
+    expect(decideVerifyIpLimit(attempts, ip, NOW).allowed).toBe(true);
+
+    const blocked = decideVerifyIpLimit(
+      [
+        ...attempts,
+        failedCheck("+14155550099", 1, ip),
+      ],
+      ip,
+      NOW,
+    );
+
+    expect(blocked.allowed).toBe(false);
+
+    if (!blocked.allowed) {
+      expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+      expect(blocked.retryAfterSeconds).toBeLessThanOrEqual(10 * 60);
+    }
+
+    expect(
+      decideVerifyIpLimit(
+        [
+          ...attempts,
+          failedCheck("+14155550099", 1, ip),
+        ],
+        "203.0.113.11",
+        NOW,
+      ).allowed,
+    ).toBe(true);
+  });
+
+  it("releases the per-IP limit after the failure window", () => {
+    const ip = "203.0.113.10";
+    const attempts = Array.from(
+      { length: CHECK_IP_FAILURE_LIMIT },
+      (_, index) =>
+        failedCheck(
+          `+1415555${String(index).padStart(4, "0")}`,
+          11,
+          ip,
+        ),
+    );
+
+    expect(decideVerifyIpLimit(attempts, ip, NOW).allowed).toBe(true);
   });
 });
 

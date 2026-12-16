@@ -57,7 +57,9 @@ export function isSameOriginRequest(request: Request): boolean {
  * Visitor IP used only for server-to-server forwarding to the API.
  * The API trusts this header only when the storefront key also matches.
  */
-export function getVisitorIp(request: Request): string | null {
+export function getVisitorIp(request: {
+  headers: { get(name: string): string | null };
+}): string | null {
   const forwardedFor = request.headers.get("x-forwarded-for");
 
   if (forwardedFor) {
