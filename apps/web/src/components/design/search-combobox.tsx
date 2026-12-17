@@ -11,6 +11,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { formatProductDisplayName } from "@zayn/shared";
 import { formatCents } from "@/lib/money";
 import type {
   SearchSuggestCategory,
@@ -359,7 +360,7 @@ export function SearchCombobox({
                     </span>
                     <span className="zf-search-suggest__body">
                       <span className="zf-search-suggest__name">
-                        {product.name}
+                        {formatProductDisplayName(product.name)}
                       </span>
                       <span
                         className={`zf-search-suggest__price${onSale ? " zf-search-suggest__price--sale" : ""}`}

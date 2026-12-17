@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   deliveryRestrictionForZip,
+  formatProductDisplayName,
   MAX_ORDER_QTY,
   type PublicCategoryNode,
 } from "@zayn/shared";
@@ -198,7 +199,7 @@ export function CartPageClient({
 
         return {
           item,
-          displayName: server.name,
+          displayName: formatProductDisplayName(server.name),
           slug: server.slug,
           imageUrl: server.primary_image_url,
           focalX: server.primary_image_focal_x,
@@ -217,7 +218,7 @@ export function CartPageClient({
       if (current) {
         return {
           item,
-          displayName: item.name,
+          displayName: formatProductDisplayName(item.name),
           slug: item.slug,
           imageUrl: item.image_url,
           focalX: DEFAULT_FOCAL_X,
@@ -235,7 +236,7 @@ export function CartPageClient({
 
       return {
         item,
-          displayName: item.name,
+          displayName: formatProductDisplayName(item.name),
           slug: item.slug,
           imageUrl: item.image_url,
           focalX: DEFAULT_FOCAL_X,

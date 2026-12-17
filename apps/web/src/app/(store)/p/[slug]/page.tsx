@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type {
-  PublicContentBlock,
-  PublicProductDetail,
+import {
+  formatProductDisplayName,
+  type PublicContentBlock,
+  type PublicProductDetail,
 } from "@zayn/shared";
 import { formatCents } from "@/lib/money";
 import { getContentHome, getProduct, getSettings } from "@/lib/publicApi";
@@ -157,7 +158,10 @@ function breadcrumbJsonLd(product: PublicProductDetail): string {
       name: item.name,
       path: `/c/${item.slug}`,
     })),
-    { name: product.name, path: `/p/${product.slug}` },
+    {
+      name: formatProductDisplayName(product.name),
+      path: `/p/${product.slug}`,
+    },
   ];
 
   return safeJsonLd({
@@ -197,11 +201,12 @@ export async function generateMetadata({
   }
 
   const product = result.data;
+  const displayName = formatProductDisplayName(product.name);
   const firstImage = product.images[0]?.url ?? null;
-  const title = titleSegment(product.name);
+  const title = titleSegment(displayName);
   const description = fitDescription(
     [product.seo_description, product.description],
-    fallbackDescription(product.name, "product"),
+    fallbackDescription(displayName, "product"),
   );
 
   return buildPageMetadata({
@@ -209,7 +214,7 @@ export async function generateMetadata({
     description,
     path: `/p/${product.slug}`,
     image: firstImage,
-    imageAlt: product.name,
+    imageAlt: displayName,
     noindex: !settings.store_open,
   });
 }
@@ -248,6 +253,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const product = productResult.data;
+  const displayName = formatProductDisplayName(product.name);
   const storeName = settingsResult.data.store_name;
   const leadTimeText = settingsResult.data.lead_time_text.trim();
   const contentBlocks = contentResult.ok
@@ -286,7 +292,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const productJsonLd = safeJsonLd({
     "@context": "https://schema.org",
     "@type": "Product",
-    name: product.name,
+    name: displayName,
     ...(firstImage ? { image: [firstImage] } : {}),
     ...(product.description ? { description: product.description } : {}),
     sku: product.slug,
@@ -332,13 +338,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   <Link href={`/c/${item.slug}`} prefetch={false}>{item.name}</Link>
                 </li>
               ))}
-              <li aria-current="page">{product.name}</li>
+              <li aria-current="page">{displayName}</li>
             </ol>
           </nav>
 
           <div className="zf-pdp__layout">
             <ProductGallery
-              name={product.name}
+              name={displayName}
               images={product.images.map((image) => ({
                 id: image.id,
                 url: image.url,
@@ -360,10 +366,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
               ) : null}
 
               <div className="zf-pdp__title-row">
-                <h1 className="zf-pdp__title">{product.name}</h1>
+                <h1 className="zf-pdp__title">{displayName}</h1>
                 <WishlistHeart
                   productId={product.id}
-                  name={product.name}
+                  name={displayName}
                   className="zf-wishlist-heart--pdp"
                 />
               </div>

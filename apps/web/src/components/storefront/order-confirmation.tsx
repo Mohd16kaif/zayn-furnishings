@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { formatProductDisplayName } from "@zayn/shared";
 import { useCart } from "@/components/design/cart-provider";
 import {
   Skeleton,
@@ -259,7 +260,9 @@ export function OrderConfirmation({ initialOrder }: OrderConfirmationProps) {
                     className="zf-order__item"
                   >
                     <div>
-                      <p className="zf-order__item-name">{item.name}</p>
+                      <p className="zf-order__item-name">
+                        {formatProductDisplayName(item.name)}
+                      </p>
                       {item.sku ? (
                         <p className="zf-order__item-sku">{item.sku}</p>
                       ) : null}

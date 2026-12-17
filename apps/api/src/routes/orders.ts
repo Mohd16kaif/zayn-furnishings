@@ -7,6 +7,7 @@ import {
   calculateTaxCents,
   DELIVERY_STATE_RESTRICTION_MESSAGE,
   evaluateDiscountCode,
+  formatProductDisplayName,
   isDeliveryState,
   isUuidV4,
   MAX_ORDER_QTY,
@@ -1013,7 +1014,7 @@ ordersRouter.get(
           : null,
         items: items.map((item) => ({
           product_id: item.productId,
-          name: item.nameSnapshot,
+          name: formatProductDisplayName(item.nameSnapshot),
           sku: item.skuSnapshot,
           image_url: item.imageUrlSnapshot,
           unit_price_cents: item.unitPriceCents,

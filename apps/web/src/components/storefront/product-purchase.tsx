@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MAX_ORDER_QTY } from "@zayn/shared";
+import { formatProductDisplayName, MAX_ORDER_QTY } from "@zayn/shared";
 import { useCart } from "@/components/design/cart-provider";
 import {
   StorefrontToast,
@@ -26,6 +26,7 @@ export function ProductPurchase({
   const { add, items } = useCart();
   const { toast, showToast, dismissToast } = useStorefrontToast();
   const [quantity, setQuantity] = useState(1);
+  const displayName = formatProductDisplayName(product.name);
 
   const inCart =
     items.find((item) => item.productId === product.id)?.quantity ?? 0;
@@ -95,10 +96,10 @@ export function ProductPurchase({
           disabled={!availableToAdd}
           aria-label={
             !product.in_stock
-              ? `${product.name} is sold out`
+              ? `${displayName} is sold out`
               : atMax
                 ? "You already have all available pieces in your cart"
-                : `Add ${selectedQuantity} ${product.name} to cart`
+                : `Add ${selectedQuantity} ${displayName} to cart`
           }
         >
           {product.in_stock ? "Add to cart" : "Sold out"}

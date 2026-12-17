@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { formatProductDisplayName } from "@zayn/shared";
 import { SmartImage } from "@/components/design/smart-image";
 import { WishlistHeart } from "@/components/design/wishlist-heart";
 import { formatCents } from "@/lib/money";
@@ -79,6 +80,7 @@ export function ProductCard({
     setSecondaryRequested(true);
   }
 
+  const displayName = formatProductDisplayName(name);
   const onSale =
     salePriceLabel !== undefined ||
     (salePriceCents !== null && salePriceCents !== undefined);
@@ -90,7 +92,7 @@ export function ProductCard({
       <div className="zf-product__media">
         <SmartImage
           src={imageUrl ?? undefined}
-          alt={`${name} product photo`}
+          alt={`${displayName} product photo`}
           sizes={imageSizes}
           tone={tone}
           label="Product"
@@ -121,9 +123,9 @@ export function ProductCard({
       <div className="zf-product__body">
         {category ? <span className="zf-product__meta">{category}</span> : null}
         {headingLevel === 2 ? (
-          <h2 className="zf-product__name">{name}</h2>
+          <h2 className="zf-product__name">{displayName}</h2>
         ) : (
-          <h3 className="zf-product__name">{name}</h3>
+          <h3 className="zf-product__name">{displayName}</h3>
         )}
         {description ? (
           <p className="zf-product__description">{description}</p>
@@ -152,7 +154,7 @@ export function ProductCard({
   const heart = (
     <WishlistHeart
       productId={product.id}
-      name={name}
+      name={displayName}
       className="zf-wishlist-heart--card"
     />
   );

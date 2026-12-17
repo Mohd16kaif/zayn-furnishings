@@ -19,6 +19,7 @@ export * from "./adminDashboard";
 export * from "./deliveryEmails";
 export * from "./productImport";
 export * from "./flexibleImport";
+export * from "./productDisplayName";
 
 export const PUBLIC_BRAND_NAME = "K&M Furniture Gallery";
 export const API_NAME = "zayn-furnishings-api";

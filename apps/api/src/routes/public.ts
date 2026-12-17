@@ -25,6 +25,7 @@ import type { PublicDeliveryCheck } from "@zayn/shared";
 import {
   deliveryRestrictionForZip,
   evaluateDiscountCode,
+  formatProductDisplayName,
   isAnnouncementBarActive,
   maxOrderQty,
   maxPurchasableQty,
@@ -681,21 +682,22 @@ publicRouter.get(
 
     try {
       const term = `%${escapeLikePattern(parsed.data.q)}%`;
-
-      const productRows = await db!
+      const query = parsed.data.q.toLowerCase();
+      const activeProductRows = await db!
         .select({ product: products })
         .from(products)
-        .where(
-          and(
-            eq(products.status, "active"),
-            or(
-              ilike(products.name, term),
-              ilike(products.sku, term),
-            ),
-          ),
+        .where(eq(products.status, "active"))
+        .orderBy(asc(products.name));
+      const productRows = activeProductRows
+        .filter(
+          (row) =>
+            row.product.name.toLowerCase().includes(query) ||
+            (row.product.sku ?? "").toLowerCase().includes(query) ||
+            formatProductDisplayName(row.product.name)
+              .toLowerCase()
+              .includes(query),
         )
-        .orderBy(asc(products.name))
-        .limit(6);
+        .slice(0, 6);
 
       const images = await primaryImagesByProduct(
         db!,
@@ -824,16 +826,33 @@ publicRouter.get(
       }
 
       if (q) {
-        const term = `%${escapeLikePattern(q)}%`;
-        const searchCondition = or(
-          ilike(products.name, term),
-          ilike(products.description, term),
-          ilike(products.sku, term),
-        );
+        const query = q.toLowerCase();
+        const searchableRows = await db!
+          .select({
+            id: products.id,
+            name: products.name,
+            description: products.description,
+            sku: products.sku,
+          })
+          .from(products)
+          .where(eq(products.status, "active"));
+        const matchedIds = searchableRows
+          .filter(
+            (row) =>
+              row.name.toLowerCase().includes(query) ||
+              (row.description ?? "").toLowerCase().includes(query) ||
+              (row.sku ?? "").toLowerCase().includes(query) ||
+              formatProductDisplayName(row.name)
+                .toLowerCase()
+                .includes(query),
+          )
+          .map((row) => row.id);
 
-        if (searchCondition) {
-          conditions.push(searchCondition);
-        }
+        conditions.push(
+          matchedIds.length > 0
+            ? inArray(products.id, matchedIds)
+            : sql`false`,
+        );
       }
 
       const effectivePrice = sql<number>`coalesce(${products.salePriceCents}, ${products.priceCents})`;

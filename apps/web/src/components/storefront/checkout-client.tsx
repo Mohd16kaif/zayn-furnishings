@@ -13,6 +13,7 @@ import {
 import { loadStripe } from "@stripe/stripe-js";
 import {
   deliveryRestrictionForZip,
+  formatProductDisplayName,
   zipMatchesState,
   type PublicDeliveryCheck,
 } from "@zayn/shared";
@@ -324,8 +325,10 @@ export function CheckoutClient({
 
         return !server || !server.in_stock;
       })
-      .map(
-        (item) => validatedById.get(item.productId)?.name ?? item.name,
+      .map((item) =>
+        formatProductDisplayName(
+          validatedById.get(item.productId)?.name ?? item.name,
+        ),
       );
   }, [items, cartValidation, validatedById]);
 
@@ -341,7 +344,7 @@ export function CheckoutClient({
 
         return {
           productId: item.productId,
-          name: server?.name ?? item.name,
+          name: formatProductDisplayName(server?.name ?? item.name),
           quantity: item.quantity,
           lineTotalCents: server
             ? server.effective_price_cents * item.quantity

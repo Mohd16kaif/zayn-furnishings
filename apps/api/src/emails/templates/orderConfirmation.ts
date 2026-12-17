@@ -1,3 +1,4 @@
+import { formatProductDisplayName } from "@zayn/shared";
 import { escapeHtml, safeHeader } from "./escape";
 import { formatEmailMoney } from "./format";
 import {
@@ -67,7 +68,7 @@ export function renderOrderConfirmation(
     .map(
       (item) => `<tr>
         <td style="padding:10px 0;border-bottom:1px solid ${BORDER};color:${INK};">
-          ${escapeHtml(item.name)}
+          ${escapeHtml(formatProductDisplayName(item.name))}
         </td>
         <td style="padding:10px 8px;border-bottom:1px solid ${BORDER};color:${MUTED};text-align:center;white-space:nowrap;">
           ${escapeHtml(item.quantity)}
@@ -154,7 +155,7 @@ export function renderOrderConfirmation(
   const textItems = data.items
     .map(
       (item) =>
-        `- ${item.name} x ${item.quantity} — ${formatEmailMoney(
+        `- ${formatProductDisplayName(item.name)} x ${item.quantity} — ${formatEmailMoney(
           item.lineTotalCents,
         )}`,
     )
