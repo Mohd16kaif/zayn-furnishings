@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
-import type {
-  PublicCategoryNode,
-  PublicContentBlock,
-  PublicProductCard,
+import {
+  formatProductDisplayName,
+  type PublicCategoryNode,
+  type PublicContentBlock,
+  type PublicProductCard,
 } from "@zayn/shared";
 import {
   getCategories,
@@ -22,6 +23,12 @@ import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { availableHomeImage } from "@/lib/homeImages";
 import { Hero, type HeroSlide } from "@/components/storefront/hero";
+import {
+  HeroEnhancement,
+  HeroEnhancementScripts,
+} from "@/components/storefront/hero-enhancement";
+import type { Hero3DProduct } from "@/components/storefront/hero-3d-types";
+import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 import { TrustStrip, type TrustItem } from "@/components/storefront/trust-strip";
 import { Rooms, type RoomTile } from "@/components/storefront/rooms";
 import {
@@ -467,6 +474,34 @@ export default async function HomePage() {
     return null;
   }
 
+  const hero3dProducts: Hero3DProduct[] = [];
+  const hero3dSeen = new Set<string>();
+
+  for (const product of [...featuredItems, ...newArrivalItems]) {
+    if (hero3dProducts.length >= 7) {
+      break;
+    }
+
+    if (!product.primary_image_url || hero3dSeen.has(product.slug)) {
+      continue;
+    }
+
+    const src = resolveMediaImageSrc(product.primary_image_url);
+
+    if (!src || !src.startsWith("/")) {
+      continue;
+    }
+
+    hero3dSeen.add(product.slug);
+    hero3dProducts.push({
+      slug: product.slug,
+      name: formatProductDisplayName(product.name),
+      imageUrl: `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`,
+      width: 640,
+      height: 480,
+    });
+  }
+
   return (
     <>
       <script
@@ -484,11 +519,19 @@ export default async function HomePage() {
         />
       ) : null}
       <IntroOverlay />
+      <HeroEnhancementScripts products={hero3dProducts} />
 
       <MotionProvider>
         <div className="zf-home">
         {heroSlides.length > 0 ? (
-          <Hero slides={heroSlides} />
+          hero3dProducts.length >= 4 ? (
+            <div className="zf-hero-stage">
+              <Hero slides={heroSlides} />
+              <HeroEnhancement products={hero3dProducts} />
+            </div>
+          ) : (
+            <Hero slides={heroSlides} />
+          )
         ) : (
           <section className="zf-hero" aria-labelledby="home-title">
             <div className="zf-container zf-hero__inner">
