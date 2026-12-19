@@ -12,20 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    "public/hero-3d.js",
   ]),
-  {
-    files: [
-      "src/components/storefront/hero-3d/**/*.{ts,tsx}",
-      "src/components/storefront/hero-enhancement.tsx",
-    ],
-    rules: {
-      "@next/next/no-img-element": "off",
-      "@next/next/no-location-assign-relative-destination": "off",
-      "react-hooks/exhaustive-deps": "off",
-      "react-hooks/immutability": "off",
-    },
-  },
 ]);
 
 export default eslintConfig;
