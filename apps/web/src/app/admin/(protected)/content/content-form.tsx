@@ -400,7 +400,9 @@ export function ContentForm({
                 aria-invalid={Boolean(fieldErrors.button_text)}
               />
               <p className={helpClass}>
-                Shown only when a link is also chosen.
+                {isHero
+                  ? "Hero buttons are no longer shown on the storefront. Existing stored values are kept."
+                  : "Shown only when a link is also chosen."}
               </p>
               {fieldErrors.button_text ? (
                 <p role="alert" className="mt-1 text-xs text-red-700">

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -13,7 +12,6 @@ import {
   PHONE_START_COOLDOWN_SECONDS,
 } from "@zayn/shared";
 import type { SessionCustomer } from "@/lib/customer";
-import { BRAND } from "@/config/brand";
 import { focusFieldById } from "@/lib/formErrors";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { useCustomer } from "@/components/design/customer-provider";
@@ -22,9 +20,6 @@ import { FormErrorSummary } from "./form-error-summary";
 type SignInProps = {
   onSignedIn?: (customer: SessionCustomer) => void;
   heading?: string;
-  showSmsOptIn?: boolean;
-  smsOptIn?: boolean;
-  onSmsOptInChange?: (checked: boolean) => void;
 };
 
 const RESEND_SECONDS = PHONE_START_COOLDOWN_SECONDS;
@@ -55,9 +50,6 @@ function errorFor(status: number, message: string | null): string {
 export function SignIn({
   onSignedIn,
   heading = "Sign in",
-  showSmsOptIn = false,
-  smsOptIn = false,
-  onSmsOptInChange,
 }: SignInProps) {
   const router = useRouter();
   const { setCustomer } = useCustomer();
@@ -347,28 +339,6 @@ export function SignIn({
               We will text you a 6-digit code.
             </p>
           </div>
-
-          {showSmsOptIn ? (
-            <div className="zf-checkbox">
-              <input
-                id="signin-sms-opt-in"
-                name="sms_opt_in"
-                type="checkbox"
-                checked={smsOptIn}
-                disabled={busy}
-                onChange={(event) => {
-                  onSmsOptInChange?.(event.target.checked);
-                }}
-              />
-              <label htmlFor="signin-sms-opt-in">
-                Text me occasional offers and updates from {BRAND.name}. Consent
-                is not a condition of purchase. Message and data rates
-                may apply. Reply STOP to opt out. See our{" "}
-                <Link href="/terms">Terms</Link> and{" "}
-                <Link href="/privacy">Privacy Policy</Link>.
-              </label>
-            </div>
-          ) : null}
 
           <div className="zf-form__feedback" aria-live="polite">
             {errorField === null && error ? (

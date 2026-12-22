@@ -284,8 +284,6 @@ export default async function HomePage() {
       image: block.image_url,
       focalX: block.focal_x,
       focalY: block.focal_y,
-      buttonText: block.button_text,
-      buttonLink: block.link_url,
     }));
 
   const freeDeliveryThresholdCents =

@@ -11,10 +11,6 @@ export type HeroSlide = {
   title: string;
   subtitle?: string | null;
   eyebrow?: string | null;
-  buttonText?: string | null;
-  buttonLink?: string | null;
-  secondaryText?: string | null;
-  secondaryLink?: string | null;
   image?: string | null;
   focalX?: number;
   focalY?: number;
@@ -38,19 +34,6 @@ function HeroCopy({ slide, index }: { slide: HeroSlide; index: number }) {
         <TextReveal key={index} text={slide.title} />
       </h1>
       {slide.subtitle ? <p className="zf-hero__sub">{slide.subtitle}</p> : null}
-      {slide.buttonText && slide.buttonLink ? (
-        <div className="zf-hero__actions">
-          <a className="zf-btn zf-btn--primary" href={slide.buttonLink}>
-            {slide.buttonText}
-            <ArrowRightIcon aria-hidden="true" />
-          </a>
-          {slide.secondaryText && slide.secondaryLink ? (
-            <a className="zf-btn zf-btn--ghost" href={slide.secondaryLink}>
-              {slide.secondaryText}
-            </a>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }

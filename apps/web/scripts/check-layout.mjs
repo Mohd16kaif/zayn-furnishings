@@ -837,8 +837,8 @@ async function main() {
     );
   }
 
-  // Home page: the hero title and its primary button must be above the fold
-  // at 1366x768. A store with no hero content has no button, so that case is
+  // Home page: the hero title must be above the fold at 1366x768 and the
+  // hero must not render a CTA button. A store with no hero content is
   // reported as skipped rather than a false failure.
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto(`${BASE_URL}/`, {
@@ -870,28 +870,28 @@ async function main() {
     return {
       viewportHeight: window.innerHeight,
       title: measure(".zf-hero__title"),
-      button: measure(".zf-hero__actions .zf-btn"),
+      ctaCount: document.querySelectorAll(".zf-hero__actions .zf-btn").length,
     };
   });
 
-  if (homeFirstScreen.button) {
+  if (homeFirstScreen.title) {
     const heroPass =
-      homeFirstScreen.title?.inFirstScreen === true &&
-      homeFirstScreen.button.inFirstScreen === true;
+      homeFirstScreen.title.inFirstScreen === true &&
+      homeFirstScreen.ctaCount === 0;
 
     if (heroPass) {
       console.log(
-        `  PASS home hero title and button are above the fold at 1366x768: ${JSON.stringify(homeFirstScreen)}`,
+        `  PASS home hero title is above the fold at 1366x768 with no hero CTA button: ${JSON.stringify(homeFirstScreen)}`,
       );
     } else {
       failures += 1;
       console.log(
-        `  home hero title or button is below the fold at 1366x768: ${JSON.stringify(homeFirstScreen)}`,
+        `  home hero title is below the fold or renders a CTA button at 1366x768: ${JSON.stringify(homeFirstScreen)}`,
       );
     }
   } else {
     console.log(
-      "  SKIP home hero check (no hero button on this database).",
+      "  SKIP home hero check (no hero on this database).",
     );
   }
 

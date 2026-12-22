@@ -118,7 +118,7 @@ const createOrderSchema = z
       ),
     shipping_address: shippingAddressSchema,
     discount_code: z.string().trim().min(1).max(64).optional(),
-    sms_opt_in: z.boolean().default(false),
+    sms_opt_in: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.shipping_address.zip !== value.zip) {
@@ -642,12 +642,6 @@ ordersRouter.post(
             .set({
               email: input.email,
               name: existingCustomer.name || address.name,
-              ...(input.sms_opt_in
-                ? {
-                    smsOptIn: true,
-                    smsOptInAt: new Date(),
-                  }
-                : {}),
               updatedAt: new Date(),
             })
             .where(eq(customers.id, existingCustomer.id))

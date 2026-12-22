@@ -17,7 +17,6 @@ import {
   zipMatchesState,
   type PublicDeliveryCheck,
 } from "@zayn/shared";
-import { BRAND } from "@/config/brand";
 import { useCart } from "@/components/design/cart-provider";
 import { useCustomer } from "@/components/design/customer-provider";
 import { focusFieldById } from "@/lib/formErrors";
@@ -120,8 +119,6 @@ export function CheckoutClient({
   const [retryCount, setRetryCount] = useState(0);
 
   const [email, setEmail] = useState(customer?.email ?? "");
-  const [smsOptIn, setSmsOptIn] = useState(false);
-  const [smsChoiceMade, setSmsChoiceMade] = useState(false);
   const [address, setAddress] = useState<AddressFields>({
     ...EMPTY_ADDRESS,
     name: customer?.name ?? "",
@@ -682,7 +679,6 @@ export function CheckoutClient({
       ...(appliedDiscount
         ? { discount_code: appliedDiscount.code }
         : {}),
-      sms_opt_in: smsOptIn,
     };
 
     let idempotencyKey: string;
@@ -991,12 +987,6 @@ export function CheckoutClient({
               ) : (
                 <SignIn
                   heading="Sign in to check out"
-                  showSmsOptIn={!smsChoiceMade}
-                  smsOptIn={smsOptIn}
-                  onSmsOptInChange={(checked) => {
-                    setSmsOptIn(checked);
-                    setSmsChoiceMade(true);
-                  }}
                   onSignedIn={(signedInCustomer) => {
                     setContactError("");
                     if (signedInCustomer.email) {
@@ -1056,28 +1046,6 @@ export function CheckoutClient({
                   Your receipt will be sent here.
                 </p>
               </div>
-
-              {customer && !smsChoiceMade ? (
-                <div className="zf-checkbox">
-                  <input
-                    id="checkout-sms-opt-in"
-                    name="sms_opt_in"
-                    type="checkbox"
-                    checked={smsOptIn}
-                    onChange={(event) => {
-                      setSmsOptIn(event.target.checked);
-                      setSmsChoiceMade(true);
-                    }}
-                  />
-                  <label htmlFor="checkout-sms-opt-in">
-                    Text me occasional offers and updates from {BRAND.name}.
-                    Consent is not a condition of purchase.
-                    Message and data rates may apply. Reply STOP to opt out.
-                    See our <Link href="/terms">Terms</Link> and{" "}
-                    <Link href="/privacy">Privacy Policy</Link>.
-                  </label>
-                </div>
-              ) : null}
 
               <div className="zf-form__feedback" aria-live="polite">
                 {contactError ? (

@@ -2028,31 +2028,6 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   text-shadow: 0 1px 2px rgba(20, 13, 8, 0.6);
 }
 
-.zf-hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 0;
-}
-
-.zf-hero .zf-btn--primary {
-  background: linear-gradient(135deg, #b8893b 0%, #e2c281 45%, #b8893b 100%);
-}
-
-.zf-hero .zf-btn--ghost {
-  border-color: rgba(251, 246, 237, 0.4);
-  color: #fbf6ed;
-}
-
-.zf-hero .zf-btn--ghost::before {
-  background: #fbf6ed;
-}
-
-.zf-hero .zf-btn--ghost:hover {
-  color: #22150b;
-  border-color: #fbf6ed;
-}
-
 .zf-scroll-cue {
   position: absolute;
   left: 50%;
@@ -3519,15 +3494,6 @@ html.lenis body {
 
   .zf-hero__inner {
     padding-block: 96px 88px;
-  }
-
-  .zf-hero__actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .zf-hero__actions .zf-btn {
-    width: 100%;
   }
 
   .zf-room__content {
