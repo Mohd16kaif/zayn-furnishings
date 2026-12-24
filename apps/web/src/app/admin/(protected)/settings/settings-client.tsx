@@ -26,9 +26,64 @@ import {
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 
 const inputClass =
-  "mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 disabled:bg-stone-100 disabled:text-stone-500";
+  "mt-1 block w-full scroll-mb-24 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:bg-stone-100 disabled:text-stone-500";
 
+const labelClass = "block text-sm font-medium text-stone-800";
 const helpClass = "mt-1 text-xs leading-5 text-stone-500";
+const errorClass = "mt-1 text-xs font-medium text-red-700";
+const sectionClass =
+  "min-w-0 rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5";
+const sectionHeadingClass = "text-base font-semibold text-stone-900";
+const switchClass =
+  "relative h-6 w-11 shrink-0 rounded-full bg-stone-300 transition peer-checked:bg-stone-900 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5 peer-disabled:cursor-not-allowed peer-disabled:opacity-50";
+
+type SaveStatus = "idle" | "saved" | "error";
+
+function ToggleRow({
+  id,
+  label,
+  help,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  help?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const helpId = help ? `${id}-help` : undefined;
+
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <label htmlFor={id} className={labelClass}>
+          {label}
+        </label>
+        {help ? (
+          <p id={helpId} className={helpClass}>
+            {help}
+          </p>
+        ) : null}
+      </div>
+      <label className="zf-switch relative mt-1 inline-flex shrink-0 cursor-pointer items-center">
+        <input
+          id={id}
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          disabled={disabled}
+          className="zf-switch-input peer"
+          aria-describedby={helpId}
+        />
+        <span aria-hidden="true" className={switchClass} />
+      </label>
+    </div>
+  );
+}
 
 export function SettingsClient() {
   const [settings, setSettings] = useState<AdminStoreSettings | null>(null);
@@ -39,6 +94,8 @@ export function SettingsClient() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [saveMessage, setSaveMessage] = useState("");
   const { toasts, showToast, dismissToast } = useAdminToast();
 
   const [storeName, setStoreName] = useState("");
@@ -81,6 +138,8 @@ export function SettingsClient() {
 
       applySettings(settingsData);
       setRole(me.role);
+      setSaveStatus("idle");
+      setSaveMessage("");
       setStatus("ready");
     } catch (loadError) {
       setError(
@@ -112,6 +171,28 @@ export function SettingsClient() {
 
   const isStaff = role === "staff";
 
+  const dirty =
+    status === "ready" &&
+    settings !== null &&
+    (storeName !== settings.store_name ||
+      phone !== settings.phone ||
+      email !== settings.email ||
+      leadTimeText !== settings.lead_time_text ||
+      (noFreeDelivery
+        ? settings.free_delivery_threshold_cents !== null
+        : thresholdDollars !==
+          centsToDollarsInput(settings.free_delivery_threshold_cents)) ||
+      showFinancing !== settings.show_financing ||
+      taxEnabled !== settings.tax_enabled ||
+      storeOpen !== settings.store_open);
+
+  function markEdited() {
+    if (saveStatus !== "idle") {
+      setSaveStatus("idle");
+      setSaveMessage("");
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -125,6 +206,8 @@ export function SettingsClient() {
 
     setSaving(true);
     setFieldErrors({});
+    setSaveStatus("idle");
+    setSaveMessage("");
 
     let thresholdCents: number | null = null;
 
@@ -136,6 +219,8 @@ export function SettingsClient() {
           free_delivery_threshold_cents:
             "Enter a dollar amount, or choose No free delivery.",
         });
+        setSaveStatus("error");
+        setSaveMessage("Please fix the highlighted fields.");
         showToast("error", "Please fix the highlighted fields.");
         inFlight.end();
         setSaving(false);
@@ -162,6 +247,8 @@ export function SettingsClient() {
       );
 
       applySettings(updated);
+      setSaveStatus("saved");
+      setSaveMessage("");
       await revalidateStorefront();
       showToast("success", "Settings saved.");
     } catch (saveError) {
@@ -172,6 +259,13 @@ export function SettingsClient() {
       if (saveError instanceof AdminApiError) {
         setFieldErrors(saveError.fields ?? {});
       }
+
+      setSaveStatus("error");
+      setSaveMessage(
+        hasFieldErrors
+          ? "Please fix the highlighted fields."
+          : "Could not save. Please try again.",
+      );
 
       showToast(
         "error",
@@ -207,6 +301,8 @@ export function SettingsClient() {
 
       setSettings(updated);
       setStoreOpen(updated.store_open);
+      setSaveStatus("saved");
+      setSaveMessage("");
       await revalidateStorefront();
       showToast(
         "success",
@@ -215,6 +311,8 @@ export function SettingsClient() {
           : "The store is now closed.",
       );
     } catch (saveError) {
+      setSaveStatus("error");
+      setSaveMessage("Could not change the store status. Please try again.");
       showToast(
         "error",
         `Could not change the store status: ${
@@ -230,8 +328,25 @@ export function SettingsClient() {
     }
   }
 
+  let footerStatus = "All changes saved";
+  let footerStatusClass = "text-stone-500";
+
+  if (saving) {
+    footerStatus = "Saving...";
+    footerStatusClass = "text-stone-600";
+  } else if (saveStatus === "error") {
+    footerStatus = saveMessage || "Could not save. Please try again.";
+    footerStatusClass = "text-red-700";
+  } else if (dirty) {
+    footerStatus = "Unsaved changes";
+    footerStatusClass = "text-stone-700";
+  } else if (saveStatus === "saved") {
+    footerStatus = "Saved";
+    footerStatusClass = "text-green-700";
+  }
+
   return (
-    <div data-settings-content>
+    <div data-settings-content className="mx-auto w-full min-w-0 max-w-[760px]">
       <p className="text-sm font-medium uppercase tracking-[0.2em] text-stone-400">
         Store
       </p>
@@ -265,7 +380,7 @@ export function SettingsClient() {
           <button
             type="button"
             onClick={() => void load()}
-            className="mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+            className="mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
           >
             Try again
           </button>
@@ -273,299 +388,299 @@ export function SettingsClient() {
       ) : null}
 
       {status === "ready" && settings ? (
-        <form onSubmit={handleSubmit} noValidate className="mt-6">
-          <div className="grid items-start gap-6 xl:grid-cols-2">
-            <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-stone-900">
-                Store details
-              </h2>
-          <div>
-            <label
-              htmlFor="settings-store-name"
-              className="block text-sm font-medium text-stone-800"
+        <form onSubmit={handleSubmit} noValidate className="mt-6 min-w-0">
+          <div className="min-w-0 space-y-4">
+            <section
+              aria-labelledby="settings-status-heading"
+              className={sectionClass}
             >
-              Store name
-            </label>
-            <input
-              id="settings-store-name"
-              value={storeName}
-              onChange={(event) => setStoreName(event.target.value)}
-              className={inputClass}
-              disabled={isStaff}
-              aria-invalid={Boolean(fieldErrors.store_name)}
-            />
-            {fieldErrors.store_name ? (
-              <p role="alert" className="mt-1 text-xs text-red-700">
-                {fieldErrors.store_name}
-              </p>
-            ) : (
-              <p className={helpClass}>Shown in the storefront header.</p>
-            )}
-          </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2
+                  id="settings-status-heading"
+                  className={sectionHeadingClass}
+                >
+                  Store status
+                </h2>
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
+                    storeOpen
+                      ? "border-green-200 bg-green-50 text-green-800"
+                      : "border-stone-300 bg-stone-100 text-stone-700"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${
+                      storeOpen ? "bg-green-600" : "bg-stone-500"
+                    }`}
+                  />
+                  {storeOpen ? "Open" : "Closed"}
+                </span>
+              </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="settings-phone"
-                className="block text-sm font-medium text-stone-800"
-              >
-                Public phone
-              </label>
-              <input
-                id="settings-phone"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                className={inputClass}
-                disabled={isStaff}
-                aria-invalid={Boolean(fieldErrors.phone)}
-              />
-              {fieldErrors.phone ? (
-                <p role="alert" className="mt-1 text-xs text-red-700">
-                  {fieldErrors.phone}
-                </p>
-              ) : (
-                <p className={helpClass}>
-                  Digits, spaces, +, ( ) or - only. Leave blank to hide.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="settings-email"
-                className="block text-sm font-medium text-stone-800"
-              >
-                Public email
-              </label>
-              <input
-                id="settings-email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className={inputClass}
-                disabled={isStaff}
-                aria-invalid={Boolean(fieldErrors.email)}
-              />
-              {fieldErrors.email ? (
-                <p role="alert" className="mt-1 text-xs text-red-700">
-                  {fieldErrors.email}
-                </p>
-              ) : (
-                <p className={helpClass}>Leave blank to hide.</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="settings-lead-time"
-              className="block text-sm font-medium text-stone-800"
-            >
-              Delivery time message
-            </label>
-            <input
-              id="settings-lead-time"
-              value={leadTimeText}
-              onChange={(event) => setLeadTimeText(event.target.value)}
-              className={inputClass}
-              maxLength={120}
-              disabled={isStaff}
-              aria-invalid={Boolean(fieldErrors.lead_time_text)}
-              placeholder=""
-            />
-            <p className={helpClass} aria-live="polite">
-              {leadTimeText.length}/120 characters
-            </p>
-            <p className={helpClass}>
-              Shown to customers. Write exactly what you can promise.
-            </p>
-            {fieldErrors.lead_time_text ? (
-              <p role="alert" className="mt-1 text-xs text-red-700">
-                {fieldErrors.lead_time_text}
-              </p>
-            ) : null}
-          </div>
+              <div className="mt-4">
+                <ToggleRow
+                  id="settings-store-open"
+                  label="Open the store to customers"
+                  help="When this is off, visitors see a Coming soon page, checkout is disabled and search engines are told not to list the site. You can still use the admin."
+                  checked={storeOpen}
+                  disabled={isStaff || storeOpenSaving}
+                  onChange={(checked) => {
+                    if (checked) {
+                      setConfirmOpenStore(true);
+                    } else {
+                      void persistStoreOpen(false);
+                    }
+                  }}
+                />
+              </div>
             </section>
 
-            <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-stone-900">
-                Delivery pricing
+            <section
+              aria-labelledby="settings-details-heading"
+              className={sectionClass}
+            >
+              <h2
+                id="settings-details-heading"
+                className={sectionHeadingClass}
+              >
+                Store details
               </h2>
-          <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
-            <p className="text-sm font-medium text-stone-800">
-              Free delivery
-            </p>
-            <p className={helpClass}>
-              Customers get free delivery when their cart reaches this
-              amount. This is a dollar amount, not cents.
-            </p>
 
-            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="w-full sm:max-w-xs">
-                <label
-                  htmlFor="settings-threshold"
-                  className="block text-sm font-medium text-stone-800"
-                >
-                  Free delivery threshold
-                </label>
-                <div className="relative mt-1">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-stone-500">
-                    $
-                  </span>
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label
+                    htmlFor="settings-store-name"
+                    className={labelClass}
+                  >
+                    Store name
+                  </label>
                   <input
-                    id="settings-threshold"
-                    inputMode="decimal"
-                    value={thresholdDollars}
-                    onChange={(event) =>
-                      setThresholdDollars(event.target.value)
-                    }
-                    className={`${inputClass} mt-0 pl-7`}
-                    disabled={isStaff || noFreeDelivery}
-                    placeholder="1999"
-                    aria-invalid={Boolean(
-                      fieldErrors.free_delivery_threshold_cents,
-                    )}
+                    id="settings-store-name"
+                    value={storeName}
+                    onChange={(event) => {
+                      markEdited();
+                      setStoreName(event.target.value);
+                    }}
+                    className={inputClass}
+                    disabled={isStaff}
+                    aria-invalid={Boolean(fieldErrors.store_name)}
+                  />
+                  {fieldErrors.store_name ? (
+                    <p role="alert" className={errorClass}>
+                      {fieldErrors.store_name}
+                    </p>
+                  ) : (
+                    <p className={helpClass}>Shown in the storefront header.</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="settings-phone" className={labelClass}>
+                    Public phone
+                  </label>
+                  <input
+                    id="settings-phone"
+                    value={phone}
+                    onChange={(event) => {
+                      markEdited();
+                      setPhone(event.target.value);
+                    }}
+                    className={inputClass}
+                    disabled={isStaff}
+                    aria-invalid={Boolean(fieldErrors.phone)}
+                  />
+                  {fieldErrors.phone ? (
+                    <p role="alert" className={errorClass}>
+                      {fieldErrors.phone}
+                    </p>
+                  ) : (
+                    <p className={helpClass}>
+                      Digits, spaces, +, ( ) or - only. Leave blank to hide.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="settings-email" className={labelClass}>
+                    Public email
+                  </label>
+                  <input
+                    id="settings-email"
+                    type="email"
+                    value={email}
+                    onChange={(event) => {
+                      markEdited();
+                      setEmail(event.target.value);
+                    }}
+                    className={inputClass}
+                    disabled={isStaff}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                  />
+                  {fieldErrors.email ? (
+                    <p role="alert" className={errorClass}>
+                      {fieldErrors.email}
+                    </p>
+                  ) : (
+                    <p className={helpClass}>Leave blank to hide.</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="settings-lead-time"
+                    className={labelClass}
+                  >
+                    Delivery time message
+                  </label>
+                  <input
+                    id="settings-lead-time"
+                    value={leadTimeText}
+                    onChange={(event) => {
+                      markEdited();
+                      setLeadTimeText(event.target.value);
+                    }}
+                    className={inputClass}
+                    maxLength={120}
+                    disabled={isStaff}
+                    aria-invalid={Boolean(fieldErrors.lead_time_text)}
+                  />
+                  <p className={helpClass} aria-live="polite">
+                    {leadTimeText.length}/120 characters
+                  </p>
+                  <p className={helpClass}>
+                    Shown to customers. Write exactly what you can promise.
+                  </p>
+                  {fieldErrors.lead_time_text ? (
+                    <p role="alert" className={errorClass}>
+                      {fieldErrors.lead_time_text}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="settings-delivery-heading"
+              className={sectionClass}
+            >
+              <h2
+                id="settings-delivery-heading"
+                className={sectionHeadingClass}
+              >
+                Delivery
+              </h2>
+
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label
+                    htmlFor="settings-threshold"
+                    className={labelClass}
+                  >
+                    Free delivery threshold
+                  </label>
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-stone-500">
+                      $
+                    </span>
+                    <input
+                      id="settings-threshold"
+                      inputMode="decimal"
+                      value={thresholdDollars}
+                      onChange={(event) => {
+                        markEdited();
+                        setThresholdDollars(event.target.value);
+                      }}
+                      className={`${inputClass} mt-0 pl-7`}
+                      disabled={isStaff || noFreeDelivery}
+                      placeholder="1999"
+                      aria-invalid={Boolean(
+                        fieldErrors.free_delivery_threshold_cents,
+                      )}
+                    />
+                  </div>
+                  <p className={helpClass}>
+                    Customers get free delivery when their cart reaches this
+                    amount. This is a dollar amount, not cents.
+                  </p>
+                  {fieldErrors.free_delivery_threshold_cents ? (
+                    <p role="alert" className={errorClass}>
+                      {fieldErrors.free_delivery_threshold_cents}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="border-t border-stone-100 pt-4">
+                  <ToggleRow
+                    id="settings-no-free-delivery"
+                    label="No free delivery"
+                    checked={noFreeDelivery}
+                    disabled={isStaff}
+                    onChange={(checked) => {
+                      markEdited();
+                      setNoFreeDelivery(checked);
+                    }}
                   />
                 </div>
               </div>
-
-              <label className="flex items-center gap-2 text-sm text-stone-700">
-                <input
-                  type="checkbox"
-                  checked={noFreeDelivery}
-                  onChange={(event) =>
-                    setNoFreeDelivery(event.target.checked)
-                  }
-                  disabled={isStaff}
-                  className="h-4 w-4 rounded border-stone-300"
-                />
-                No free delivery
-              </label>
-            </div>
-            {fieldErrors.free_delivery_threshold_cents ? (
-              <p role="alert" className="mt-2 text-xs text-red-700">
-                {fieldErrors.free_delivery_threshold_cents}
-              </p>
-            ) : null}
-          </div>
             </section>
 
-            <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-stone-900">
-                Store status
+            <section
+              aria-labelledby="settings-payments-heading"
+              className={sectionClass}
+            >
+              <h2
+                id="settings-payments-heading"
+                className={sectionHeadingClass}
+              >
+                Payments and tax
               </h2>
-          <div className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
-            <div>
-              <label
-                htmlFor="settings-store-open"
-                className="text-sm font-medium text-stone-800"
-              >
-                Open the store to customers
-              </label>
-              <p id="settings-store-open-help" className={helpClass}>
-                When this is off, visitors see a Coming soon page, checkout
-                is disabled and search engines are told not to list the
-                site. You can still use the admin.
-              </p>
-            </div>
-            <label className="relative mt-1 inline-flex cursor-pointer items-center">
-              <input
-                id="settings-store-open"
-                type="checkbox"
-                role="switch"
-                checked={storeOpen}
-                onChange={(event) => {
-                  if (event.target.checked) {
-                    setConfirmOpenStore(true);
-                  } else {
-                    void persistStoreOpen(false);
-                  }
-                }}
-                disabled={isStaff || storeOpenSaving}
-                className="peer sr-only"
-                aria-label="Open the store to customers"
-                aria-describedby="settings-store-open-help"
-              />
-              <span
-                aria-hidden="true"
-                className="relative h-6 w-11 rounded-full bg-stone-300 transition peer-checked:bg-stone-900 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-              />
-            </label>
-          </div>
 
-          <div className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
-            <div>
-              <label
-                htmlFor="settings-financing"
-                className="text-sm font-medium text-stone-800"
-              >
-                Show financing options
-              </label>
-              <p className={helpClass}>
-                Keep off until financing is set up.
-              </p>
-            </div>
-            <label className="relative mt-1 inline-flex cursor-pointer items-center">
-              <input
-                id="settings-financing"
-                type="checkbox"
-                role="switch"
-                checked={showFinancing}
-                onChange={(event) =>
-                  setShowFinancing(event.target.checked)
-                }
-                disabled={isStaff}
-                className="peer sr-only"
-                aria-label="Show financing options"
-              />
-              <span
-                aria-hidden="true"
-                className="relative h-6 w-11 rounded-full bg-stone-300 transition peer-checked:bg-stone-900 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-              />
-            </label>
-          </div>
+              <div className="mt-4 space-y-4">
+                <ToggleRow
+                  id="settings-financing"
+                  label="Show financing options"
+                  help="Keep off until financing is set up."
+                  checked={showFinancing}
+                  disabled={isStaff}
+                  onChange={(checked) => {
+                    markEdited();
+                    setShowFinancing(checked);
+                  }}
+                />
 
-          <div className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
-            <div>
-              <label
-                htmlFor="settings-tax-enabled"
-                className="text-sm font-medium text-stone-800"
-              >
-                Calculate sales tax with Stripe Tax
-              </label>
-              <p id="settings-tax-enabled-help" className={helpClass}>
-                Sales tax is calculated by Stripe Tax. Keep this off until
-                your Stripe account has Stripe Tax enabled and tax
-                registrations added.
-              </p>
-            </div>
-            <label className="relative mt-1 inline-flex cursor-pointer items-center">
-              <input
-                id="settings-tax-enabled"
-                type="checkbox"
-                role="switch"
-                checked={taxEnabled}
-                onChange={(event) => setTaxEnabled(event.target.checked)}
-                disabled={isStaff}
-                className="peer sr-only"
-                aria-label="Calculate sales tax with Stripe Tax"
-                aria-describedby="settings-tax-enabled-help"
-              />
-              <span
-                aria-hidden="true"
-                className="relative h-6 w-11 rounded-full bg-stone-300 transition peer-checked:bg-stone-900 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-              />
-            </label>
-          </div>
+                <div className="border-t border-stone-100 pt-4">
+                  <ToggleRow
+                    id="settings-tax-enabled"
+                    label="Calculate sales tax with Stripe Tax"
+                    help="Sales tax is calculated by Stripe Tax. Keep this off until your Stripe account has Stripe Tax enabled and tax registrations added."
+                    checked={taxEnabled}
+                    disabled={isStaff}
+                    onChange={(checked) => {
+                      markEdited();
+                      setTaxEnabled(checked);
+                    }}
+                  />
+                </div>
+              </div>
             </section>
           </div>
 
           {!isStaff ? (
-            <div className="mt-6 flex justify-end rounded-2xl border border-stone-200 bg-white px-6 py-4 shadow-sm">
+            <div className="zf-settings-save-bar mt-4 flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white/95 px-4 py-3 shadow-[0_10px_30px_-18px_rgba(28,25,23,0.35)] backdrop-blur">
+              <p
+                role={saveStatus === "error" ? "alert" : "status"}
+                aria-live={saveStatus === "error" ? "assertive" : "polite"}
+                className={`min-w-0 text-sm ${footerStatusClass}`}
+              >
+                {footerStatus}
+              </p>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="shrink-0 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? "Saving..." : "Save settings"}
               </button>

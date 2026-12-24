@@ -23,7 +23,7 @@
   min-height: 44px;
 }
 
-.zf-admin-shell input[type="checkbox"]:not(.sr-only) {
+.zf-admin-shell input[type="checkbox"]:not(.sr-only):not(.zf-switch-input) {
   position: relative;
   flex: none;
   width: 44px;
@@ -36,7 +36,7 @@
   cursor: pointer;
 }
 
-.zf-admin-shell input[type="checkbox"]:not(.sr-only)::before {
+.zf-admin-shell input[type="checkbox"]:not(.sr-only):not(.zf-switch-input)::before {
   content: "";
   position: absolute;
   inset: 14px;
@@ -45,12 +45,12 @@
   background: #ffffff;
 }
 
-.zf-admin-shell input[type="checkbox"]:not(.sr-only):checked::before {
+.zf-admin-shell input[type="checkbox"]:not(.sr-only):not(.zf-switch-input):checked::before {
   border-color: #1c1917;
   background: #1c1917;
 }
 
-.zf-admin-shell input[type="checkbox"]:not(.sr-only):checked::after {
+.zf-admin-shell input[type="checkbox"]:not(.sr-only):not(.zf-switch-input):checked::after {
   content: "";
   position: absolute;
   top: 19px;
@@ -62,7 +62,7 @@
   transform: rotate(45deg);
 }
 
-.zf-admin-shell input[type="checkbox"]:not(.sr-only):focus-visible::before {
+.zf-admin-shell input[type="checkbox"]:not(.sr-only):not(.zf-switch-input):focus-visible::before {
   outline: 2px solid #1c1917;
   outline-offset: 2px;
 }
@@ -119,6 +119,36 @@
   .zf-admin-shell [class*="sticky"] {
     top: calc(24px + env(safe-area-inset-top));
   }
+}
+
+.zf-switch {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  scroll-margin-bottom: 96px;
+}
+
+.zf-switch-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.zf-switch-input:disabled {
+  cursor: not-allowed;
+}
+
+.zf-settings-save-bar {
+  position: sticky;
+  bottom: max(0px, env(safe-area-inset-bottom));
+  z-index: 20;
 }
 
 /* Admin action toasts. Fixed to the viewport so results stay visible
