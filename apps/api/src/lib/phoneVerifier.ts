@@ -11,12 +11,13 @@ export type PhoneVerifierName = "twilio" | "dev-stub" | "unavailable";
 
 export interface PhoneVerifierConfig {
   accountSid?: string;
-  authToken?: string;
+  apiKeySid?: string;
+  apiKeySecret?: string;
   verifyServiceSid?: string;
 }
 
 /**
- * Pure selection rule: Twilio wins only when all three credentials exist.
+ * Pure selection rule: Twilio wins only when all four credentials exist.
  * Production without Twilio is unavailable; development and staging fall back
  * to the fixed-code development stub.
  */
@@ -24,7 +25,12 @@ export function selectPhoneVerifierName(
   config: PhoneVerifierConfig,
   appEnv: string,
 ): PhoneVerifierName {
-  if (config.accountSid && config.authToken && config.verifyServiceSid) {
+  if (
+    config.accountSid &&
+    config.apiKeySid &&
+    config.apiKeySecret &&
+    config.verifyServiceSid
+  ) {
     return "twilio";
   }
 
@@ -37,10 +43,13 @@ export class TwilioVerifier implements PhoneVerifier {
 
   constructor(config: {
     accountSid: string;
-    authToken: string;
+    apiKeySid: string;
+    apiKeySecret: string;
     verifyServiceSid: string;
   }) {
-    this.client = twilio(config.accountSid, config.authToken);
+    this.client = twilio(config.apiKeySid, config.apiKeySecret, {
+      accountSid: config.accountSid,
+    });
     this.serviceSid = config.verifyServiceSid;
   }
 
@@ -83,20 +92,23 @@ export class DevStubVerifier implements PhoneVerifier {
   }
 }
 
+function phoneVerifierConfig(): PhoneVerifierConfig {
+  return {
+    accountSid: env.TWILIO_ACCOUNT_SID,
+    apiKeySid: env.TWILIO_API_KEY_SID,
+    apiKeySecret: env.TWILIO_API_KEY_SECRET,
+    verifyServiceSid: env.TWILIO_VERIFY_SERVICE_SID,
+  };
+}
+
 function createPhoneVerifier(): PhoneVerifier | null {
-  const name = selectPhoneVerifierName(
-    {
-      accountSid: env.TWILIO_ACCOUNT_SID,
-      authToken: env.TWILIO_AUTH_TOKEN,
-      verifyServiceSid: env.TWILIO_VERIFY_SERVICE_SID,
-    },
-    env.APP_ENV,
-  );
+  const name = selectPhoneVerifierName(phoneVerifierConfig(), env.APP_ENV);
 
   if (name === "twilio") {
     return new TwilioVerifier({
       accountSid: env.TWILIO_ACCOUNT_SID!,
-      authToken: env.TWILIO_AUTH_TOKEN!,
+      apiKeySid: env.TWILIO_API_KEY_SID!,
+      apiKeySecret: env.TWILIO_API_KEY_SECRET!,
       verifyServiceSid: env.TWILIO_VERIFY_SERVICE_SID!,
     });
   }
@@ -113,12 +125,5 @@ const verifier = createPhoneVerifier();
 export const phoneVerifier = verifier;
 
 export const activePhoneVerifierName: PhoneVerifierName = verifier
-  ? selectPhoneVerifierName(
-      {
-        accountSid: env.TWILIO_ACCOUNT_SID,
-        authToken: env.TWILIO_AUTH_TOKEN,
-        verifyServiceSid: env.TWILIO_VERIFY_SERVICE_SID,
-      },
-      env.APP_ENV,
-    )
+  ? selectPhoneVerifierName(phoneVerifierConfig(), env.APP_ENV)
   : "unavailable";

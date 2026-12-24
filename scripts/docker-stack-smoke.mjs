@@ -290,7 +290,8 @@ async function main() {
     RESEND_API_KEY: "",
     EMAIL_FROM: "",
     TWILIO_ACCOUNT_SID: "",
-    TWILIO_AUTH_TOKEN: "",
+    TWILIO_API_KEY_SID: "",
+    TWILIO_API_KEY_SECRET: "",
     TWILIO_VERIFY_SERVICE_SID: "",
     APPLE_PAY_DOMAIN_ASSOCIATION: "",
   });

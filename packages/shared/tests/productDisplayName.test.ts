@@ -81,7 +81,7 @@ describe("formatProductDisplayName", () => {
     ).toBe("Black Dining Set");
     expect(
       formatProductDisplayName("D1628DT + 6 D915DC Grey", "Dining Sets"),
-    ).toBe("6 Grey Dining Set");
+    ).toBe("Grey Dining Set With 6 Chairs");
     expect(
       formatProductDisplayName("D219DT + D915DC White", "Dining Sets"),
     ).toBe("White Dining Set");

@@ -275,6 +275,21 @@ function isColorOrNumberColorName(value: string): boolean {
   );
 }
 
+function rawNameShowsChairCount(name: string, count: string): boolean {
+  const escapedCount = count.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const countToken = `(?<![A-Za-z0-9])${escapedCount}(?![A-Za-z0-9])`;
+  const chairWord = new RegExp(
+    `${countToken}\\s+(?:x\\s+)?(?:(?:dining|accent|office|side)\\s+)?chairs?\\b`,
+    "i",
+  );
+  const chairCode = new RegExp(
+    `${countToken}\\s+(?:x\\s+)?[A-Za-z]{1,4}\\d{1,5}[A-Za-z0-9]*DC(?![A-Za-z0-9])`,
+    "i",
+  );
+
+  return chairWord.test(name) || chairCode.test(name);
+}
+
 export function formatProductDisplayName(
   name: string,
   category?: string | null,
@@ -335,6 +350,14 @@ export function formatProductDisplayName(
   }
 
   if (categoryLabel && isColorOrNumberColorName(formatted)) {
+    const leadingCount = /^(\d+)\s+(.+)$/.exec(formatted);
+
+    if (leadingCount && rawNameShowsChairCount(name, leadingCount[1])) {
+      const count = leadingCount[1];
+      const chairLabel = count === "1" ? "Chair" : "Chairs";
+      return `${leadingCount[2]} ${categoryLabel} With ${count} ${chairLabel}`;
+    }
+
     return `${formatted} ${categoryLabel}`;
   }
 

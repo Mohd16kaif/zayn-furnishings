@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { PHONE_START_COOLDOWN_SECONDS } from "@zayn/shared";
+import { envSchema } from "../src/config/envSchema";
 import {
   DevStubVerifier,
+  TwilioVerifier,
   selectPhoneVerifierName,
 } from "../src/lib/phoneVerifier";
 import {
@@ -67,7 +69,8 @@ describe("DevStubVerifier", () => {
 describe("selectPhoneVerifierName", () => {
   const credentials = {
     accountSid: "AC_test",
-    authToken: "token",
+    apiKeySid: "SK_test",
+    apiKeySecret: "test_secret",
     verifyServiceSid: "VA_test",
   };
 
@@ -80,13 +83,30 @@ describe("selectPhoneVerifierName", () => {
   it("selects the dev stub in development and staging when credentials are incomplete", () => {
     expect(
       selectPhoneVerifierName(
-        { accountSid: "AC_test", authToken: "token" },
+        {
+          accountSid: "AC_test",
+          apiKeySid: "SK_test",
+          apiKeySecret: "test_secret",
+        },
         "development",
       ),
     ).toBe("dev-stub");
     expect(
       selectPhoneVerifierName(
-        { accountSid: "AC_test", verifyServiceSid: "VA_test" },
+        {
+          accountSid: "AC_test",
+          verifyServiceSid: "VA_test",
+        },
+        "staging",
+      ),
+    ).toBe("dev-stub");
+    expect(
+      selectPhoneVerifierName(
+        {
+          apiKeySid: "SK_test",
+          apiKeySecret: "test_secret",
+          verifyServiceSid: "VA_test",
+        },
         "staging",
       ),
     ).toBe("dev-stub");
@@ -94,6 +114,54 @@ describe("selectPhoneVerifierName", () => {
 
   it("returns unavailable in production without Twilio", () => {
     expect(selectPhoneVerifierName({}, "production")).toBe("unavailable");
+    expect(
+      selectPhoneVerifierName(
+        {
+          accountSid: "AC_test",
+          apiKeySid: "SK_test",
+          apiKeySecret: "test_secret",
+        },
+        "production",
+      ),
+    ).toBe("unavailable");
+  });
+});
+
+describe("TwilioVerifier", () => {
+  it("constructs the client with API key credentials and the account SID", () => {
+    expect(
+      () =>
+        new TwilioVerifier({
+          accountSid: "AC_test",
+          apiKeySid: "SK_test",
+          apiKeySecret: "test_secret",
+          verifyServiceSid: "VA_test",
+        }),
+    ).not.toThrow();
+  });
+});
+
+describe("Twilio env validation", () => {
+  it("accepts API key credentials and ignores the removed auth token", () => {
+    const result = envSchema.safeParse({
+      NODE_ENV: "development",
+      APP_ENV: "development",
+      TWILIO_ACCOUNT_SID: "AC_test",
+      TWILIO_API_KEY_SID: "SK_test",
+      TWILIO_API_KEY_SECRET: "test_secret",
+      TWILIO_VERIFY_SERVICE_SID: "VA_test",
+      TWILIO_AUTH_TOKEN: "legacy_token",
+    });
+
+    expect(result.success).toBe(true);
+
+    if (result.success) {
+      expect(result.data.TWILIO_ACCOUNT_SID).toBe("AC_test");
+      expect(result.data.TWILIO_API_KEY_SID).toBe("SK_test");
+      expect(result.data.TWILIO_API_KEY_SECRET).toBe("test_secret");
+      expect(result.data.TWILIO_VERIFY_SERVICE_SID).toBe("VA_test");
+      expect("TWILIO_AUTH_TOKEN" in result.data).toBe(false);
+    }
   });
 });
 

@@ -60,9 +60,10 @@ are never committed.
 | `EMAIL_FROM` | Sender shown on transactional email | Resend verified sender; example: `EMAIL_FROM="K&M Furniture Gallery <orders@kandmfurniture.com>"` |
 | `STRIPE_SECRET_KEY` | Stripe secret API key | `sk_test_...` or `sk_live_...` (or a live restricted key) |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for that environment's webhook endpoint | Staging endpoint's `whsec_...` or production endpoint's |
-| `TWILIO_ACCOUNT_SID` | Twilio account SID | Optional on staging; required for production phone sign-in |
-| `TWILIO_AUTH_TOKEN` | Twilio auth token | Optional on staging; required for production phone sign-in |
-| `TWILIO_VERIFY_SERVICE_SID` | Twilio Verify service SID | Optional on staging; required for production phone sign-in |
+| `TWILIO_ACCOUNT_SID` | Twilio account SID (`AC...`) | Required with the API key; all four Twilio values are required for production phone sign-in |
+| `TWILIO_API_KEY_SID` | Twilio API key SID (`SK...`) | Optional on staging; required for production phone sign-in |
+| `TWILIO_API_KEY_SECRET` | Twilio API key secret | Optional on staging; required for production phone sign-in |
+| `TWILIO_VERIFY_SERVICE_SID` | Twilio Verify service SID (`VA...`) | Optional on staging; required for production phone sign-in |
 
 Notes:
 
@@ -76,9 +77,15 @@ Notes:
   `production`. Use a random value of at least 32 characters, and never reuse
   the staging value in production. Development falls back to a built-in
   dev-only secret with a startup warning.
-- Staging phone sign-in falls back to the development stub while `APP_ENV` is
-  `staging`: the code `123456` is accepted when Twilio is not configured. This
-  is useful for testing, but it means staging must never be used by real
+- Twilio Verify authenticates with the API key SID and secret; the account SID
+  supplies the account context required for API key auth. `TWILIO_AUTH_TOKEN`
+  is no longer read. If any of the four Twilio values is missing, production
+  phone sign-in is unavailable and non-production falls back to the development
+  stub.
+- Staging phone sign-in uses Twilio and sends real SMS when all four Twilio
+  values are set. If any Twilio value is missing while `APP_ENV` is `staging`,
+  the API falls back to the development stub: the code `123456` is accepted.
+  This is useful for testing, but it means staging must never be used by real
   customers. The API's `dev_mode` hint is hidden when `NODE_ENV=production`,
   but the stub code still works.
 - Missing Resend settings do not stop the API. It logs a warning and writes

@@ -105,9 +105,14 @@ to run more than once; the smoke test checks this.
 | `EMAIL_FROM` | no | Transactional email sender |
 | `STRIPE_SECRET_KEY` | production | Stripe secret key |
 | `STRIPE_WEBHOOK_SECRET` | production | Stripe webhook signing secret |
-| `TWILIO_ACCOUNT_SID` | no | Twilio Verify account SID |
-| `TWILIO_AUTH_TOKEN` | no | Twilio Verify auth token |
+| `TWILIO_ACCOUNT_SID` | no | Twilio account SID for API key authentication |
+| `TWILIO_API_KEY_SID` | no | Twilio Verify API key SID |
+| `TWILIO_API_KEY_SECRET` | no | Twilio Verify API key secret |
 | `TWILIO_VERIFY_SERVICE_SID` | no | Twilio Verify service SID |
+
+All four Twilio values are needed to enable Twilio Verify. If any is missing,
+non-production uses the fixed `123456` dev stub and production phone sign-in is
+unavailable.
 
 ## Run the web app
 

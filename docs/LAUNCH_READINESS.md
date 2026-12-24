@@ -454,7 +454,7 @@ A lawyer/owner must supply privacy (including CCPA), terms of sale, returns, del
 | Stripe live keys | docs only; no production value verified | Live secret/publishable key, live webhook secret, webhook events verified. |
 | Stripe Tax | `calculateTaxCents()` always returns 0 (`packages/shared/src/pricing.ts:149-160`) | Register for tax and wire Stripe Tax or another provider before collecting tax. |
 | Apple Pay | Route exists; audit 404 because `APPLE_PAY_DOMAIN_ASSOCIATION` is empty | Real association file, served 200 `text/plain` on the production domain. |
-| Twilio | Production without all 3 creds is "unavailable"; dev/staging use the `123456` stub (`apps/api/src/lib/phoneVerifier.ts:19-31, 104-120`) | Production Verify service, SMS template, deliverability and STOP handling. Staging stub must never be a real customer path. |
+| Twilio | Production without all four creds (account SID, API key SID/secret, Verify service SID) is "unavailable"; non-production uses the `123456` stub when any is missing (`apps/api/src/lib/phoneVerifier.ts:24-38, 95-129`) | Production Verify service, SMS template, deliverability and STOP handling. Staging with all four set sends real SMS; staging stub must never be a real customer path. |
 | Resend / `EMAIL_FROM` | Missing settings log-only; docs use a placeholder sender | Verified domain, real sender, SPF/DKIM, deliverability test. |
 | HSTS | Caddy starts at 300 s (`docker-compose.stack.yml:125`, `deploy/Caddyfile:18-22, 95-96`) | Raise in steps after HTTPS is verified; no preload until every subdomain is HTTPS. |
 | `NEXT_PUBLIC_*` | Build args in `docker-compose.stack.yml:80-96` | Set and rebuild the web image; public values are baked in. |
