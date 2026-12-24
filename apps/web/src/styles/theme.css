@@ -47,6 +47,7 @@ html[data-zf-theme="dark"] {
   color: var(--ink);
   font-family: var(--font-sans);
   font-weight: 400;
+  font-variant-numeric: lining-nums;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -127,7 +128,7 @@ html[data-zf-theme="dark"] .zf {
 .zf-account__order-number,
 .zf-account__order-total,
 .zf-account__order-date {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .zf a {

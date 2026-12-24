@@ -54,6 +54,35 @@ const TOKEN_KEYS = Object.keys(TOKEN_EXPANSIONS).sort(
 
 const BOUNDARY_CHARACTERS = new Set(["+", "/", "-", "(", ")"]);
 
+const TEXT_CODE_SOURCE =
+  "(?:[A-Z]{1,3}\\d{1,5}[A-Za-z0-9]*|\\d{4})";
+const NAME_CODE_SOURCE =
+  "(?:[A-Z]{1,3}\\d{1,5}[A-Za-z0-9]*|\\d{2,4}[A-Z](?![A-Za-z])|\\d{4})";
+const TEXT_CODE_PATTERN = new RegExp(
+  `(?<![A-Za-z0-9])${TEXT_CODE_SOURCE}(?![A-Za-z0-9])`,
+  "g",
+);
+const NAME_CODE_PATTERN = new RegExp(
+  `(?<![A-Za-z0-9])${NAME_CODE_SOURCE}(?![A-Za-z0-9])`,
+  "g",
+);
+const INCLUDES_LIST_PATTERN =
+  /\s*Includes:\s*[\s\S]*?\bx\s+\d+\b[\s\S]*$/;
+const VERB_AFTER_CODE =
+  "(?:features|transforms|offers|brings|combines|delivers|provides|includes|takes|uses|refuses|becomes|doesn['’]t|don['’]t|isn['’]t|aren['’]t|is|are|has|have|makes|pairs|creates|adds|serves|stands|remains|adjusts|showcases|works|helps|keeps|comes|goes|lets|gives|sets|builds|blends|defines|redefines|elevates|enhances|ensures|continues|expands|measures|fits|seats|sleeps|holds|stores|opens|converts|functions|allows|requires|needs|means|looks|feels|sounds|sits|runs|meets|supports|starts|appears|seems|presents|introduces|a|an)";
+const ARTICLE_CODE_VERB_PATTERN = new RegExp(
+  `\\b(The|the)\\s+${TEXT_CODE_SOURCE}(?=\\s+${VERB_AFTER_CODE}\\b)`,
+  "g",
+);
+const ARTICLE_CODE_PREPOSITION_PATTERN = new RegExp(
+  `\\b(The|the)\\s+${TEXT_CODE_SOURCE}(?=\\s+(?:from|by|with|for|in|on|at|of)\\b)`,
+  "g",
+);
+const ARTICLE_CODE_PUNCTUATION_PATTERN = new RegExp(
+  `\\b(The|the)\\s+${TEXT_CODE_SOURCE}(?=\\s*[,.;:!?])`,
+  "g",
+);
+
 function isBoundary(value: string | undefined): boolean {
   return (
     value === undefined ||
@@ -114,17 +143,42 @@ function matchPieceCount(
   return { count: match[1], end: index + match[0].length };
 }
 
+function cleanStrippedName(value: string): string {
+  return value
+    .replace(NAME_CODE_PATTERN, "")
+    .replace(/^[\s/+-]+/, "")
+    .replace(/(\s)[-+]+(?=\S)/g, "$1")
+    .replace(/[-+/\s]+$/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+function hasMeaningfulNameText(value: string): boolean {
+  const withoutStopWords = value.replace(
+    /\b(?:and|or|the|with|of)\b/gi,
+    "",
+  );
+
+  return /[A-Za-z]/.test(withoutStopWords);
+}
+
 export function formatProductDisplayName(name: string): string {
   if (!name) {
     return "";
   }
 
-  const titleCase = /[a-z]/.test(name);
+  const stripped = cleanStrippedName(name);
+
+  if (!stripped) {
+    return "Product";
+  }
+
+  const titleCase = /[a-z]/.test(stripped);
   let output = "";
   let index = 0;
 
-  while (index < name.length) {
-    const piece = matchPieceCount(name, index);
+  while (index < stripped.length) {
+    const piece = matchPieceCount(stripped, index);
 
     if (piece) {
       output += `${piece.count}-${titleCase ? "Piece" : "PIECE"}`;
@@ -132,7 +186,7 @@ export function formatProductDisplayName(name: string): string {
       continue;
     }
 
-    const token = matchToken(name, index);
+    const token = matchToken(stripped, index);
 
     if (token) {
       const expansion = TOKEN_EXPANSIONS[token.token];
@@ -140,8 +194,8 @@ export function formatProductDisplayName(name: string): string {
 
       if (
         (token.token === "W/" || token.token === "W/O") &&
-        name[token.end] !== undefined &&
-        !/\s/.test(name[token.end])
+        stripped[token.end] !== undefined &&
+        !/\s/.test(stripped[token.end])
       ) {
         output += " ";
       }
@@ -150,12 +204,43 @@ export function formatProductDisplayName(name: string): string {
       continue;
     }
 
-    output += name[index];
+    output += stripped[index];
     index += 1;
   }
 
-  return output
+  const formatted = output
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\s*\+\s*/g, " + ")
+    .trim();
+
+  return hasMeaningfulNameText(formatted) ? formatted : "Product";
+}
+
+export function formatProductDescription(description: string): string {
+  if (!description) {
+    return "";
+  }
+
+  let text = description.replace(INCLUDES_LIST_PATTERN, "");
+
+  text = text
+    .replace(ARTICLE_CODE_PREPOSITION_PATTERN, (_match, article: string) =>
+      article === "The" ? "The piece" : "the piece",
+    )
+    .replace(ARTICLE_CODE_VERB_PATTERN, (_match, article: string) =>
+      article === "The" ? "It" : "it",
+    )
+    .replace(ARTICLE_CODE_PUNCTUATION_PATTERN, (_match, article: string) =>
+      article === "The" ? "It" : "it",
+    );
+
+  text = text.replace(TEXT_CODE_PATTERN, "");
+
+  return text
+    .replace(/\bD\s+(?=Dining\b)/g, "")
+    .replace(/\s+\/\s+/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s{2,}/g, " ")
     .trim();
 }

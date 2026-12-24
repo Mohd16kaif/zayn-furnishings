@@ -7,6 +7,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { isDeliveryZipRange } from "@zayn/shared";
 import {
   adminFetch,
   AdminApiError,
@@ -258,7 +259,8 @@ export function DeliveryClient() {
             Delivery
           </h1>
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            Delivery fees and free-delivery thresholds by ZIP range.
+            Delivery fees and free-delivery thresholds by ZIP range in
+            Washington, D.C., Maryland and Virginia.
           </p>
         </div>
         {!isStaff ? (
@@ -680,6 +682,16 @@ function ZoneForm({
       return;
     }
 
+    if (!isDeliveryZipRange(zipStart.trim(), zipEnd.trim())) {
+      setFieldErrors({
+        zip_start:
+          "Enter a ZIP range within Washington, D.C., Maryland and Virginia.",
+      });
+      onToast("error", "Please fix the highlighted fields.");
+      setSaving(false);
+      return;
+    }
+
     const feeCents = dollarsToCents(feeDollars);
 
     if (feeCents === null) {
@@ -864,8 +876,8 @@ function ZoneForm({
           </div>
 
           <p className={helpClass}>
-            If ranges overlap, the smaller (more specific) range is
-            used.
+            Enter a range within Washington, D.C., Maryland and Virginia.
+            If ranges overlap, the smaller (more specific) range is used.
           </p>
 
           <div className="grid gap-4 sm:grid-cols-2">

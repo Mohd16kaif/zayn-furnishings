@@ -1,11 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { formatProductDisplayName } from "../src/productDisplayName";
+import {
+  formatProductDescription,
+  formatProductDisplayName,
+} from "../src/productDisplayName";
 
 describe("formatProductDisplayName", () => {
-  it("expands the U6611 title-case example", () => {
+  it("hides supplier codes and expands the U6611 title-case example", () => {
     expect(formatProductDisplayName("U6611 Grey PRS + PR")).toBe(
-      "U6611 Grey Power Reclining Sofa + Power Recliner",
+      "Grey Power Reclining Sofa + Power Recliner",
     );
+    expect(formatProductDisplayName("D6752 Dining Table")).toBe(
+      "Dining Table",
+    );
+    expect(formatProductDisplayName("4527 Brown Daybed")).toBe(
+      "Brown Daybed",
+    );
+    expect(
+      formatProductDisplayName("D895 Bar Table With 4 D895 Bar Stools"),
+    ).toBe("Bar Table With 4 Bar Stools");
+    expect(
+      formatProductDisplayName("Monaco White Dining Chair Kit Of 2"),
+    ).toBe("Monaco White Dining Chair Kit Of 2");
   });
 
   it("keeps uppercase style for all-caps names", () => {
@@ -14,7 +29,7 @@ describe("formatProductDisplayName", () => {
         "U7068-GREY 10-PRS/PCRLS/PR W/LED",
       ),
     ).toBe(
-      "U7068-GREY 10-POWER RECLINING SOFA/POWER CONSOLE RECLINING LOVESEAT/POWER RECLINER WITH LED",
+      "GREY 10-POWER RECLINING SOFA/POWER CONSOLE RECLINING LOVESEAT/POWER RECLINER WITH LED",
     );
   });
 
@@ -26,27 +41,39 @@ describe("formatProductDisplayName", () => {
     ).toBe("CHARLIE-BLUE-CHEST WITH LED");
     expect(
       formatProductDisplayName("D03DT+D03DC-BLK 7 PC"),
-    ).toBe("D03DT + D03DC-BLACK 7-PIECE");
+    ).toBe("BLACK 7-PIECE");
     expect(
       formatProductDisplayName("D02DT+D03DC-BLK 7PC"),
-    ).toBe("D02DT + D03DC-BLACK 7-PIECE");
+    ).toBe("BLACK 7-PIECE");
     expect(
       formatProductDisplayName("D2571DT+D2571DC 9PC"),
-    ).toBe("D2571DT + D2571DC 9-PIECE");
+    ).toBe("9-PIECE");
     expect(formatProductDisplayName("T2538CT+2 ET")).toBe(
-      "T2538CT + 2 END TABLE",
+      "2 END TABLE",
     );
   });
 
-  it("does not expand tokens inside longer alphanumeric codes", () => {
-    expect(formatProductDisplayName("D9002DC-BL (M)")).toBe(
-      "D9002DC-BL (M)",
+  it("hides codes while keeping quantity and size words", () => {
+    expect(formatProductDisplayName("D9002 4 Black Dining Chairs")).toBe(
+      "4 Black Dining Chairs",
     );
-    expect(formatProductDisplayName("U6611-GREY")).toBe("U6611-GREY");
-    expect(formatProductDisplayName("D2571DC")).toBe("D2571DC");
-    expect(formatProductDisplayName("D1628DT+D4127DC")).toBe(
-      "D1628DT + D4127DC",
+    expect(formatProductDisplayName("D06 Dark Grey Bar Stool Kit Of 2")).toBe(
+      "Dark Grey Bar Stool Kit Of 2",
     );
+    expect(formatProductDisplayName("U6026 Black PU 72A Glider Recliner With LED")).toBe(
+      "Black PU Glider Recliner With LED",
+    );
+    expect(formatProductDisplayName("D2504DT And 4 D2504DC")).toBe(
+      "Product",
+    );
+    expect(formatProductDisplayName("D1628DT + D4127DC")).toBe("Product");
+  });
+
+  it("strips codes inside longer names and keeps other tokens", () => {
+    expect(formatProductDisplayName("D9002DC-BL (M)")).toBe("BL (M)");
+    expect(formatProductDisplayName("U6611-GREY")).toBe("GREY");
+    expect(formatProductDisplayName("D2571DC")).toBe("Product");
+    expect(formatProductDisplayName("D1628DT+D4127DC")).toBe("Product");
   });
 
   it("never expands tokens outside the whitelist", () => {
@@ -55,14 +82,14 @@ describe("formatProductDisplayName", () => {
         "U8879-CHAR W/BLK WELT-PRS W/LED&GL SS",
       ),
     ).toBe(
-      "U8879-CHARCOAL WITH BLACK WELT-POWER RECLINING SOFA WITH LED&GL SS",
+      "CHARCOAL WITH BLACK WELT-POWER RECLINING SOFA WITH LED&GL SS",
     );
     expect(
       formatProductDisplayName(
         "U6026-BLACK PU 72A-RS/CRLS W/ LED & SPKR",
       ),
     ).toBe(
-      "U6026-BLACK PU 72A-RECLINING SOFA/CONSOLE RECLINING LOVESEAT WITH LED & SPEAKER",
+      "BLACK PU RECLINING SOFA/CONSOLE RECLINING LOVESEAT WITH LED & SPEAKER",
     );
   });
 
@@ -84,6 +111,7 @@ describe("formatProductDisplayName", () => {
     expect(formatProductDisplayName("Power Reclining Sofa")).toBe(
       "Power Reclining Sofa",
     );
+    expect(formatProductDisplayName("Product")).toBe("Product");
   });
 
   it("handles tag, group and colour tokens", () => {
@@ -94,9 +122,94 @@ describe("formatProductDisplayName", () => {
     ).toBe("CHARLIE-BLUE-KING BED GROUP WITH LED");
     expect(
       formatProductDisplayName("D12DT-NAT+6 D12DC-BEIGE/NAT"),
-    ).toBe("D12DT-NATURAL + 6 D12DC-BEIGE/NATURAL");
+    ).toBe("NATURAL + 6 BEIGE/NATURAL");
     expect(formatProductDisplayName("D06BS-DRK GRY")).toBe(
-      "D06BS-DARK GREY",
+      "DARK GREY",
     );
+  });
+});
+
+describe("formatProductDescription", () => {
+  it("removes model codes while keeping sentences readable", () => {
+    expect(
+      formatProductDescription(
+        "The D895 bar stool brings the same tailored comfort.",
+      ),
+    ).toBe("The bar stool brings the same tailored comfort.");
+    expect(
+      formatProductDescription("The D6752 round dining table brings warmth."),
+    ).toBe("The round dining table brings warmth.");
+    expect(formatProductDescription("The 2619 refuses to choose.")).toBe(
+      "It refuses to choose.",
+    );
+    expect(
+      formatProductDescription(
+        "and the 2619 becomes the rare piece.",
+      ),
+    ).toBe("and it becomes the rare piece.");
+    expect(
+      formatProductDescription(
+        "Introducing the D1622BS from Global Furniture USA.",
+      ),
+    ).toBe("Introducing the piece from Global Furniture USA.");
+    expect(
+      formatProductDescription(
+        "Designed for the way you live, the U3822 features a built-in power recliner.",
+      ),
+    ).toBe(
+      "Designed for the way you live, it features a built-in power recliner.",
+    );
+    expect(
+      formatProductDescription("With the U0233, they do not have to."),
+    ).toBe("With it, they do not have to.");
+    expect(
+      formatProductDescription("making the D2630 a natural fit"),
+    ).toBe("making it a natural fit");
+    expect(
+      formatProductDescription(
+        "The D4238 / D4239 5-Piece Dining Collection.",
+      ),
+    ).toBe("The 5-Piece Dining Collection.");
+    expect(
+      formatProductDescription("the D1319 D Dining Set is crafted"),
+    ).toBe("the Dining Set is crafted");
+  });
+
+  it("keeps quantities, sizes and feature names", () => {
+    expect(
+      formatProductDescription(
+        "The D02 Dining Table and four D8683 Dining Chairs.",
+      ),
+    ).toBe("The Dining Table and four Dining Chairs.");
+    expect(
+      formatProductDescription("The 4D Global Immerse Sound System stays."),
+    ).toBe("The 4D Global Immerse Sound System stays.");
+    expect(
+      formatProductDescription("Heats spaces up to 400 square feet."),
+    ).toBe("Heats spaces up to 400 square feet.");
+    expect(
+      formatProductDescription("Headboard dimensions: 57 X 10 X 56H."),
+    ).toBe("Headboard dimensions: 57 X 10 X 56H.");
+  });
+
+  it("removes appended supplier SKU lists from descriptions", () => {
+    expect(
+      formatProductDescription(
+        "A solid oak table frame. Includes: D895BT-D895BS x 4, D895BT x 1.",
+      ),
+    ).toBe("A solid oak table frame.");
+    expect(
+      formatProductDescription(
+        "A solid oak table frame. Includes: two matching chairs.",
+      ),
+    ).toBe("A solid oak table frame. Includes: two matching chairs.");
+  });
+
+  it("is idempotent", () => {
+    const value = formatProductDescription(
+      "The D895 bar stool pairs with the D6752 table. Includes: D895BS-GREY x 2.",
+    );
+
+    expect(formatProductDescription(value)).toBe(value);
   });
 });

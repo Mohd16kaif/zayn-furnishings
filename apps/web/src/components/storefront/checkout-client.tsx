@@ -14,6 +14,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import {
   deliveryRestrictionForZip,
   formatProductDisplayName,
+  isDeliveryState,
   zipMatchesState,
   type PublicDeliveryCheck,
 } from "@zayn/shared";
@@ -32,7 +33,7 @@ import { formatCents } from "@/lib/money";
 import { getOrCreateOrderIdempotencyKey } from "@/lib/orderIdempotency";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import type { CartValidation } from "@/lib/publicApi";
-import { US_STATES } from "@/lib/usStates";
+import { DELIVERY_STATE_OPTIONS } from "@/lib/usStates";
 import { SignIn } from "./sign-in";
 import {
   CheckoutPayment,
@@ -591,8 +592,9 @@ export function CheckoutClient({
       errors["checkout-city"] = "Enter your city.";
     }
 
-    if (address.state.length !== 2) {
-      errors["checkout-state"] = "Select a state.";
+    if (!isDeliveryState(address.state)) {
+      errors["checkout-state"] =
+        "Select Washington DC, Maryland or Virginia.";
     }
 
     if (!ZIP_PATTERN.test(address.zip)) {
@@ -1200,7 +1202,7 @@ export function CheckoutClient({
                     }
                   >
                     <option value="">Select a state</option>
-                    {US_STATES.map((state) => (
+                    {DELIVERY_STATE_OPTIONS.map((state) => (
                       <option key={state.code} value={state.code}>
                         {state.name}
                       </option>

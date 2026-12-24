@@ -1,4 +1,4 @@
-import { uncoveredZipRanges } from "@zayn/shared";
+import { isDeliveryZipRange, uncoveredZipRanges } from "@zayn/shared";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -41,7 +41,15 @@ const deliveryZoneCreateSchema = z
   .refine((value) => value.zip_start <= value.zip_end, {
     message: "ZIP start must be less than or equal to ZIP end.",
     path: ["zip_end"],
-  });
+  })
+  .refine(
+    (value) => isDeliveryZipRange(value.zip_start, value.zip_end),
+    {
+      message:
+        "Delivery zones must be within Washington, D.C., Maryland and Virginia.",
+      path: ["zip_start"],
+    },
+  );
 
 const deliveryZoneUpdateSchema = z.object({
   name: z
@@ -291,6 +299,21 @@ adminDeliveryZonesRouter.patch(
             {
               zip_end:
                 "ZIP start must be less than or equal to ZIP end.",
+            },
+          );
+        }
+
+        if (
+          (parsed.data.zip_start !== undefined ||
+            parsed.data.zip_end !== undefined) &&
+          !isDeliveryZipRange(next.zipStart, next.zipEnd)
+        ) {
+          throw new HttpError(
+            400,
+            "Please check the highlighted fields.",
+            {
+              zip_start:
+                "Delivery zones must be within Washington, D.C., Maryland and Virginia.",
             },
           );
         }

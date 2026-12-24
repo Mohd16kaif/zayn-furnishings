@@ -51,8 +51,8 @@ export default function TermsPage() {
         <h2>5. Delivery</h2>
         <p>
           Delivery is available in Washington, D.C., Maryland and Virginia
-          only, at $199 per order, setup included. Delivery is in 7 to 10 days
-          when the item is available in our supplier&apos;s warehouse. See{" "}
+          only, at $199 per order, setup included. Delivery in 7 to 10 days.
+          See{" "}
           <Link href="/delivery" prefetch={false}>
             /delivery
           </Link>

@@ -25,6 +25,7 @@ import type { PublicDeliveryCheck } from "@zayn/shared";
 import {
   deliveryRestrictionForZip,
   evaluateDiscountCode,
+  formatProductDescription,
   formatProductDisplayName,
   isAnnouncementBarActive,
   maxOrderQty,
@@ -207,7 +208,9 @@ function serializePublicProductCard(
     category_slug: row.categorySlug,
     material: row.product.material,
     color: row.product.color,
-    short_description: shortProductDescription(row.product.description),
+    short_description: shortProductDescription(
+      formatProductDescription(row.product.description ?? ""),
+    ),
   };
 }
 
@@ -1117,8 +1120,12 @@ publicRouter.get(
         id: row.product.id,
         name: row.product.name,
         slug: row.product.slug,
-        description: row.product.description,
-        key_features: row.product.keyFeatures ?? [],
+        description: row.product.description
+          ? formatProductDescription(row.product.description)
+          : row.product.description,
+        key_features: (row.product.keyFeatures ?? []).map((feature) =>
+          formatProductDescription(feature),
+        ),
         price_cents: row.product.priceCents,
         sale_price_cents: row.product.salePriceCents,
         in_stock: row.product.madeToOrder || row.product.stockQty > 0,
@@ -1151,7 +1158,9 @@ publicRouter.get(
           : null,
         breadcrumb,
         seo_title: row.product.seoTitle,
-        seo_description: row.product.seoDescription,
+        seo_description: row.product.seoDescription
+          ? formatProductDescription(row.product.seoDescription)
+          : row.product.seoDescription,
         related_products: related,
       });
     } catch (error) {

@@ -28,3 +28,33 @@ export function deliveryStateForZip(zip: string): DeliveryState | null {
 export function deliveryRestrictionForZip(zip: string): string | null {
   return deliveryStateForZip(zip) ? null : DELIVERY_STATE_RESTRICTION_MESSAGE;
 }
+
+export function isDeliveryZipRange(
+  zipStart: string,
+  zipEnd: string,
+): boolean {
+  if (!/^\d{5}$/.test(zipStart) || !/^\d{5}$/.test(zipEnd)) {
+    return false;
+  }
+
+  const start = Number(zipStart);
+  const end = Number(zipEnd);
+
+  if (start > end) {
+    return false;
+  }
+
+  for (
+    let prefix = Math.floor(start / 100);
+    prefix <= Math.floor(end / 100);
+    prefix += 1
+  ) {
+    const prefixZip = `${String(prefix).padStart(3, "0")}00`;
+
+    if (!deliveryStateForZip(prefixZip)) {
+      return false;
+    }
+  }
+
+  return true;
+}

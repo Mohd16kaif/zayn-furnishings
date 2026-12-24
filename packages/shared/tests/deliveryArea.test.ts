@@ -5,6 +5,7 @@ import {
   deliveryRestrictionForZip,
   deliveryStateForZip,
   isDeliveryState,
+  isDeliveryZipRange,
 } from "../src/deliveryArea";
 
 describe("DMV delivery area", () => {
@@ -44,5 +45,26 @@ describe("DMV delivery area", () => {
     expect(isDeliveryState("va")).toBe(true);
     expect(isDeliveryState("ny")).toBe(false);
     expect(isDeliveryState(null)).toBe(false);
+  });
+
+  it.each([
+    ["20001", "20001"],
+    ["20000", "24699"],
+    ["20601", "21999"],
+    ["22000", "24658"],
+  ])("accepts the delivery-area ZIP range %s-%s", (start, end) => {
+    expect(isDeliveryZipRange(start, end)).toBe(true);
+  });
+
+  it.each([
+    ["00000", "99999"],
+    ["19999", "20001"],
+    ["20001", "24700"],
+    ["90210", "90210"],
+    ["10001", "10001"],
+    ["24700", "20000"],
+    ["2000", "20001"],
+  ])("rejects the ZIP range %s-%s", (start, end) => {
+    expect(isDeliveryZipRange(start, end)).toBe(false);
   });
 });

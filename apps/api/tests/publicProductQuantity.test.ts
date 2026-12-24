@@ -334,3 +334,47 @@ describe("public cart validation quantity clamping", () => {
     expectNoStockFields(body);
   });
 });
+
+describe("public delivery area", () => {
+  it.each([
+    ["90210", "CA"],
+    ["10001", "NY"],
+    ["75201", "TX"],
+    ["00000", "unknown"],
+  ])(
+    "marks a delivery check for %s (%s) unavailable",
+    async (zip) => {
+      const response = await fetch(
+        `${baseUrl}/api/public/delivery/check?zip=${zip}`,
+      );
+      const body = (await response.json()) as {
+        available: boolean;
+        zone: unknown;
+        fee_cents: unknown;
+      };
+
+      expect(response.status).toBe(200);
+      expect(body.available).toBe(false);
+      expect(body.zone).toBeNull();
+      expect(body.fee_cents).toBeNull();
+    },
+  );
+
+  it("marks cart delivery unavailable for a ZIP outside the delivery area", async () => {
+    const response = await fetch(`${baseUrl}/api/public/cart/validate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items: [], zip: "90210" }),
+    });
+    const body = (await response.json()) as {
+      delivery: { available: boolean; zone: unknown; fee_cents: unknown };
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.delivery).toMatchObject({
+      available: false,
+      zone: null,
+      fee_cents: null,
+    });
+  });
+});

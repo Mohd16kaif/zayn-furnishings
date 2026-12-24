@@ -7,7 +7,7 @@ export const MORE_WAYS_TO_SHOP = {
   },
   leadTime: {
     title: "Availability",
-    body: "Delivery in 7 to 10 days when the item is available in our supplier's warehouse",
+    body: "Delivery in 7 to 10 days.",
   },
   policies: {
     title: "Delivery and returns",

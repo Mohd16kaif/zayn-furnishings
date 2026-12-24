@@ -524,6 +524,66 @@ describe("POST /api/orders delivery area", () => {
     expect(mock.createPaymentIntent).not.toHaveBeenCalled();
     expect(mock.computeDeliveryQuote).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["20001", "VA"],
+    ["21201", "DC"],
+    ["22201", "MD"],
+  ])(
+    "rejects a delivery-area ZIP %s that does not match state %s",
+    async (zip, stateCode) => {
+      const response = await postOrder(deliveryBody(zip, stateCode));
+      const responseBody = await response.json();
+
+      expect(response.status).toBe(400);
+      expect(responseBody).toEqual({
+        error: "This ZIP code does not match the state you chose.",
+      });
+      expect(stateTableOrders()).toHaveLength(0);
+      expect(mock.createPaymentIntent).not.toHaveBeenCalled();
+      expect(mock.computeDeliveryQuote).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a legacy address payload outside the delivery area", async () => {
+    const { shipping_address, ...rest } = body;
+    const response = await postOrder({
+      ...rest,
+      zip: "90210",
+      address: {
+        ...shipping_address,
+        city: "Beverly Hills",
+        state: "CA",
+        zip: "90210",
+      },
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: DELIVERY_STATE_RESTRICTION_MESSAGE,
+    });
+    expect(stateTableOrders()).toHaveLength(0);
+    expect(mock.createPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it("rejects top-level legacy address fields outside the delivery area", async () => {
+    const { shipping_address, ...rest } = body;
+    const response = await postOrder({
+      ...rest,
+      zip: "10001",
+      name: shipping_address.name,
+      line1: shipping_address.line1,
+      city: "New York",
+      state: "NY",
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: DELIVERY_STATE_RESTRICTION_MESSAGE,
+    });
+    expect(stateTableOrders()).toHaveLength(0);
+    expect(mock.createPaymentIntent).not.toHaveBeenCalled();
+  });
 });
 
 function stateTableOrders() {

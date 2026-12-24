@@ -1,3 +1,5 @@
+import { isDeliveryState } from "@zayn/shared";
+
 export const US_STATES: Array<{ code: string; name: string }> = [
   { code: "AL", name: "Alabama" },
   { code: "AK", name: "Alaska" },
@@ -51,3 +53,7 @@ export const US_STATES: Array<{ code: string; name: string }> = [
   { code: "WI", name: "Wisconsin" },
   { code: "WY", name: "Wyoming" },
 ];
+
+export const DELIVERY_STATE_OPTIONS = US_STATES.filter((state) =>
+  isDeliveryState(state.code),
+);
