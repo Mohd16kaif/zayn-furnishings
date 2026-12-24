@@ -4,8 +4,8 @@ export const PAGES_PUBLISHED = {
   faq: true,
   delivery: true,
   returns: true,
-  privacy: false,
-  terms: false,
+  privacy: true,
+  terms: true,
   accessibility: false,
 } as const;
 

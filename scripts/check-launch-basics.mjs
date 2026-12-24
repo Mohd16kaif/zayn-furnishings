@@ -70,8 +70,6 @@ const FIXED_PUBLIC_PATHS = [
 const NOINDEX_PATHS = [
   "/about",
   "/contact",
-  "/privacy",
-  "/terms",
   "/accessibility",
   "/search",
   "/search?q=sofa",

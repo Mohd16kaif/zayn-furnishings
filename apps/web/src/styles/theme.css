@@ -3663,6 +3663,18 @@ html.lenis body {
   line-height: 1.8;
 }
 
+.zf-page__body a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.zf-page__body .zf-page__updated {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
 .zf-search {
   display: inline-flex;
   align-items: center;
@@ -6801,6 +6813,12 @@ html[data-zf-theme="dark"] .zf .zf-form__error {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 10px 18px;
+}
+
+.zf-signin__legal a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .zf-signin__dev-note {

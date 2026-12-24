@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
@@ -316,8 +317,8 @@ export function SignIn({
               aria-invalid={errorField === "phone"}
               aria-describedby={
                 errorField === "phone"
-                  ? "signin-phone-help signin-phone-error"
-                  : "signin-phone-help"
+                  ? "signin-phone-help signin-phone-legal signin-phone-error"
+                  : "signin-phone-help signin-phone-legal"
               }
               onChange={(event) => {
                 setPhone(event.target.value);
@@ -337,6 +338,21 @@ export function SignIn({
             ) : null}
             <p className="zf-field__help" id="signin-phone-help">
               We will text you a 6-digit code.
+            </p>
+            <p
+              className="zf-field__help zf-signin__legal"
+              id="signin-phone-legal"
+            >
+              By requesting a code, you agree to receive a one-time
+              verification text. Msg &amp; data rates may apply. Reply STOP to
+              opt out, HELP for help.{" "}
+              <Link href="/terms" prefetch={false}>
+                Terms
+              </Link>{" "}
+              |{" "}
+              <Link href="/privacy" prefetch={false}>
+                Privacy
+              </Link>
             </p>
           </div>
 
