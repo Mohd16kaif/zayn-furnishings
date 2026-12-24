@@ -103,7 +103,7 @@ to run more than once; the smoke test checks this.
 | `STOREFRONT_API_KEY` | no | Shared key for server-side storefront requests |
 | `RESEND_API_KEY` | no | Resend email API key |
 | `EMAIL_FROM` | no | Transactional email sender |
-| `STRIPE_SECRET_KEY` | production | Stripe secret key |
+| `STRIPE_SECRET_KEY` | production | Stripe secret or restricted key (`sk_test_`, `rk_test_`, `sk_live_`, or `rk_live_`) |
 | `STRIPE_WEBHOOK_SECRET` | production | Stripe webhook signing secret |
 | `TWILIO_ACCOUNT_SID` | no | Twilio account SID for API key authentication |
 | `TWILIO_API_KEY_SID` | no | Twilio Verify API key SID |

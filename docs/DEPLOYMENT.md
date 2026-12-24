@@ -58,7 +58,7 @@ are never committed.
 | `STOREFRONT_API_KEY` | Random shared secret between the web server and API | One random value; same value on API and web |
 | `RESEND_API_KEY` | Resend API key for order/sign-in emails | Staging/test key or production key for the verified domain |
 | `EMAIL_FROM` | Sender shown on transactional email | Resend verified sender; example: `EMAIL_FROM="K&M Furniture Gallery <orders@kandmfurniture.com>"` |
-| `STRIPE_SECRET_KEY` | Stripe secret API key | `sk_test_...` or `sk_live_...` (or a live restricted key) |
+| `STRIPE_SECRET_KEY` | Stripe secret or restricted API key | `sk_test_...`, `rk_test_...`, `sk_live_...`, or `rk_live_...` |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for that environment's webhook endpoint | Staging endpoint's `whsec_...` or production endpoint's |
 | `TWILIO_ACCOUNT_SID` | Twilio account SID (`AC...`) | Required with the API key; all four Twilio values are required for production phone sign-in |
 | `TWILIO_API_KEY_SID` | Twilio API key SID (`SK...`) | Optional on staging; required for production phone sign-in |
@@ -68,8 +68,8 @@ are never committed.
 Notes:
 
 - The API refuses to start outside `APP_ENV=production` if
-  `STRIPE_SECRET_KEY` starts with `sk_live_`, `rk_live_`, or is otherwise a live
-  key. Staging must use a test key.
+  `STRIPE_SECRET_KEY` starts with `sk_live_` or `rk_live_`. Staging must use a
+  test key (`sk_test_...` or `rk_test_...`).
 - With `NODE_ENV=production`, the API requires `DATABASE_URL`,
   `MEDIA_DIR`, `MEDIA_PUBLIC_BASE_URL`, `STRIPE_SECRET_KEY`, and
   `STRIPE_WEBHOOK_SECRET` even on staging. Set real values.
@@ -134,9 +134,11 @@ Notes:
 
 ### 3.1 Keys
 
-- Staging uses Stripe test mode keys (`sk_test_...`, `pk_test_...`).
-- Production uses live mode keys (`sk_live_...`, `pk_live_...`). A live
-  restricted key works only if it can create payment intents and refunds.
+- Staging uses Stripe test mode keys (`sk_test_...`, `rk_test_...`,
+  `pk_test_...`).
+- Production uses live mode keys (`sk_live_...`, `rk_live_...`, `pk_live_...`).
+  A live restricted key works only if it has the permissions listed in section
+  3.4.
 
 ### 3.2 Webhook endpoint
 
@@ -181,6 +183,25 @@ curl.exe -i https://<production-web>/.well-known/apple-developer-merchantid-doma
 
 The response should be 200, `content-type: text/plain`, and no redirect. If the
 variable is empty, the expected response is 404.
+
+### 3.4 Restricted key permissions
+
+A restricted secret key (`rk_live_...` or `rk_test_...`) needs:
+
+| Stripe API call | Used by | Permission |
+| --- | --- | --- |
+| `paymentIntents.create` | Order checkout | PaymentIntents: write |
+| `paymentIntents.retrieve` | Checkout replay, payment reconciliation, order cancellation | PaymentIntents: read |
+| `paymentIntents.cancel` | Order cancellation and stale-order script | PaymentIntents: write |
+| `paymentIntents.confirm` | Local e2e checkout helper | PaymentIntents: write |
+| `refunds.create` | Admin refunds | Refunds: write |
+| `tax.calculations.create` | Checkout tax calculation when tax is enabled | Tax: write |
+| `tax.transactions.createFromCalculation` | Recording tax on paid orders | Tax: write |
+| `tax.transactions.createReversal` | Recording tax reversal on refunds | Tax: write |
+
+`stripe.webhooks.constructEvent` and `generateTestHeaderString` are local
+signature helpers and make no Stripe API request. Stripe Dashboard permission
+labels may vary slightly; grant the equivalent read/write scopes above.
 
 ## 4. Database, admin auth, and media
 

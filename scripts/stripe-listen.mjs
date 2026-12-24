@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
   extractWebhookSecrets,
+  isStripeTestKey,
   maskSecretEnd,
   parseEnv,
   redactSecrets,
@@ -35,7 +36,7 @@ Options:
 
 Behavior:
   - Reads apps/api/.env in memory and refuses to run unless STRIPE_SECRET_KEY
-    starts with sk_test_.
+    starts with sk_test_ or rk_test_.
   - Forwards ${EVENTS.join(", ")}
     to ${FORWARD_TO}.
   - Redacts webhook and API key values from CLI output.
@@ -111,9 +112,9 @@ function main() {
 
   const secretKey = envContent.STRIPE_SECRET_KEY?.trim() ?? "";
 
-  if (!secretKey.startsWith("sk_test_")) {
+  if (!isStripeTestKey(secretKey)) {
     refuse(
-      "Refusing to run: STRIPE_SECRET_KEY in apps/api/.env must be a Stripe test key starting with sk_test_.",
+      "Refusing to run: STRIPE_SECRET_KEY in apps/api/.env must be a Stripe test key starting with sk_test_ or rk_test_.",
     );
     return;
   }

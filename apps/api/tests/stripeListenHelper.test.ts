@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   extractWebhookSecrets,
+  isStripeTestKey,
   maskSecretEnd,
   parseEnv,
   redactSecrets,
@@ -28,6 +29,22 @@ afterEach(async () => {
     await rm(tempDir, { recursive: true, force: true });
     tempDir = null;
   }
+});
+
+describe("isStripeTestKey", () => {
+  it("accepts secret and restricted test keys", () => {
+    expect(isStripeTestKey("sk_test_abc123")).toBe(true);
+    expect(isStripeTestKey("rk_test_abc123")).toBe(true);
+    expect(isStripeTestKey("  rk_test_abc123  ")).toBe(true);
+  });
+
+  it("rejects live keys, empty values and non-secret keys", () => {
+    expect(isStripeTestKey("sk_live_abc123")).toBe(false);
+    expect(isStripeTestKey("rk_live_abc123")).toBe(false);
+    expect(isStripeTestKey("")).toBe(false);
+    expect(isStripeTestKey(undefined)).toBe(false);
+    expect(isStripeTestKey("pk_test_abc123")).toBe(false);
+  });
 });
 
 describe("parseEnv", () => {

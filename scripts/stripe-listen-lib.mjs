@@ -3,6 +3,12 @@ import { readFile, writeFile } from "node:fs/promises";
 const WEBHOOK_SECRET_PATTERN = /whsec_[A-Za-z0-9]+/g;
 const API_KEY_PATTERN = /\b(?:sk|rk)_[A-Za-z0-9_]+\b/g;
 
+export function isStripeTestKey(key) {
+  const value = String(key ?? "").trim();
+
+  return value.startsWith("sk_test_") || value.startsWith("rk_test_");
+}
+
 export function parseEnv(content) {
   const values = {};
   const text = content.replace(/^\uFEFF/, "");
