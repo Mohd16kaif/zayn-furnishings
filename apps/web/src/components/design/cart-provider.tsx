@@ -19,6 +19,7 @@ export type CartItem = {
   productId: string;
   slug: string;
   name: string;
+  category_name?: string | null;
   price_cents: number;
   image_url: string | null;
   quantity: number;
@@ -122,6 +123,10 @@ function parseCart(raw: string | null): CartItem[] {
         productId: record.productId,
         slug: record.slug,
         name: record.name,
+        category_name:
+          typeof record.category_name === "string"
+            ? record.category_name
+            : null,
         price_cents: record.price_cents,
         image_url:
           typeof record.image_url === "string" ? record.image_url : null,

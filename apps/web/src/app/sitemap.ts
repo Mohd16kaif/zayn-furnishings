@@ -28,7 +28,6 @@ const STATIC_PAGES: StaticPage[] = [
   { path: "/returns", key: "returns" },
   { path: "/privacy", key: "privacy" },
   { path: "/terms", key: "terms" },
-  { path: "/accessibility", key: "accessibility" },
 ];
 
 function categorySlugs(

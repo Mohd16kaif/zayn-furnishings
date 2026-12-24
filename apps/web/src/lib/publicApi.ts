@@ -105,6 +105,7 @@ const EMPTY_CART_VALIDATION: CartValidation = {
 export type SearchSuggestProduct = {
   name: string;
   slug: string;
+  category_name?: string | null;
   price_cents: number;
   sale_price_cents: number | null;
   primary_image_url: string | null;

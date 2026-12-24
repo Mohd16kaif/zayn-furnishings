@@ -199,7 +199,10 @@ export function CartPageClient({
 
         return {
           item,
-          displayName: formatProductDisplayName(server.name),
+          displayName: formatProductDisplayName(
+            server.name,
+            server.category_name,
+          ),
           slug: server.slug,
           imageUrl: server.primary_image_url,
           focalX: server.primary_image_focal_x,
@@ -218,7 +221,10 @@ export function CartPageClient({
       if (current) {
         return {
           item,
-          displayName: formatProductDisplayName(item.name),
+          displayName: formatProductDisplayName(
+            item.name,
+            item.category_name,
+          ),
           slug: item.slug,
           imageUrl: item.image_url,
           focalX: DEFAULT_FOCAL_X,
@@ -236,7 +242,10 @@ export function CartPageClient({
 
       return {
         item,
-          displayName: formatProductDisplayName(item.name),
+          displayName: formatProductDisplayName(
+            item.name,
+            item.category_name,
+          ),
           slug: item.slug,
           imageUrl: item.image_url,
           focalX: DEFAULT_FOCAL_X,

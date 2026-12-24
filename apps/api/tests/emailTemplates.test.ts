@@ -67,7 +67,20 @@ describe("email templates", () => {
     const rendered = renderOwnerNewOrder({
       orderNumber: "ZF-100030",
       customerName: "<script>alert('owner')</script>",
-      itemCount: 2,
+      customerPhone: "(202) 555-0100",
+      customerEmail: "owner@example.com",
+      shippingAddress: {
+        name: "<script>alert('owner')</script>",
+        line1: "1 Main St",
+        line2: null,
+        city: "Washington",
+        state: "DC",
+        zip: "20001",
+      },
+      items: [
+        { sku: "SKU-1", name: "Oak Chair", quantity: 2 },
+      ],
+      deliveryFeeCents: 19900,
       totalCents: 124800,
       webOrigin: "http://localhost:3000",
       storeName: API_BRAND.name,
@@ -76,6 +89,62 @@ describe("email templates", () => {
     expect(rendered.html).toContain("&lt;script&gt;");
     expect(rendered.html).not.toContain("<script>");
     expect(rendered.subject).toBe("New order ZF-100030 ($1,248.00)");
+  });
+
+  it("shows the full owner order details with raw item names and SKUs", () => {
+    const rendered = renderOwnerNewOrder({
+      orderNumber: "ZF-100031",
+      customerName: "Jordan Lee",
+      customerPhone: "(202) 555-0188",
+      customerEmail: "buyer@example.com",
+      shippingAddress: {
+        name: "Jordan Lee",
+        line1: "123 Example Street",
+        line2: "Apt 4B",
+        city: "Washington",
+        state: "DC",
+        zip: "20001",
+      },
+      items: [
+        {
+          sku: "D6752-SKU",
+          name: "D6752 Dining Table",
+          quantity: 2,
+        },
+        {
+          sku: "D895-SKU",
+          name: "D895 Grey Bar Stool",
+          quantity: 1,
+        },
+      ],
+      deliveryFeeCents: 19900,
+      taxCents: 12500,
+      totalCents: 124800,
+      webOrigin: "http://localhost:3000",
+      storeName: API_BRAND.name,
+    });
+
+    for (const content of [rendered.html, rendered.text]) {
+      expect(content).toContain("ZF-100031");
+      expect(content).toContain("Jordan Lee");
+      expect(content).toContain("(202) 555-0188");
+      expect(content).toContain("buyer@example.com");
+      expect(content).toContain("123 Example Street");
+      expect(content).toContain("Apt 4B");
+      expect(content).toContain("Washington");
+      expect(content).toContain("DC");
+      expect(content).toContain("20001");
+      expect(content).toContain("D6752-SKU");
+      expect(content).toContain("D6752 Dining Table");
+      expect(content).toContain("D895-SKU");
+      expect(content).toContain("D895 Grey Bar Stool");
+      expect(content).toContain("$199.00");
+      expect(content).toContain("$1,248.00");
+    }
+    expect(rendered.text).toContain("Qty: 2");
+    expect(rendered.text).toContain("Qty: 1");
+    expect(rendered.text).toContain("Delivery fee: $199.00");
+    expect(rendered.text).toContain("Tax: $125.00");
   });
 
   it("shows the delivery time message as escaped plain text", () => {
@@ -186,7 +255,13 @@ describe("brand name in every email template", () => {
       renderOwnerNewOrder({
         orderNumber: "ZF-100030",
         customerName: "Jordan Lee",
-        itemCount: 1,
+        customerPhone: "(202) 555-0100",
+        customerEmail: "buyer@example.com",
+        shippingAddress: baseOrder.shippingAddress,
+        items: [
+          { sku: "SKU-1", name: "Oak Chair", quantity: 1 },
+        ],
+        deliveryFeeCents: 0,
         totalCents: 10000,
         webOrigin: "http://localhost:3000",
         storeName: API_BRAND.name,

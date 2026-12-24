@@ -326,6 +326,9 @@ export function CheckoutClient({
       .map((item) =>
         formatProductDisplayName(
           validatedById.get(item.productId)?.name ?? item.name,
+          validatedById.get(item.productId)?.category_name ??
+            item.category_name ??
+            null,
         ),
       );
   }, [items, cartValidation, validatedById]);
@@ -342,7 +345,10 @@ export function CheckoutClient({
 
         return {
           productId: item.productId,
-          name: formatProductDisplayName(server?.name ?? item.name),
+          name: formatProductDisplayName(
+            server?.name ?? item.name,
+            server?.category_name ?? item.category_name ?? null,
+          ),
           quantity: item.quantity,
           lineTotalCents: server
             ? server.effective_price_cents * item.quantity

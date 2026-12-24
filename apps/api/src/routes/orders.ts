@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 import { db, type Database } from "../db/client";
 import {
+  categories,
   customers,
   deliveries,
   discountCodes,
@@ -967,14 +968,22 @@ ordersRouter.get(
             .filter((id): id is string => Boolean(id)),
         ),
       );
-      const madeToOrderRows =
+      const productInfoRows =
         itemProductIds.length > 0
           ? await db
-              .select({ madeToOrder: products.madeToOrder })
+              .select({
+                id: products.id,
+                madeToOrder: products.madeToOrder,
+                categoryName: categories.name,
+              })
               .from(products)
+              .leftJoin(categories, eq(products.categoryId, categories.id))
               .where(inArray(products.id, itemProductIds))
           : [];
-      const hasMadeToOrderItem = madeToOrderRows.some(
+      const productInfoById = new Map(
+        productInfoRows.map((row) => [row.id, row]),
+      );
+      const hasMadeToOrderItem = productInfoRows.some(
         (row) => row.madeToOrder,
       );
       const leadTimeText = hasMadeToOrderItem
@@ -1008,7 +1017,12 @@ ordersRouter.get(
           : null,
         items: items.map((item) => ({
           product_id: item.productId,
-          name: formatProductDisplayName(item.nameSnapshot),
+          name: formatProductDisplayName(
+            item.nameSnapshot,
+            item.productId
+              ? productInfoById.get(item.productId)?.categoryName ?? null
+              : null,
+          ),
           sku: item.skuSnapshot,
           image_url: item.imageUrlSnapshot,
           unit_price_cents: item.unitPriceCents,

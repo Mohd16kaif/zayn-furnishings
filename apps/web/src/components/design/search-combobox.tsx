@@ -360,7 +360,10 @@ export function SearchCombobox({
                     </span>
                     <span className="zf-search-suggest__body">
                       <span className="zf-search-suggest__name">
-                        {formatProductDisplayName(product.name)}
+                        {formatProductDisplayName(
+                          product.name,
+                          product.category_name,
+                        )}
                       </span>
                       <span
                         className={`zf-search-suggest__price${onSale ? " zf-search-suggest__price--sale" : ""}`}

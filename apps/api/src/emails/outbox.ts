@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { env } from "../config/env";
 import { db } from "../db/client";
 import {
+  categories,
   deliveries,
   notificationsLog,
   orderItems,
@@ -259,14 +260,22 @@ export async function dispatchNotification(
           .filter((id): id is string => Boolean(id)),
       ),
     );
-    const madeToOrderRows =
+    const productInfoRows =
       orderProductIds.length > 0
         ? await db
-            .select({ madeToOrder: products.madeToOrder })
+            .select({
+              id: products.id,
+              madeToOrder: products.madeToOrder,
+              categoryName: categories.name,
+            })
             .from(products)
+            .leftJoin(categories, eq(products.categoryId, categories.id))
             .where(inArray(products.id, orderProductIds))
         : [];
-    const hasMadeToOrderItem = madeToOrderRows.some(
+    const productInfoById = new Map(
+      productInfoRows.map((row) => [row.id, row]),
+    );
+    const hasMadeToOrderItem = productInfoRows.some(
       (row) => row.madeToOrder,
     );
     const settings = await readStoreSettings(db);
@@ -291,10 +300,6 @@ export async function dispatchNotification(
       throw new Error("Unknown email template.");
     }
 
-    const itemCount = items.reduce(
-      (total, item) => total + item.quantity,
-      0,
-    );
     let rendered: RenderedEmail;
 
     if (template === ORDER_CONFIRMATION_TEMPLATE) {
@@ -302,6 +307,9 @@ export async function dispatchNotification(
         orderNumber: order.orderNumber,
         items: items.map((item) => ({
           name: item.nameSnapshot,
+          categoryName: item.productId
+            ? productInfoById.get(item.productId)?.categoryName ?? null
+            : null,
           quantity: item.quantity,
           lineTotalCents: item.lineTotalCents,
         })),
@@ -328,7 +336,22 @@ export async function dispatchNotification(
       rendered = renderOwnerNewOrder({
         orderNumber: order.orderNumber,
         customerName: order.shippingName,
-        itemCount,
+        customerPhone: order.shippingPhone,
+        customerEmail: order.email,
+        shippingAddress: {
+          name: order.shippingName,
+          line1: order.shippingLine1,
+          line2: order.shippingLine2,
+          city: order.shippingCity,
+          state: order.shippingState,
+          zip: order.shippingZip,
+        },
+        items: items.map((item) => ({
+          sku: item.skuSnapshot,
+          name: item.nameSnapshot,
+          quantity: item.quantity,
+        })),
+        deliveryFeeCents: order.deliveryFeeCents,
         totalCents: order.totalCents,
         taxCents: order.taxCents,
         webOrigin: env.WEB_ORIGIN,

@@ -14,6 +14,11 @@ export const SERVED_BRAND_ALLOW_LIST = [
     flags: "i",
     reason: "Client-supplied delivery policy text published verbatim.",
   },
+  {
+    pattern: "Contact K&M Furniture for help submitting a claim",
+    flags: "i",
+    reason: "Client-supplied delivery policy text published verbatim.",
+  },
 ];
 
 /*

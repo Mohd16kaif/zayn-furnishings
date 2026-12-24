@@ -39,7 +39,6 @@ const STATIC_ROUTES = [
   "/returns",
   "/privacy",
   "/terms",
-  "/accessibility",
   "/cart",
   "/account",
   "/sale",

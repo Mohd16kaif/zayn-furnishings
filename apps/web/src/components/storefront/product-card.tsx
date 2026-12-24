@@ -80,7 +80,7 @@ export function ProductCard({
     setSecondaryRequested(true);
   }
 
-  const displayName = formatProductDisplayName(name);
+  const displayName = formatProductDisplayName(name, category);
   const onSale =
     salePriceLabel !== undefined ||
     (salePriceCents !== null && salePriceCents !== undefined);

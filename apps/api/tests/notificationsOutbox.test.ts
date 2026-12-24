@@ -72,6 +72,9 @@ vi.mock("../src/db/client", async () => {
       where() {
         return chain;
       },
+      leftJoin() {
+        return chain;
+      },
       orderBy() {
         return chain;
       },
@@ -158,6 +161,7 @@ function orderRow(overrides: Row = {}): Row {
     taxCents: 0,
     totalCents: 124800,
     shippingName: "Jordan Lee",
+    shippingPhone: "(202) 555-0188",
     shippingLine1: "123 Example Street",
     shippingLine2: null,
     shippingCity: "Washington",
@@ -171,6 +175,7 @@ function itemRow(): Row {
   return {
     productId: "product-1",
     nameSnapshot: "Oak Dining Chair",
+    skuSnapshot: "OAK-1",
     quantity: 1,
     lineTotalCents: 124800,
   };
@@ -316,5 +321,70 @@ describe("notification outbox", () => {
     ).toBe(false);
     expect(state.sendMessages).toHaveLength(1);
     expect(state.sendMessages[0].to).toBe("buyer@example.com");
+  });
+
+  it("sends the owner full paid-order details with raw names and SKUs", async () => {
+    state.notificationRow = notificationRow({
+      template: OWNER_NEW_ORDER_TEMPLATE,
+      toAddress: "owner@example.com",
+    });
+    state.orderRow = orderRow({
+      deliveryFeeCents: 19900,
+      taxCents: 12500,
+      shippingLine2: "Apt 4B",
+    });
+    state.itemRows = [
+      {
+        ...itemRow(),
+        nameSnapshot: "D6752 Dining Table",
+        skuSnapshot: "D6752-SKU",
+        quantity: 2,
+      },
+    ];
+
+    const result = await dispatchNotification("n1");
+
+    expect(result.status).toBe("sent");
+    expect(state.sendMessages).toHaveLength(1);
+    expect(state.sendMessages[0].to).toBe("owner@example.com");
+    for (const content of [
+      String(state.sendMessages[0].html),
+      String(state.sendMessages[0].text),
+    ]) {
+      expect(content).toContain("ZF-100030");
+      expect(content).toContain("Jordan Lee");
+      expect(content).toContain("(202) 555-0188");
+      expect(content).toContain("buyer@example.com");
+      expect(content).toContain("123 Example Street");
+      expect(content).toContain("Apt 4B");
+      expect(content).toContain("Washington");
+      expect(content).toContain("DC");
+      expect(content).toContain("20001");
+      expect(content).toContain("D6752-SKU");
+      expect(content).toContain("D6752 Dining Table");
+    }
+    expect(String(state.sendMessages[0].text)).toContain("Qty: 2");
+    expect(String(state.sendMessages[0].text)).toContain(
+      "Delivery fee: $199.00",
+    );
+    expect(String(state.sendMessages[0].text)).toContain("Total: $1,248.00");
+  });
+
+  it("marks queued owner mail skipped when the store email is blank", async () => {
+    state.settings = { ...state.settings, email: "" };
+    state.notificationRow = notificationRow({
+      template: OWNER_NEW_ORDER_TEMPLATE,
+      toAddress: "owner@example.com",
+    });
+    state.orderRow = orderRow();
+    state.itemRows = [itemRow()];
+
+    const result = await dispatchNotification("n1");
+
+    expect(result).toEqual({
+      status: "logged",
+      error: "Skipped: no store email address.",
+    });
+    expect(state.sendMessages).toHaveLength(0);
   });
 });

@@ -6,7 +6,6 @@ export const PAGES_PUBLISHED = {
   returns: true,
   privacy: true,
   terms: true,
-  accessibility: false,
 } as const;
 
 export type PublishedPageKey = keyof typeof PAGES_PUBLISHED;

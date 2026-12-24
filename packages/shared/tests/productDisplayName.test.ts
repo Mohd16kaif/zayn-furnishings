@@ -69,6 +69,36 @@ describe("formatProductDisplayName", () => {
     expect(formatProductDisplayName("D1628DT + D4127DC")).toBe("Product");
   });
 
+  it("builds weak names from the category and keeps colour and quantity", () => {
+    expect(
+      formatProductDisplayName("D1628DT + D4127DC", "Dining Sets"),
+    ).toBe("Dining Set");
+    expect(
+      formatProductDisplayName("D2504DT And 4 D2504DC", "dining-sets"),
+    ).toBe("Dining Set");
+    expect(
+      formatProductDisplayName("D1628DT + D915DC Black", "Dining Sets"),
+    ).toBe("Black Dining Set");
+    expect(
+      formatProductDisplayName("D1628DT + 6 D915DC Grey", "Dining Sets"),
+    ).toBe("6 Grey Dining Set");
+    expect(
+      formatProductDisplayName("D219DT + D915DC White", "Dining Sets"),
+    ).toBe("White Dining Set");
+    expect(
+      formatProductDisplayName("D6752 Dining Table", "Dining Tables"),
+    ).toBe("Dining Table");
+    expect(
+      formatProductDisplayName("D9002 Grey Dining Chair", "Dining Chairs"),
+    ).toBe("Grey Dining Chair");
+  });
+
+  it("expands the trailing R suffix in the U5914 name", () => {
+    expect(
+      formatProductDisplayName("U5914-Grey/Black-CRLS/R"),
+    ).toBe("Grey/Black-Console Reclining Loveseat/Recliner");
+  });
+
   it("strips codes inside longer names and keeps other tokens", () => {
     expect(formatProductDisplayName("D9002DC-BL (M)")).toBe("BL (M)");
     expect(formatProductDisplayName("U6611-GREY")).toBe("GREY");

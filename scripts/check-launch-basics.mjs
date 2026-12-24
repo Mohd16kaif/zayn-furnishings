@@ -54,7 +54,6 @@ const FIXED_PUBLIC_PATHS = [
   "/returns",
   "/privacy",
   "/terms",
-  "/accessibility",
   "/new",
   "/sale",
   "/search",
@@ -70,7 +69,6 @@ const FIXED_PUBLIC_PATHS = [
 const NOINDEX_PATHS = [
   "/about",
   "/contact",
-  "/accessibility",
   "/search",
   "/search?q=sofa",
   "/cart",

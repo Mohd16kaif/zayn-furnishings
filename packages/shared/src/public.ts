@@ -140,6 +140,7 @@ export interface PublicCartValidatedItem {
   id: string;
   slug: string;
   name: string;
+  category_name: string | null;
   price_cents: number;
   sale_price_cents: number | null;
   effective_price_cents: number;

@@ -62,7 +62,6 @@ function legalLinks(): FooterLink[] {
   return [
     { label: "Privacy", href: "/privacy" },
     { label: "Terms", href: "/terms" },
-    { label: "Accessibility", href: "/accessibility" },
   ];
 }
 

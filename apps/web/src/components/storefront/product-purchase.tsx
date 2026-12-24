@@ -12,6 +12,7 @@ export type ProductPurchaseData = {
   id: string;
   slug: string;
   name: string;
+  category?: string | null;
   price_cents: number;
   image_url: string | null;
   in_stock: boolean;
@@ -26,7 +27,10 @@ export function ProductPurchase({
   const { add, items } = useCart();
   const { toast, showToast, dismissToast } = useStorefrontToast();
   const [quantity, setQuantity] = useState(1);
-  const displayName = formatProductDisplayName(product.name);
+  const displayName = formatProductDisplayName(
+    product.name,
+    product.category,
+  );
 
   const inCart =
     items.find((item) => item.productId === product.id)?.quantity ?? 0;
@@ -54,6 +58,7 @@ export function ProductPurchase({
         productId: product.id,
         slug: product.slug,
         name: product.name,
+        category_name: product.category ?? null,
         price_cents: product.price_cents,
         image_url: product.image_url,
       },

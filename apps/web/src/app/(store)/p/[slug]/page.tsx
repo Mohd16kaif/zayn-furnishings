@@ -152,6 +152,8 @@ function specRowsFor(product: PublicProductDetail): SpecRow[] {
 }
 
 function breadcrumbJsonLd(product: PublicProductDetail): string {
+  const categoryName =
+    product.category?.name ?? product.breadcrumb.at(-1)?.name ?? null;
   const trail = [
     { name: "Home", path: "/" },
     ...product.breadcrumb.map((item) => ({
@@ -159,7 +161,7 @@ function breadcrumbJsonLd(product: PublicProductDetail): string {
       path: `/c/${item.slug}`,
     })),
     {
-      name: formatProductDisplayName(product.name),
+      name: formatProductDisplayName(product.name, categoryName),
       path: `/p/${product.slug}`,
     },
   ];
@@ -201,7 +203,9 @@ export async function generateMetadata({
   }
 
   const product = result.data;
-  const displayName = formatProductDisplayName(product.name);
+  const categoryName =
+    product.category?.name ?? product.breadcrumb.at(-1)?.name ?? null;
+  const displayName = formatProductDisplayName(product.name, categoryName);
   const firstImage = product.images[0]?.url ?? null;
   const title = titleSegment(displayName);
   const description = fitDescription(
@@ -253,7 +257,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }
 
   const product = productResult.data;
-  const displayName = formatProductDisplayName(product.name);
+  const categoryName =
+    product.category?.name ?? product.breadcrumb.at(-1)?.name ?? null;
+  const displayName = formatProductDisplayName(product.name, categoryName);
   const storeName = settingsResult.data.store_name;
   const leadTimeText = settingsResult.data.lead_time_text.trim();
   const contentBlocks = contentResult.ok
@@ -421,6 +427,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   id: product.id,
                   slug: product.slug,
                   name: product.name,
+                  category: categoryName,
                   price_cents: effectivePriceCents,
                   image_url: firstImage,
                   in_stock: product.in_stock,

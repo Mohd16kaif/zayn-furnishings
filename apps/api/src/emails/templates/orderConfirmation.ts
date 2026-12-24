@@ -17,6 +17,7 @@ const BORDER = "#E5D9CC";
 
 export type OrderConfirmationItem = {
   name: string;
+  categoryName?: string | null;
   quantity: number;
   lineTotalCents: number;
 };
@@ -68,7 +69,7 @@ export function renderOrderConfirmation(
     .map(
       (item) => `<tr>
         <td style="padding:10px 0;border-bottom:1px solid ${BORDER};color:${INK};">
-          ${escapeHtml(formatProductDisplayName(item.name))}
+          ${escapeHtml(formatProductDisplayName(item.name, item.categoryName))}
         </td>
         <td style="padding:10px 8px;border-bottom:1px solid ${BORDER};color:${MUTED};text-align:center;white-space:nowrap;">
           ${escapeHtml(item.quantity)}
@@ -155,7 +156,7 @@ export function renderOrderConfirmation(
   const textItems = data.items
     .map(
       (item) =>
-        `- ${formatProductDisplayName(item.name)} x ${item.quantity} — ${formatEmailMoney(
+        `- ${formatProductDisplayName(item.name, item.categoryName)} x ${item.quantity} — ${formatEmailMoney(
           item.lineTotalCents,
         )}`,
     )

@@ -54,7 +54,8 @@ function scrubAllowed(text) {
       /(?:[a-z0-9._%+-]+@)?(?:[a-z0-9-]+\.)*kandmfurniture\.com/gi,
       " ",
     )
-    .replace(/contact K&M Furniture for instructions\./gi, " ");
+    .replace(/contact K&M Furniture for instructions\./gi, " ")
+    .replace(/Contact K&M Furniture for help submitting a claim/gi, " ");
 
   for (const pattern of ALLOWED_INTERNAL_PATTERNS) {
     result = result.replace(pattern, " ");

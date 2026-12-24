@@ -10,6 +10,7 @@ const TOKEN_EXPANSIONS: Readonly<Record<string, string>> = {
   TBG: "Twin Bed Group",
   PR: "Power Recliner",
   RS: "Reclining Sofa",
+  R: "Recliner",
   PWR: "Power",
   CON: "Console",
   LS: "Loveseat",
@@ -53,6 +54,74 @@ const TOKEN_KEYS = Object.keys(TOKEN_EXPANSIONS).sort(
 );
 
 const BOUNDARY_CHARACTERS = new Set(["+", "/", "-", "(", ")"]);
+
+const CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  "accent-chairs": "Accent Chair",
+  "bar-furniture": "Bar Furniture",
+  "bar-stools": "Bar Stool",
+  "bedroom-sets": "Bedroom Set",
+  "bedroom-storage": "Bedroom Storage",
+  "bedroom-vanities": "Bedroom Vanity",
+  beds: "Bed",
+  "buffets-and-sideboards": "Buffet and Sideboard",
+  "coffee-tables": "Coffee Table",
+  "dining-chairs": "Dining Chair",
+  "dining-sets": "Dining Set",
+  "dining-tables": "Dining Table",
+  dressers: "Dresser",
+  "end-tables": "End Table",
+  "living-room-sets": "Living Room Set",
+  mirrors: "Mirror",
+  nightstands: "Nightstand",
+  ottomans: "Ottoman",
+  "reclining-furniture": "Reclining Furniture",
+  sectionals: "Sectional",
+  "sleeper-sofas": "Sleeper Sofa",
+  "tv-stands": "TV Stand",
+};
+
+const COLOR_WORDS = new Set([
+  "beige",
+  "black",
+  "blue",
+  "brown",
+  "brushed",
+  "cappuccino",
+  "charcoal",
+  "chrome",
+  "clear",
+  "cool",
+  "cream",
+  "dark",
+  "espresso",
+  "gold",
+  "gray",
+  "green",
+  "grey",
+  "honey",
+  "ivory",
+  "java",
+  "light",
+  "lava",
+  "merlot",
+  "metallic",
+  "mink",
+  "natural",
+  "navy",
+  "nickel",
+  "oak",
+  "orange",
+  "pink",
+  "purple",
+  "red",
+  "silver",
+  "tan",
+  "taupe",
+  "warm",
+  "walnut",
+  "white",
+  "yellow",
+]);
 
 const TEXT_CODE_SOURCE =
   "(?:[A-Z]{1,3}\\d{1,5}[A-Za-z0-9]*|\\d{4})";
@@ -162,7 +231,54 @@ function hasMeaningfulNameText(value: string): boolean {
   return /[A-Za-z]/.test(withoutStopWords);
 }
 
-export function formatProductDisplayName(name: string): string {
+function singularizeCategoryLabel(value: string): string {
+  if (/ies$/i.test(value)) {
+    return `${value.slice(0, -3)}y`;
+  }
+
+  if (/(?:ches|shes|sses|xes)$/i.test(value)) {
+    return value.slice(0, -2);
+  }
+
+  if (/s$/i.test(value) && !/ss$/i.test(value)) {
+    return value.slice(0, -1);
+  }
+
+  return value;
+}
+
+function categoryDisplayLabel(category?: string | null): string | null {
+  const trimmed = category?.replace(/\s+/g, " ").trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  const key = trimmed
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  return CATEGORY_LABELS[key] ?? singularizeCategoryLabel(trimmed);
+}
+
+function isColorOrNumberColorName(value: string): boolean {
+  const tokens = value
+    .split(/[\s/&,-]+/)
+    .map((token) => token.replace(/[^A-Za-z0-9]/g, ""))
+    .filter((token) => token && !/^\d+$/.test(token));
+
+  return (
+    tokens.length > 0 &&
+    tokens.every((token) => COLOR_WORDS.has(token.toLowerCase()))
+  );
+}
+
+export function formatProductDisplayName(
+  name: string,
+  category?: string | null,
+): string {
   if (!name) {
     return "";
   }
@@ -170,7 +286,7 @@ export function formatProductDisplayName(name: string): string {
   const stripped = cleanStrippedName(name);
 
   if (!stripped) {
-    return "Product";
+    return categoryDisplayLabel(category) ?? "Product";
   }
 
   const titleCase = /[a-z]/.test(stripped);
@@ -212,8 +328,17 @@ export function formatProductDisplayName(name: string): string {
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\s*\+\s*/g, " + ")
     .trim();
+  const categoryLabel = categoryDisplayLabel(category);
 
-  return hasMeaningfulNameText(formatted) ? formatted : "Product";
+  if (!hasMeaningfulNameText(formatted)) {
+    return categoryLabel ?? "Product";
+  }
+
+  if (categoryLabel && isColorOrNumberColorName(formatted)) {
+    return `${formatted} ${categoryLabel}`;
+  }
+
+  return formatted;
 }
 
 export function formatProductDescription(description: string): string {

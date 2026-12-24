@@ -70,10 +70,15 @@ async function main(): Promise<void> {
     webOrigin: fixture.webOrigin,
     orderNumber: fixture.orderNumber,
     customerName: fixture.customerName,
-    itemCount: fixture.items.reduce(
-      (total, item) => total + item.quantity,
-      0,
-    ),
+    customerPhone: "(202) 555-0100",
+    customerEmail: "buyer@example.com",
+    shippingAddress: fixture.shippingAddress,
+    items: fixture.items.map((item) => ({
+      sku: "OAK-CHAIR-1",
+      name: item.name,
+      quantity: item.quantity,
+    })),
+    deliveryFeeCents: fixture.deliveryFeeCents,
     totalCents: fixture.totalCents,
   });
   const scheduled = renderDeliveryScheduled({

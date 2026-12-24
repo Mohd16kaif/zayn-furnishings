@@ -687,8 +687,9 @@ publicRouter.get(
       const term = `%${escapeLikePattern(parsed.data.q)}%`;
       const query = parsed.data.q.toLowerCase();
       const activeProductRows = await db!
-        .select({ product: products })
+        .select({ product: products, categoryName: categories.name })
         .from(products)
+        .leftJoin(categories, eq(products.categoryId, categories.id))
         .where(eq(products.status, "active"))
         .orderBy(asc(products.name));
       const productRows = activeProductRows
@@ -727,6 +728,7 @@ publicRouter.get(
           return {
             name: row.product.name,
             slug: row.product.slug,
+            category_name: row.categoryName,
             price_cents: row.product.priceCents,
             sale_price_cents: row.product.salePriceCents,
             primary_image_url: primary?.url ?? null,
@@ -1218,12 +1220,30 @@ publicRouter.post(
         db!,
         activeRows.map((row) => row.id),
       );
+      const categoryIds = Array.from(
+        new Set(
+          activeRows
+            .map((row) => row.categoryId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+      const categoryRows =
+        categoryIds.length > 0
+          ? await db!
+              .select({ id: categories.id, name: categories.name })
+              .from(categories)
+              .where(inArray(categories.id, categoryIds))
+          : [];
+      const categoryNames = new Map(
+        categoryRows.map((row) => [row.id, row.name]),
+      );
 
       const unavailable: string[] = [];
       const items: Array<{
         id: string;
         slug: string;
         name: string;
+        category_name: string | null;
         price_cents: number;
         sale_price_cents: number | null;
         effective_price_cents: number;
@@ -1262,6 +1282,9 @@ publicRouter.post(
           id: product.id,
           slug: product.slug,
           name: product.name,
+          category_name: product.categoryId
+            ? categoryNames.get(product.categoryId) ?? null
+            : null,
           price_cents: product.priceCents,
           sale_price_cents: product.salePriceCents,
           effective_price_cents: effectivePriceCents,
