@@ -1974,6 +1974,11 @@ html[data-zf-intro="show"] .zf-intro .zf-brand-lockup {
   padding-block: clamp(56px, 8vh, 96px) clamp(56px, 8vh, 96px);
 }
 
+/* Reserve the scroll-cue band below the copy so the cue never crosses it. */
+.zf-hero:has(.zf-scroll-cue) .zf-hero__inner {
+  padding-bottom: 118px;
+}
+
 .zf-home .zf-hero {
   min-height: 92vh;
   top: -1px;
@@ -4206,6 +4211,10 @@ a.zf-product {
   .zf-hero__controls {
     bottom: 88px;
   }
+
+  .zf-hero:has(.zf-scroll-cue) .zf-hero__inner {
+    padding-bottom: 148px;
+  }
 }
 
 /* Below 640 the hero CTA owns the full width. Keep the dots in the lower
@@ -4229,6 +4238,16 @@ a.zf-product {
     bottom: max(16px, env(safe-area-inset-bottom));
     left: auto;
     transform: none;
+  }
+
+  .zf-hero:has(.zf-scroll-cue) .zf-hero__inner {
+    padding-bottom: 104px;
+  }
+}
+
+@media (max-height: 560px) {
+  .zf-scroll-cue {
+    display: none;
   }
 }
 
