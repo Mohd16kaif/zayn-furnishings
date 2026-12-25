@@ -37,6 +37,7 @@ export interface PublicStoreSettings {
   phone: string;
   email: string;
   free_delivery_threshold_cents: number | null;
+  delivery_fee_cents: number | null;
   show_financing: boolean;
   store_open: boolean;
   lead_time_text: string;

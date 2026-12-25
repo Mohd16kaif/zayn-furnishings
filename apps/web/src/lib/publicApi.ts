@@ -41,6 +41,7 @@ export const DEFAULT_STORE_SETTINGS: PublicStoreSettings = {
   phone: "",
   email: "",
   free_delivery_threshold_cents: null,
+  delivery_fee_cents: null,
   show_financing: false,
   store_open: defaultStoreOpen(APP_ENV),
   lead_time_text: "",
@@ -193,6 +194,8 @@ function isValidSettings(value: unknown): value is PublicStoreSettings {
     typeof candidate.email === "string" &&
     (candidate.free_delivery_threshold_cents === null ||
       typeof candidate.free_delivery_threshold_cents === "number") &&
+    (candidate.delivery_fee_cents === null ||
+      typeof candidate.delivery_fee_cents === "number") &&
     typeof candidate.show_financing === "boolean" &&
     typeof candidate.store_open === "boolean" &&
     typeof candidate.lead_time_text === "string" &&

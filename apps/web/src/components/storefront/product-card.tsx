@@ -12,7 +12,7 @@ export type ProductTone = 1 | 2 | 3 | 4 | 5 | 6;
 const GRID_IMAGE_SIZES =
   "(max-width: 560px) calc(50vw - 25px), (max-width: 1023px) 45vw, (max-width: 1099px) 35vw, (max-width: 1535px) min(24vw, 313px), 230px";
 const CAROUSEL_IMAGE_SIZES =
-  "(max-width: 560px) 82vw, (max-width: 1035px) 300px, (max-width: 1310px) 29vw, 380px";
+  "(max-width: 560px) calc(50vw - 25px), (max-width: 1035px) 300px, (max-width: 1310px) 29vw, 380px";
 
 function canPreviewOnHover(): boolean {
   return (

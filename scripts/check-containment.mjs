@@ -1566,7 +1566,6 @@ async function main() {
               containers: [
                 ".zf-pdp__info",
                 ".zf-pdp__gallery",
-                ".zf-delivery",
                 ".zf-accordion",
                 ".zf-product",
               ],

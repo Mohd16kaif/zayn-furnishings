@@ -14,7 +14,6 @@ import {
   PUBLIC_CONTENT_TAG,
   PUBLIC_SETTINGS_TAG,
 } from "@/lib/publicApi";
-import { formatCents } from "@/lib/money";
 import { faqItemsFromContent } from "@/lib/faqContent";
 import { MotionProvider } from "@/components/motion/motion-provider";
 import { IntroOverlay } from "@/components/design/intro-overlay";
@@ -22,7 +21,6 @@ import { BRAND } from "@/config/brand";
 import { buildPageMetadata } from "@/lib/pageMetadata";
 import { availableHomeImage } from "@/lib/homeImages";
 import { Hero, type HeroSlide } from "@/components/storefront/hero";
-import { TrustStrip, type TrustItem } from "@/components/storefront/trust-strip";
 import { Rooms, type RoomTile } from "@/components/storefront/rooms";
 import {
   CategoryTiles,
@@ -201,11 +199,6 @@ function toProductCard(
   };
 }
 
-/** Whole-dollar display for the free-delivery threshold. */
-function formatThreshold(cents: number): string {
-  return formatCents(cents).replace(/\.00$/, "");
-}
-
 function blocksOf(
   content: Record<string, PublicContentBlock[]>,
   type: string,
@@ -285,30 +278,6 @@ export default async function HomePage() {
       focalX: block.focal_x,
       focalY: block.focal_y,
     }));
-
-  const freeDeliveryThresholdCents =
-    settings.free_delivery_threshold_cents;
-
-  const trustItems: TrustItem[] = [
-    {
-      title: "Delivery",
-      copy:
-        freeDeliveryThresholdCents !== null
-          ? `Free delivery over ${formatThreshold(
-              freeDeliveryThresholdCents,
-            )}`
-          : "Delivery calculated at checkout",
-      icon: "truck",
-    },
-  ];
-
-  if (settings.show_financing) {
-    trustItems.push({
-      title: "Financing options",
-      copy: "Flexible monthly plans",
-      icon: "card",
-    });
-  }
 
   const roomTiles: RoomTile[] = blocksOf(content, "room_tile")
     .filter((block) => Boolean(block.title && block.image_url))
@@ -498,7 +467,6 @@ export default async function HomePage() {
             </div>
           </section>
         )}
-        <TrustStrip items={trustItems} />
         <Rooms tiles={roomTiles} />
         {categoryTiles.length >= 4 ? (
           <CategoryTiles tiles={categoryTiles} />

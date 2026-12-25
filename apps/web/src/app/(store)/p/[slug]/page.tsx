@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  DELIVERY_STATES,
   formatProductDisplayName,
   type PublicContentBlock,
   type PublicProductDetail,
 } from "@zayn/shared";
 import { formatCents } from "@/lib/money";
+import { formatDeliveryFee } from "@/lib/deliveryClient";
 import { getContentHome, getProduct, getSettings } from "@/lib/publicApi";
-import { faqItemsFromContent } from "@/lib/faqContent";
 import { BRAND } from "@/config/brand";
 import {
   buildPageMetadata,
@@ -16,7 +17,6 @@ import {
   fitDescription,
   titleSegment,
 } from "@/lib/pageMetadata";
-import { DeliveryPanel } from "@/components/storefront/delivery-panel";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { ProductGallery } from "@/components/storefront/product-gallery";
 import { ProductPurchase } from "@/components/storefront/product-purchase";
@@ -262,10 +262,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const displayName = formatProductDisplayName(product.name, categoryName);
   const storeName = settingsResult.data.store_name;
   const leadTimeText = settingsResult.data.lead_time_text.trim();
+  const deliveryFeeCents = settingsResult.data.delivery_fee_cents ?? 19900;
+  const deliveryStatesLabel = `${DELIVERY_STATES.slice(0, -1).join(", ")} and ${
+    DELIVERY_STATES[DELIVERY_STATES.length - 1]
+  }`;
   const contentBlocks = contentResult.ok
     ? Object.values(contentResult.data).flat()
     : [];
-  const hasFaq = faqItemsFromContent(contentResult.data).length > 0;
 
   const deliveryReturns = findSectionContent(
     contentBlocks,
@@ -435,19 +438,23 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 }}
               />
 
-              {product.made_to_order && leadTimeText ? (
+              <div className="zf-pdp__delivery-meta">
+                {product.made_to_order && leadTimeText ? (
+                  <p
+                    className="zf-pdp__lead-time"
+                    data-testid="lead-time"
+                  >
+                    {leadTimeText}
+                  </p>
+                ) : null}
                 <p
-                  className="zf-pdp__lead-time"
-                  data-testid="lead-time"
+                  className="zf-pdp__delivery-note"
+                  data-testid="pdp-delivery-note"
                 >
-                  {leadTimeText}
+                  {formatDeliveryFee(deliveryFeeCents)} delivery in{" "}
+                  {deliveryStatesLabel}, setup included.
                 </p>
-              ) : null}
-
-              <DeliveryPanel
-                priceCents={effectivePriceCents}
-                showFaq={hasFaq}
-              />
+              </div>
             </div>
           </div>
 

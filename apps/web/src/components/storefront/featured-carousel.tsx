@@ -97,7 +97,11 @@ export function FeaturedCarousel({
     }
 
     const card = track.querySelector<HTMLElement>(".zf-product");
-    const distance = card ? card.offsetWidth + 20 : track.clientWidth * 0.8;
+    const gap =
+      Number.parseFloat(getComputedStyle(track).columnGap) || 20;
+    const distance = card
+      ? card.getBoundingClientRect().width + gap
+      : track.clientWidth * 0.8;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -278,6 +282,12 @@ export function FeaturedCarousel({
             <ProductCard key={product.id} product={product} layout="carousel" />
           ))}
         </div>
+        {canNext ? (
+          <p className="zf-carousel-hint">
+            Swipe for more
+            <ArrowRightIcon aria-hidden="true" />
+          </p>
+        ) : null}
       </div>
     </section>
   );

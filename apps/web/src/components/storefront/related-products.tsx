@@ -1,4 +1,5 @@
 import type { PublicProductCard } from "@zayn/shared";
+import { ArrowRightIcon } from "@/components/design/icons";
 import {
   ProductCard,
   type ProductTone,
@@ -57,20 +58,26 @@ export function RelatedProducts({
             ))}
           </div>
         ) : (
-          <div
-            className="zf-carousel"
-            role="region"
-            aria-label="Related products"
-            tabIndex={0}
-          >
-            {products.map((product, index) => (
-              <ProductCard
-                key={product.id}
-                layout="carousel"
-                product={toCardProduct(product, index)}
-              />
-            ))}
-          </div>
+          <>
+            <div
+              className="zf-carousel"
+              role="region"
+              aria-label="Related products"
+              tabIndex={0}
+            >
+              {products.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  layout="carousel"
+                  product={toCardProduct(product, index)}
+                />
+              ))}
+            </div>
+            <p className="zf-carousel-hint">
+              Swipe for more
+              <ArrowRightIcon aria-hidden="true" />
+            </p>
+          </>
         )}
       </div>
     </section>
