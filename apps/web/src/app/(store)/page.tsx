@@ -130,6 +130,58 @@ async function loadHomeData() {
     })),
   );
 
+  const roomSlugs = Array.from(
+    new Set(
+      blocksOf(
+        contentResult.ok ? contentResult.data : {},
+        "room_tile",
+      )
+        .map((block) => slugFromLink(block.link_url))
+        .filter((slug): slug is string => Boolean(slug)),
+    ),
+  );
+  const roomFallbackProducts = new Map<string, PublicProductCard>();
+
+  for (const { category, result } of categoryProducts) {
+    const product = result.ok
+      ? result.data.items.find((item) => Boolean(item.primary_image_url))
+      : undefined;
+
+    if (product) {
+      roomFallbackProducts.set(category.slug, product);
+    }
+  }
+
+  const missingRoomSlugs = roomSlugs.filter(
+    (slug) => !roomFallbackProducts.has(slug),
+  );
+
+  if (missingRoomSlugs.length > 0) {
+    const roomResults = await Promise.all(
+      missingRoomSlugs.map((slug) =>
+        getProducts({
+          categorySlug: slug,
+          hasImage: true,
+          pageSize: 1,
+        }),
+      ),
+    );
+
+    roomResults.forEach((result, index) => {
+      if (!result.ok) {
+        return;
+      }
+
+      const product = result.data.items.find((item) =>
+        Boolean(item.primary_image_url),
+      );
+
+      if (product) {
+        roomFallbackProducts.set(missingRoomSlugs[index], product);
+      }
+    });
+  }
+
   return {
     settingsResult,
     contentResult,
@@ -139,6 +191,7 @@ async function loadHomeData() {
     newArrivalItems,
     saleResult,
     categoryProducts,
+    roomFallbackProducts,
     allProducts,
   };
 }
@@ -235,6 +288,23 @@ function categoryCounts(
   return counts;
 }
 
+function categoryNodesBySlug(
+  tree: PublicCategoryNode[],
+): Map<string, PublicCategoryNode> {
+  const nodes = new Map<string, PublicCategoryNode>();
+
+  function walk(list: PublicCategoryNode[]) {
+    for (const node of list) {
+      nodes.set(node.slug, node);
+      walk(node.children);
+    }
+  }
+
+  walk(tree);
+
+  return nodes;
+}
+
 function faqJsonLd(faqs: FaqItem[]) {
   return JSON.stringify({
     "@context": "https://schema.org",
@@ -260,6 +330,7 @@ export default async function HomePage() {
     newArrivalItems,
     saleResult,
     categoryProducts,
+    roomFallbackProducts,
     allProducts,
   } = await loadHomeData();
 
@@ -268,6 +339,7 @@ export default async function HomePage() {
   const categoryTree = categoriesResult.data;
 
   const counts = categoryCounts(categoryTree);
+  const categoryNodes = categoryNodesBySlug(categoryTree);
 
   const heroSlides: HeroSlide[] = blocksOf(content, "hero")
     .filter((block) => Boolean(block.title && block.image_url))
@@ -280,23 +352,65 @@ export default async function HomePage() {
     }));
 
   const roomTiles: RoomTile[] = blocksOf(content, "room_tile")
-    .filter((block) => Boolean(block.title && block.image_url))
-    .map((block, index) => {
+    .filter((block) => Boolean(block.title))
+    .flatMap((block, index): RoomTile[] => {
+      const title = block.title as string;
       const slug = slugFromLink(block.link_url);
+      const categoryNode = slug ? categoryNodes.get(slug) : undefined;
       const count = slug ? counts.get(slug) : undefined;
+      const fallbackProduct = slug
+        ? roomFallbackProducts.get(slug)
+        : undefined;
+      const adminImage = block.image_url || null;
+      const image =
+        adminImage ??
+        fallbackProduct?.primary_image_url ??
+        categoryNode?.image_url ??
+        null;
 
-      return {
-        name: block.title as string,
-        href: block.link_url ?? "#rooms",
-        count:
-          count === undefined || count === 0
-            ? null
-            : `${count} ${count === 1 ? "piece" : "pieces"}`,
-        tone: toneFor(index),
-        image: block.image_url,
-        focalX: block.focal_x,
-        focalY: block.focal_y,
-      };
+      if (!image) {
+        return [];
+      }
+
+      const useMat = !adminImage;
+      const links = (categoryNode?.children ?? [])
+        .slice(0, 3)
+        .map((child) => ({
+          label: child.name,
+          href: `/c/${child.slug}`,
+        }));
+
+      return [
+        {
+          name: title,
+          href: block.link_url ?? (slug ? `/c/${slug}` : "#rooms"),
+          count:
+            count === undefined || count === 0
+              ? null
+              : `${count} ${count === 1 ? "piece" : "pieces"}`,
+          tone: toneFor(index),
+          image,
+          focalX: useMat
+            ? (fallbackProduct?.primary_image_focal_x ??
+              categoryNode?.focal_x ??
+              50)
+            : block.focal_x,
+          focalY: useMat
+            ? (fallbackProduct?.primary_image_focal_y ??
+              categoryNode?.focal_y ??
+              50)
+            : block.focal_y,
+          alt:
+            useMat && fallbackProduct
+              ? `${fallbackProduct.name} product photo`
+              : useMat
+                ? `${title} category photo`
+                : `${title} collection`,
+          imageFit: useMat ? "contain" : "cover",
+          mat: useMat,
+          links,
+        },
+      ];
     });
 
   const craftImage = availableHomeImage("/images/home/craft.jpg");

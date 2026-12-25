@@ -19,18 +19,30 @@ async function loadFooterData() {
     PUBLIC_CONTENT_TAG,
   );
 
-  return Promise.all([getCategories(), getSettings(), getContentHome()]);
+  const [categories, settings, content] = await Promise.all([
+    getCategories(),
+    getSettings(),
+    getContentHome(),
+  ]);
+
+  return {
+    categories,
+    settings,
+    content,
+    year: new Date().getFullYear(),
+  };
 }
 
-/** Server component: fetches live data once for the client footer. */
+/** Server component: fetches live data once for the footer. */
 export async function SiteFooter() {
-  const [categories, settings, content] = await loadFooterData();
+  const { categories, settings, content, year } = await loadFooterData();
 
   return (
     <Footer
       categories={categories.data}
       settings={settings.data}
       showFaq={faqItemsFromContent(content.data).length > 0}
+      year={year}
     />
   );
 }

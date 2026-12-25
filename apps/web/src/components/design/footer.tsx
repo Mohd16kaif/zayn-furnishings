@@ -1,34 +1,16 @@
-"use client";
-
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import type { PublicCategoryNode, PublicStoreSettings } from "@zayn/shared";
 import { BRAND } from "@/config/brand";
-import { FEATURES } from "@/config/features";
 import { BrandLockup } from "./brand-logo";
-import { NewsletterForm } from "@/components/storefront/newsletter-form";
 
 type FooterProps = {
   categories: PublicCategoryNode[];
   settings: PublicStoreSettings;
   showFaq: boolean;
+  year: number;
 };
 
 type FooterLink = { label: string; href: string };
-
-function FooterYear() {
-  const [year, setYear] = useState<number | null>(null);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setYear(new Date().getFullYear());
-    }, 0);
-
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return <>{year}</>;
-}
 
 function uniqueLinks(links: FooterLink[]): FooterLink[] {
   const seen = new Set<string>();
@@ -43,14 +25,21 @@ function uniqueLinks(links: FooterLink[]): FooterLink[] {
   });
 }
 
-function companyLinks(): FooterLink[] {
-  return [
-    { label: "Our Story", href: "/about" },
-    { label: "Contact", href: "/contact" },
-  ];
+function roomLinks(categories: PublicCategoryNode[]): FooterLink[] {
+  return uniqueLinks(
+    categories
+      .filter(
+        (category) =>
+          category.slug !== "deals" && category.slug !== "sale",
+      )
+      .map((category) => ({
+        label: category.name,
+        href: `/c/${category.slug}`,
+      })),
+  );
 }
 
-function careLinks(showFaq: boolean): FooterLink[] {
+function helpLinks(showFaq: boolean): FooterLink[] {
   return [
     { label: "Delivery", href: "/delivery" },
     { label: "Returns", href: "/returns" },
@@ -65,45 +54,30 @@ function legalLinks(): FooterLink[] {
   ];
 }
 
-export function Footer({ categories, settings, showFaq }: FooterProps) {
-  const saleCategory = categories.find(
-    (category) => category.slug === "sale" || category.slug === "deals",
-  );
-
-  const shopLinks = uniqueLinks([
-    ...categories
-      .slice(0, 6)
-      .map((category) => ({
-        label: category.name,
-        href: `/c/${category.slug}`,
-      })),
-    ...(saleCategory
-      ? [{ label: "Sale", href: `/c/${saleCategory.slug}` }]
+export function Footer({
+  categories,
+  settings,
+  showFaq,
+  year,
+}: FooterProps) {
+  const shopLinks = roomLinks(categories);
+  const columns: Array<{
+    title: string;
+    links: FooterLink[];
+    className?: string;
+  }> = [
+    ...(shopLinks.length > 0
+      ? [{ title: "Shop", links: shopLinks, className: "zf-footer__col--shop" }]
       : []),
-  ]);
-
-  const shopColumn: { title: string; links: FooterLink[] } | null =
-    shopLinks.length > 0 ? { title: "Shop", links: shopLinks } : null;
-
-  const columns: Array<{ title: string; links: FooterLink[] }> = [
-    ...(shopColumn ? [shopColumn] : []),
-    { title: "Company", links: companyLinks() },
-    { title: "Care", links: careLinks(showFaq) },
+    { title: "Help", links: helpLinks(showFaq) },
     { title: "Legal", links: legalLinks() },
   ];
-
-  const hasContact = Boolean(settings.phone || settings.email);
-  const showFooterBlock = FEATURES.newsletter || hasContact;
   const phoneHref = settings.phone
     ? `tel:${settings.phone.replace(/[^\d+]/g, "")}`
     : null;
 
   return (
     <footer className="zf-footer" id="footer">
-      <div className="zf-footer__ghost" aria-hidden="true">
-        {BRAND.name}
-      </div>
-
       <div className="zf-container">
         <div className="zf-footer__inner">
           <div className="zf-footer__brand">
@@ -116,56 +90,45 @@ export function Footer({ categories, settings, showFaq }: FooterProps) {
               <BrandLockup variant="dark" />
             </Link>
             <p className="zf-footer__blurb">
-              Furniture for the American home.
+              Furniture delivered in Washington, D.C., Maryland and Virginia,
+              setup included.
             </p>
-            {settings.show_financing ? (
-              <p className="zf-footer__financing">
-                Monthly financing available.
-              </p>
+            {settings.email || phoneHref ? (
+              <div className="zf-footer__contact">
+                {settings.email ? (
+                  <a href={`mailto:${settings.email}`}>{settings.email}</a>
+                ) : null}
+                {settings.phone && phoneHref ? (
+                  <a href={phoneHref}>{settings.phone}</a>
+                ) : null}
+              </div>
             ) : null}
           </div>
 
           {columns.map((column) => (
-            <div className="zf-footer__col" key={column.title}>
+            <div
+              className={`zf-footer__col${
+                column.className ? ` ${column.className}` : ""
+              }`}
+              key={column.title}
+            >
               <h3>{column.title}</h3>
               <ul>
                 {column.links.map((link) => (
                   <li key={`${column.title}-${link.href}`}>
-                    <Link href={link.href} prefetch={false}>{link.label}</Link>
+                    <Link href={link.href} prefetch={false}>
+                      {link.label}
+                    </Link>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
-
-          {showFooterBlock ? (
-            <div className="zf-footer__news">
-              {FEATURES.newsletter ? (
-                <>
-                  <h3>Newsletter</h3>
-                  <p>Sign up for store news and updates.</p>
-                  <NewsletterForm />
-                </>
-              ) : (
-                <h3>Contact</h3>
-              )}
-              {settings.phone && phoneHref ? (
-                <p className="zf-footer__contact">
-                  <a href={phoneHref}>{settings.phone}</a>
-                </p>
-              ) : null}
-              {settings.email ? (
-                <p className="zf-footer__contact">
-                  <a href={`mailto:${settings.email}`}>{settings.email}</a>
-                </p>
-              ) : null}
-            </div>
-          ) : null}
         </div>
 
         <div className="zf-footer__bottom">
           <p className="zf-footer__legal">
-            &copy; <FooterYear /> {settings.store_name}.
+            &copy; {year} {settings.store_name}.
           </p>
         </div>
       </div>

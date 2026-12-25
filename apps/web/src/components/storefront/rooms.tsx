@@ -1,8 +1,14 @@
+import Link from "next/link";
 import { Reveal } from "@/components/motion/reveal";
 import { ArrowRightIcon } from "@/components/design/icons";
 import { SmartImage } from "@/components/design/smart-image";
 
 export type RoomTone = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type RoomLink = {
+  label: string;
+  href: string;
+};
 
 export type RoomTile = {
   name: string;
@@ -13,6 +19,10 @@ export type RoomTile = {
   image?: string | null;
   focalX?: number;
   focalY?: number;
+  alt?: string;
+  imageFit?: "cover" | "contain";
+  mat?: boolean;
+  links?: RoomLink[];
 };
 
 export function Rooms({
@@ -43,42 +53,72 @@ export function Rooms({
         </Reveal>
 
         <Reveal variant="rise">
-          <div className="zf-rooms">
+          <div className="zf-rooms zf-rooms--editorial">
             {tiles.map((room, index) => {
               const roomSizes =
                 index === 0
-                  ? "(max-width: 760px) calc(100vw - 40px), min(50vw, 630px)"
+                  ? "(max-width: 560px) calc(100vw - 40px), (max-width: 1023px) calc(100vw - 48px), min(50vw, 630px)"
                   : index === 2 || index === 3
-                    ? "(max-width: 760px) calc(50vw - 26px), min(25vw, 315px)"
-                    : "(max-width: 760px) calc(50vw - 26px), min(50vw, 630px)";
+                    ? "(max-width: 560px) calc(100vw - 40px), (max-width: 1023px) calc(50vw - 31px), min(25vw, 315px)"
+                    : "(max-width: 560px) calc(100vw - 40px), (max-width: 1023px) calc(50vw - 31px), min(50vw, 630px)";
+              const showOnMat =
+                room.imageFit === "contain" || Boolean(room.mat);
 
               return (
-                <a className="zf-room" href={room.href} key={room.name}>
-                  <div className="zf-room__media">
-                    <SmartImage
-                      src={room.image ?? images[index] ?? undefined}
-                      alt={`${room.name} collection`}
-                      sizes={roomSizes}
-                      tone={room.tone}
-                      label={room.name}
-                      focalX={room.focalX}
-                      focalY={room.focalY}
-                    />
-                  </div>
-                  <span className="zf-room__shade" aria-hidden="true" />
-                  <span className="zf-room__content">
-                    <span>
+                <article
+                  className={`zf-room zf-room--editorial${
+                    showOnMat ? " zf-room--mat" : ""
+                  }`}
+                  key={`${room.name}-${index}`}
+                >
+                  <Link
+                    className="zf-room__main"
+                    href={room.href}
+                    prefetch={false}
+                    aria-label={`Shop ${room.name}`}
+                  >
+                    <div className="zf-room__media">
+                      <SmartImage
+                        src={room.image ?? images[index] ?? undefined}
+                        alt={room.alt ?? `${room.name} collection`}
+                        sizes={roomSizes}
+                        tone={room.tone}
+                        label={room.name}
+                        focalX={room.focalX}
+                        focalY={room.focalY}
+                        fit={room.imageFit ?? "cover"}
+                      />
+                    </div>
+                    <span className="zf-room__shade" aria-hidden="true" />
+                  </Link>
+
+                  <div className="zf-room__content">
+                    <div className="zf-room__copy">
                       <span className="zf-room__name">{room.name}</span>
                       {room.count ? (
                         <span className="zf-room__count">{room.count}</span>
                       ) : null}
-                    </span>
-                    <span className="zf-room__explore">
+                      {room.links && room.links.length > 0 ? (
+                        <ul
+                          className="zf-room__links"
+                          aria-label={`${room.name} categories`}
+                        >
+                          {room.links.map((link) => (
+                            <li key={link.href}>
+                              <Link href={link.href} prefetch={false}>
+                                {link.label}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                    <span className="zf-room__explore" aria-hidden="true">
                       <span>Explore</span>
                       <ArrowRightIcon aria-hidden="true" />
                     </span>
-                  </span>
-                </a>
+                  </div>
+                </article>
               );
             })}
           </div>
