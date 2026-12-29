@@ -2019,8 +2019,16 @@ export function OrderDetailClient({
                   {order.customer.receipt_email}
                 </a>
               </Field>
-              <Field label="SMS updates">
-                {order.customer.sms_opt_in ? "On" : "Off"}
+              <Field label="SMS consent">
+                {order.customer.sms_opt_in
+                  ? `Yes${
+                      order.customer.sms_opt_in_at
+                        ? ` · ${formatAdminDateTime(
+                            order.customer.sms_opt_in_at,
+                          )}`
+                        : ""
+                    }`
+                  : "No"}
               </Field>
             </dl>
           </Section>

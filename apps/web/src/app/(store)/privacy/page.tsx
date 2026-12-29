@@ -14,7 +14,7 @@ export const metadata: Metadata = buildPageMetadata({
 export default function PrivacyPage() {
   return (
     <ContentPage title="Privacy Policy">
-      <p className="zf-page__updated">Last updated: December 24, 2026</p>
+      <p className="zf-page__updated">Last updated: December 29, 2026</p>
 
       <p>
         This policy applies to kandmfurniture.com, run by K&amp;M Furniture
@@ -61,10 +61,15 @@ export default function PrivacyPage() {
       <section>
         <h2>5. Text messaging</h2>
         <p>
-          No mobile information will be shared with third parties or
+          We send login verification codes when you request them. If you opt
+          in at checkout, we also send delivery texts when your order is ready
+          for delivery and when it is out for delivery.
+        </p>
+        <p>
+          No mobile information will be shared or sold to third parties or
           affiliates for marketing or promotional purposes. Text messaging
           opt-in data and consent will not be shared with or sold to any third
-          parties.
+          parties or affiliates for marketing.
         </p>
       </section>
 

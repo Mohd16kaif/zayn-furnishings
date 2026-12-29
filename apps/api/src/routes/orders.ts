@@ -354,6 +354,7 @@ function idempotencyInput(
     email: input.email,
     shipping_address: input.shipping_address,
     discount_code: input.discount_code ?? null,
+    sms_opt_in: input.sms_opt_in === true,
   };
 }
 
@@ -638,12 +639,16 @@ ordersRouter.post(
             throw new Error("Customer account no longer exists.");
           }
 
+          const now = new Date();
           const [customer] = await tx
             .update(customers)
             .set({
               email: input.email,
               name: existingCustomer.name || address.name,
-              updatedAt: new Date(),
+              updatedAt: now,
+              ...(input.sms_opt_in === true
+                ? { smsOptIn: true, smsOptInAt: now }
+                : {}),
             })
             .where(eq(customers.id, existingCustomer.id))
             .returning({

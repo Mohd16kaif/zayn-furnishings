@@ -339,6 +339,7 @@ export type AdminOrderDetail = {
     phone: string | null;
     receipt_email: string;
     sms_opt_in: boolean;
+    sms_opt_in_at: string | null;
   };
   shipping_address: {
     name: string | null;

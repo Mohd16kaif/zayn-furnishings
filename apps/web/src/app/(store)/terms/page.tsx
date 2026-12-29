@@ -8,14 +8,14 @@ export const instant = false;
 export const metadata: Metadata = buildPageMetadata({
   title: "Terms of Service",
   description:
-    "Terms for using kandmfurniture.com and ordering from K&M Furniture Gallery, including orders, payment, delivery, cancellations and SMS codes.",
+    "Terms for using kandmfurniture.com and ordering from K&M Furniture Gallery, including orders, payment, delivery, cancellations and SMS messages.",
   path: "/terms",
 });
 
 export default function TermsPage() {
   return (
     <ContentPage title="Terms of Service">
-      <p className="zf-page__updated">Last updated: December 24, 2026</p>
+      <p className="zf-page__updated">Last updated: December 29, 2026</p>
 
       <section>
         <h2>1. About</h2>
@@ -74,11 +74,13 @@ export default function TermsPage() {
       </section>
 
       <section>
-        <h2>7. SMS program &quot;K&amp;M Furniture Gallery verification codes&quot;</h2>
+        <h2>7. SMS program &quot;K&amp;M Furniture Gallery&quot;</h2>
         <p>
           We send one-time codes when you request one to sign in or check out.
-          Message frequency varies with your requests. Message and data rates
-          may apply. Reply STOP to opt out, HELP for help, or email{" "}
+          If you opt in at checkout, we also send delivery texts when your
+          order is ready for delivery and when it is out for delivery. Message
+          frequency varies by order and with your requests. Message and data
+          rates may apply. Reply STOP to opt out, HELP for help, or email{" "}
           <a href="mailto:info@kandmfurniture.com">
             info@kandmfurniture.com
           </a>

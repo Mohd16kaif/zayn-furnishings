@@ -920,6 +920,7 @@ adminOrdersRouter.get(
           phone: order.shippingPhone ?? row.customer?.phone ?? null,
           receipt_email: order.email,
           sms_opt_in: row.customer?.smsOptIn ?? false,
+          sms_opt_in_at: row.customer?.smsOptInAt ?? null,
         },
         shipping_address: {
           name: order.shippingName,

@@ -179,11 +179,15 @@ beforeEach(async () => {
         id: CUSTOMER_A,
         name: "Jordan Lee",
         phone: "+12125550142",
+        smsOptIn: false,
+        smsOptInAt: null,
       },
       {
         id: CUSTOMER_B,
         name: "Other Customer",
         phone: "+12125550143",
+        smsOptIn: false,
+        smsOptInAt: null,
       },
     ],
     products: [
@@ -418,6 +422,39 @@ describe("POST /api/orders idempotency", () => {
     expect(state.orders[1].customerId).toBe(CUSTOMER_B);
     expect(mock.createPaymentIntent).toHaveBeenCalledTimes(1);
     expect(mock.retrievePaymentIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/orders SMS consent", () => {
+  it("sets sms_opt_in and sms_opt_in_at when the box is ticked", async () => {
+    const response = await postOrder({ ...body, sms_opt_in: true });
+
+    expect(response.status).toBe(201);
+    const customer = state.customers.find((row) => row.id === CUSTOMER_A);
+    expect(customer?.smsOptIn).toBe(true);
+    expect(customer?.smsOptInAt).toBeInstanceOf(Date);
+  });
+
+  it("leaves the consent fields untouched when the box is not ticked", async () => {
+    const response = await postOrder({ ...body, sms_opt_in: false });
+
+    expect(response.status).toBe(201);
+    const customer = state.customers.find((row) => row.id === CUSTOMER_A);
+    expect(customer?.smsOptIn).toBe(false);
+    expect(customer?.smsOptInAt).toBeNull();
+  });
+
+  it("does not clear an existing opt-in when the box is unticked", async () => {
+    const existingDate = new Date("2026-12-01T00:00:00.000Z");
+    const customer = state.customers.find((row) => row.id === CUSTOMER_A);
+    customer!.smsOptIn = true;
+    customer!.smsOptInAt = existingDate;
+
+    const response = await postOrder({ ...body, sms_opt_in: false });
+
+    expect(response.status).toBe(201);
+    expect(customer?.smsOptIn).toBe(true);
+    expect(customer?.smsOptInAt).toBe(existingDate);
   });
 });
 

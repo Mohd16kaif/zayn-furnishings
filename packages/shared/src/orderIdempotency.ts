@@ -23,6 +23,7 @@ export type OrderIdempotencyFingerprintInput = {
   email: string;
   shipping_address: OrderIdempotencyAddress;
   discount_code?: string | null;
+  sms_opt_in?: boolean;
 };
 
 export function isUuidV4(value: unknown): value is string {
@@ -87,5 +88,6 @@ export function canonicalOrderIdempotencyFingerprint(
       zip: normalizedText(address.zip),
     },
     discount_code: normalizedOptionalText(input.discount_code)?.toUpperCase() ?? null,
+    sms_opt_in: input.sms_opt_in === true,
   });
 }

@@ -76,6 +76,19 @@ describe("canonicalOrderIdempotencyFingerprint", () => {
     );
   });
 
+  it("changes when SMS consent changes", () => {
+    const base = canonicalOrderIdempotencyFingerprint(input());
+    const optedIn = canonicalOrderIdempotencyFingerprint(
+      input({ sms_opt_in: true }),
+    );
+    const optedOut = canonicalOrderIdempotencyFingerprint(
+      input({ sms_opt_in: false }),
+    );
+
+    expect(optedIn).not.toBe(base);
+    expect(optedOut).toBe(base);
+  });
+
   it("changes when a quantity, ZIP or address changes", () => {
     const base = canonicalOrderIdempotencyFingerprint(input());
     const quantity = canonicalOrderIdempotencyFingerprint(

@@ -120,6 +120,7 @@ export function CheckoutClient({
   const [retryCount, setRetryCount] = useState(0);
 
   const [email, setEmail] = useState(customer?.email ?? "");
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [address, setAddress] = useState<AddressFields>({
     ...EMPTY_ADDRESS,
     name: customer?.name ?? "",
@@ -684,6 +685,7 @@ export function CheckoutClient({
         state: address.state,
         zip: address.zip,
       },
+      sms_opt_in: smsOptIn,
       ...(appliedDiscount
         ? { discount_code: appliedDiscount.code }
         : {}),
@@ -698,6 +700,7 @@ export function CheckoutClient({
         email: checkoutPayload.email,
         shipping_address: checkoutPayload.shipping_address,
         discount_code: appliedDiscount?.code,
+        sms_opt_in: smsOptIn,
       });
     } catch {
       setOrderError(
@@ -1015,6 +1018,33 @@ export function CheckoutClient({
                   }}
                 />
               )}
+
+              <div className="zf-checkbox">
+                <input
+                  id="checkout-sms-opt-in"
+                  name="sms_opt_in"
+                  type="checkbox"
+                  checked={smsOptIn}
+                  onChange={(event) => {
+                    setSmsOptIn(event.target.checked);
+                    invalidateOrder();
+                  }}
+                />
+                <label htmlFor="checkout-sms-opt-in">
+                  Text me when my order is ready for delivery and when it is
+                  out for delivery. K&amp;M Furniture Gallery. Message
+                  frequency varies by order. Msg &amp; data rates may apply.
+                  Reply STOP to opt out, HELP for help. Consent is not a
+                  condition of purchase.{" "}
+                  <Link href="/terms" prefetch={false}>
+                    Terms
+                  </Link>{" "}
+                  |{" "}
+                  <Link href="/privacy" prefetch={false}>
+                    Privacy
+                  </Link>
+                </label>
+              </div>
 
               <div className="zf-field">
                 <label className="zf-field__label" htmlFor="checkout-email">
