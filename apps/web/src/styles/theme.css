@@ -8091,3 +8091,129 @@ html[data-zf-theme="dark"] .zf .zf-form__error {
     padding-bottom: 10px;
   }
 }
+
+.zf-order__sms-consent {
+  max-width: 720px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.zf-sms-consent__header {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.zf-sms-consent__header .zf-container {
+  display: flex;
+  justify-content: center;
+}
+
+.zf-sms-consent__header a {
+  display: inline-flex;
+}
+
+.zf-sms-consent__intro {
+  display: grid;
+  gap: 12px;
+  max-width: 760px;
+}
+
+.zf-sms-consent__intro h1 {
+  font-size: clamp(28px, 3.8vw, 43px);
+}
+
+.zf-sms-consent__intro p,
+.zf-sms-consent__block p {
+  max-width: 680px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.zf-sms-consent__block {
+  display: grid;
+  gap: 12px;
+  max-width: 960px;
+  margin-top: 30px;
+}
+
+.zf-sms-consent__block h2 {
+  font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+}
+
+.zf-sms-consent__block a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.zf-sms-consent__quote {
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--gold);
+  border-radius: 2px;
+  background: var(--bg-soft);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.zf-sms-consent__grid {
+  display: grid;
+  gap: 28px;
+  margin-top: 4px;
+}
+
+.zf-sms-consent__figure {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+
+.zf-sms-consent__figure figcaption {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.zf-sms-consent__figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--bg);
+}
+
+.zf-sms-consent__mobile-row {
+  display: grid;
+  gap: 28px;
+}
+
+@media (min-width: 900px) {
+  .zf-sms-consent__mobile-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.zf-sms-consent__figure--mobile {
+  justify-items: center;
+}
+
+.zf-sms-consent__figure--mobile figcaption {
+  width: 100%;
+  max-width: 390px;
+}
+
+.zf-sms-consent__figure--mobile img {
+  max-width: 390px;
+}

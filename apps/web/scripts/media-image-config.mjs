@@ -7,6 +7,7 @@ export const LOCAL_IMAGE_PATTERNS = [
   { pathname: MEDIA_PATHNAME, search: "" },
   { pathname: "/images/**", search: "" },
   { pathname: "/brand/**", search: "" },
+  { pathname: "/sms-consent/**", search: "" },
 ];
 const DEFAULT_INTERNAL_API_URL = "http://api:4000";
 const DEFAULT_DEV_API_URL = "http://localhost:4000";

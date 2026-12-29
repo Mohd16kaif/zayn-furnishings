@@ -9,6 +9,7 @@ import {
   useDelayedVisible,
 } from "@/components/design/skeleton";
 import { formatCents } from "@/lib/money";
+import { SMS_CONSENT_CONFIRMATION_TEXT } from "@/lib/smsConsent";
 import {
   formatCustomerOrderStatus,
   formatDeliveryDate,
@@ -185,6 +186,12 @@ export function OrderConfirmation({ initialOrder }: OrderConfirmationProps) {
             {statusLabel}
           </span>
         </div>
+
+        {order.sms_opt_in ? (
+          <p className="zf-order__sms-consent">
+            {SMS_CONSENT_CONFIRMATION_TEXT}
+          </p>
+        ) : null}
 
         <div className="zf-order__layout">
           <div className="zf-order__main">

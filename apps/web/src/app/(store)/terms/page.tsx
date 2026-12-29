@@ -78,9 +78,10 @@ export default function TermsPage() {
         <p>
           We send one-time codes when you request one to sign in or check out.
           If you opt in at checkout, we also send delivery texts when your
-          order is ready for delivery and when it is out for delivery. Message
-          frequency varies by order and with your requests. Message and data
-          rates may apply. Reply STOP to opt out, HELP for help, or email{" "}
+          order is ready for delivery and when it is out for delivery, and a
+          review request after delivery. Message frequency varies by order and
+          with your requests. Message and data rates may apply. Reply STOP to
+          opt out, HELP for help, or email{" "}
           <a href="mailto:info@kandmfurniture.com">
             info@kandmfurniture.com
           </a>

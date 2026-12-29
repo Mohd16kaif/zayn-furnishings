@@ -55,12 +55,13 @@ assert.equal(mediaPattern(dev)?.search, "", "media queries are not allowed");
 assert.deepEqual(
   dev.localPatterns,
   LOCAL_IMAGE_PATTERNS,
-  "local patterns must allow only /media/**, /images/** and /brand/** without queries",
+  "local patterns must allow only /media/**, /images/**, /brand/** and /sms-consent/** without queries",
 );
 assert.deepEqual(dev.localPatterns, [
   { pathname: "/media/**", search: "" },
   { pathname: "/images/**", search: "" },
   { pathname: "/brand/**", search: "" },
+  { pathname: "/sms-consent/**", search: "" },
 ]);
 assert.equal(
   buildMediaRewriteDestination({ NODE_ENV: "development" }),

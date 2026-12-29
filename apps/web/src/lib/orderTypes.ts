@@ -27,6 +27,7 @@ export type CustomerOrderDetail = {
   order_number: string;
   status: string;
   created_at: string;
+  sms_opt_in: boolean;
   subtotal_cents: number;
   discount_cents: number;
   delivery_fee_cents: number;
@@ -92,6 +93,7 @@ export function isCustomerOrderDetail(
   return (
     typeof candidate.order_number === "string" &&
     typeof candidate.status === "string" &&
+    typeof candidate.sms_opt_in === "boolean" &&
     typeof candidate.total_cents === "number" &&
     Array.isArray(candidate.items) &&
     typeof candidate.address === "object" &&

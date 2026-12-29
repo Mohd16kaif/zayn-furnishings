@@ -63,7 +63,8 @@ export default function PrivacyPage() {
         <p>
           We send login verification codes when you request them. If you opt
           in at checkout, we also send delivery texts when your order is ready
-          for delivery and when it is out for delivery.
+          for delivery and when it is out for delivery, and a review request
+          after delivery.
         </p>
         <p>
           No mobile information will be shared or sold to third parties or

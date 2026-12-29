@@ -31,6 +31,7 @@ import {
 } from "@/lib/deliveryClient";
 import { formatCents } from "@/lib/money";
 import { getOrCreateOrderIdempotencyKey } from "@/lib/orderIdempotency";
+import { SMS_CONSENT_CHECKBOX_TEXT } from "@/lib/smsConsent";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import type { CartValidation } from "@/lib/publicApi";
 import { DELIVERY_STATE_OPTIONS } from "@/lib/usStates";
@@ -1031,11 +1032,7 @@ export function CheckoutClient({
                   }}
                 />
                 <label htmlFor="checkout-sms-opt-in">
-                  Text me when my order is ready for delivery and when it is
-                  out for delivery. K&amp;M Furniture Gallery. Message
-                  frequency varies by order. Msg &amp; data rates may apply.
-                  Reply STOP to opt out, HELP for help. Consent is not a
-                  condition of purchase.{" "}
+                  {SMS_CONSENT_CHECKBOX_TEXT}{" "}
                   <Link href="/terms" prefetch={false}>
                     Terms
                   </Link>{" "}

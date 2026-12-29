@@ -1000,6 +1000,7 @@ ordersRouter.get(
         order_number: order.orderNumber,
         status: order.status,
         created_at: order.createdAt,
+        sms_opt_in: req.customer!.smsOptIn,
         subtotal_cents: order.subtotalCents,
         discount_cents: order.discountCents,
         delivery_fee_cents: order.deliveryFeeCents,
