@@ -31,6 +31,7 @@ import { UNDO_TOAST_DURATION_MS } from "@/lib/toastTiming";
 import { PriceChangePanel } from "./price-change-panel";
 import { PublishAllDialog } from "./publish-all-dialog";
 import { PhotosPanel } from "./photos-panel";
+import { SupplierDeleteDialog } from "./supplier-delete-dialog";
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -87,6 +88,7 @@ export function ProductsClient() {
   const [role, setRole] = useState<AdminMe["role"] | null>(null);
   const [pricePanelOpen, setPricePanelOpen] = useState(false);
   const [publishPanelOpen, setPublishPanelOpen] = useState(false);
+  const [supplierDeleteOpen, setSupplierDeleteOpen] = useState(false);
   const inFlight = useInFlightGuard();
   const { toasts, showToast, dismissToast } = useAdminToast();
 
@@ -539,8 +541,21 @@ export function ProductsClient() {
               >
                 Publish all ready products
               </button>
+              <button
+                type="button"
+                onClick={() => setSupplierDeleteOpen(true)}
+                className="rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+              >
+                Delete by supplier
+              </button>
             </>
           ) : null}
+          <Link
+            href="/admin/products/missing-photos"
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+          >
+            Missing photos
+          </Link>
           <Link
             href="/admin/products/new"
             className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700"
@@ -1026,6 +1041,17 @@ export function ProductsClient() {
           open
           suppliers={suppliers}
           onClose={() => setPublishPanelOpen(false)}
+          onChanged={() => {
+            void loadProducts();
+          }}
+        />
+      ) : null}
+
+      {supplierDeleteOpen ? (
+        <SupplierDeleteDialog
+          open
+          suppliers={suppliers}
+          onClose={() => setSupplierDeleteOpen(false)}
           onChanged={() => {
             void loadProducts();
           }}

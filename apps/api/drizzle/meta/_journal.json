@@ -183,6 +183,13 @@
       "when": 1798634571321,
       "tag": "0025_supplier_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798639396718,
+      "tag": "0026_supplier_delete_import_metadata",
+      "breakpoints": true
     }
   ]
 }

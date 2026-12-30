@@ -478,6 +478,8 @@ adminFlexibleImportRouter.post(
         buffer: prepared.buffer,
         previewToken,
         supplierId: supplier.id,
+        sourceFileName: file.originalname,
+        sourceRowNumbers: prepared.meta.map((meta) => meta.sourceLine),
         skipErrorRows: true,
         secret: env.ADMIN_AUTH_SECRET,
         allowHttpImageUrls:

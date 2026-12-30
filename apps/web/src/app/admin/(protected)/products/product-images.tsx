@@ -332,7 +332,10 @@ export function ProductImages({
   const actionsDisabled = uploading || reordering || busyImageId !== null;
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+    <section
+      id="photos"
+      className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-stone-900">Images</h2>

@@ -103,6 +103,27 @@ const MAX_PRICE_DOLLARS = 100000;
 
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
+const SOURCE_FILE_NAME_MAX_LENGTH = 255;
+
+export function sanitizeSourceFileName(
+  value: string | undefined | null,
+): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const base = value
+    .replace(/\\/g, "/")
+    .split("/")
+    .pop();
+  const cleaned = (base ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, SOURCE_FILE_NAME_MAX_LENGTH);
+
+  return cleaned || null;
+}
+
 function stripHtml(value: string): string {
   return value
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
@@ -754,6 +775,8 @@ export async function applyProductImport(
     previewToken: string;
     secret: string;
     supplierId: string;
+    sourceFileName?: string | null;
+    sourceRowNumbers?: ReadonlyArray<number | null>;
     skipErrorRows?: boolean;
     allowHttpImageUrls?: boolean;
     maxBytes?: number;
@@ -799,9 +822,17 @@ export async function applyProductImport(
       throw new ProductImportRowError(errorRows);
     }
 
-    const createRows = preview.rows.filter(
-      (row) => row.status === "create" && row.values,
+    const createRows = preview.rows
+      .map((row, index) => ({
+        row,
+        sourceRowNumber:
+          options.sourceRowNumbers?.[index] ?? row.line,
+      }))
+      .filter(({ row }) => row.status === "create" && row.values);
+    const sourceFileName = sanitizeSourceFileName(
+      options.sourceFileName,
     );
+    const importedAt = options.now ?? new Date();
     const createdProducts: Array<{
       id: string;
       name: string;
@@ -819,7 +850,8 @@ export async function applyProductImport(
         chunkStart + APPLY_CHUNK_SIZE,
       );
 
-      for (const row of chunk) {
+      for (const entry of chunk) {
+      const row = entry.row;
       const values = row.values!;
       const slug = await uniqueProductSlug(
         tx,
@@ -838,6 +870,9 @@ export async function applyProductImport(
           supplierCostCents: values.priceCents,
           sku: values.sku,
           supplierId: options.supplierId,
+          sourceFileName,
+          sourceRowNumber: entry.sourceRowNumber,
+          importedAt,
           stockQty: 0,
           madeToOrder: true,
           widthIn: toNumericString(values.width),
@@ -876,6 +911,9 @@ export async function applyProductImport(
             "key_features",
             "price_cents",
             "supplier_cost_cents",
+            "source_file_name",
+            "source_row_number",
+            "imported_at",
             "sku",
             "supplier_id",
             "stock_qty",
@@ -913,7 +951,8 @@ export async function applyProductImport(
         error_count: preview.totals.error,
         first_50_skus: createRows
           .slice(0, 50)
-          .map((row) => row.sku),
+          .map(({ row }) => row.sku),
+        source_file_name: sourceFileName,
         file_hash: fileHash,
         supplier_id: options.supplierId,
       },
@@ -924,7 +963,7 @@ export async function applyProductImport(
       skipped: preview.totals.skip_existing_sku,
       errors: preview.totals.error,
       pendingImages: createRows.filter(
-        (row) => (row.values?.imageUrls.length ?? 0) > 0,
+        ({ row }) => (row.values?.imageUrls.length ?? 0) > 0,
       ).length,
       rows: preview.rows,
       warnings: preview.warnings,

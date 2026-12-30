@@ -128,6 +128,9 @@ export type AdminProduct = {
   price_cents: number;
   sale_price_cents: number | null;
   supplier_cost_cents: number | null;
+  source_file_name: string | null;
+  source_row_number: number | null;
+  imported_at: string | null;
   sku: string | null;
   supplier_id: string | null;
   supplier_name: string | null;
@@ -162,6 +165,65 @@ export type ProductListResponse = {
   total: number;
   page: number;
   page_size: number;
+};
+
+export type AdminImportFileOption = {
+  value: string;
+  label: string;
+  count: number;
+};
+
+export type AdminMissingPhotoItem = {
+  id: string;
+  sku: string | null;
+  name: string;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  source_file_name: string | null;
+  file: string;
+  source_row_number: number | null;
+  row: number | null;
+  reason: "no_photo" | "download_failed";
+  reason_label: string;
+  failure_code: string | null;
+  failure_message: string | null;
+  status: "draft" | "active" | "archived";
+  imported_at: string | null;
+};
+
+export type AdminMissingPhotosResponse = {
+  items: AdminMissingPhotoItem[];
+  total: number;
+};
+
+export type AdminSupplierDeleteMode = "file" | "all";
+
+export type AdminSupplierDeletePreview = {
+  supplier_id: string;
+  supplier_name: string;
+  mode: AdminSupplierDeleteMode;
+  file_name: string | null;
+  counts: {
+    matched: number;
+    will_delete: number;
+    will_unpublish: number;
+    ordered: number;
+    photos: number;
+  };
+};
+
+export type AdminSupplierDeleteResult = {
+  ok: true;
+  supplier_id: string;
+  supplier_name: string;
+  mode: AdminSupplierDeleteMode;
+  file_name: string | null;
+  counts: AdminSupplierDeletePreview["counts"] & {
+    removed_photo_rows: number;
+    removed_files: number;
+  };
+  deleted_count: number;
+  unpublished_count: number;
 };
 
 export type AdminProductImportRowStatus =

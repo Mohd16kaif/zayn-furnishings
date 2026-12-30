@@ -697,7 +697,10 @@ describeWithDatabase("admin supplier routes and product filter", () => {
       supplierId,
       priceCents: 1000,
       supplierCostCents: 1000,
+      sourceFileName: "supplier.xlsx",
+      sourceRowNumber: 2,
     });
+    expect(created.importedAt).toBeInstanceOf(Date);
   });
 
   it("lists suppliers and creates a new supplier name once", async () => {

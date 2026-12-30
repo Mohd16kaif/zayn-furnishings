@@ -380,6 +380,7 @@ describeWithDatabase("product import preview and apply", () => {
       priceCents: 1000,
     });
 
+    const importedAt = new Date("2026-12-30T10:00:00.000Z");
     const result = await applyProductImport(database, {
       adminId,
       buffer: prepared.buffer,
@@ -389,7 +390,10 @@ describeWithDatabase("product import preview and apply", () => {
         secret: SECRET,
       }),
       supplierId,
+      sourceFileName: "supplier-price.csv",
+      sourceRowNumbers: prepared.meta.map((meta) => meta.sourceLine),
       secret: SECRET,
+      now: importedAt,
     });
 
     expect(result.created).toBe(1);
@@ -403,6 +407,9 @@ describeWithDatabase("product import preview and apply", () => {
       supplierId,
       priceCents: 1000,
       supplierCostCents: 1000,
+      sourceFileName: "supplier-price.csv",
+      sourceRowNumber: 2,
+      importedAt,
       stockQty: 0,
       madeToOrder: true,
     });

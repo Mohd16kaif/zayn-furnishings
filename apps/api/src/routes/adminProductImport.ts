@@ -199,6 +199,7 @@ adminProductImportRouter.post(
         buffer: file.buffer,
         previewToken,
         supplierId: supplier.id,
+        sourceFileName: file.originalname,
         secret: env.ADMIN_AUTH_SECRET,
         allowHttpImageUrls:
           env.APP_ENV === "development" &&

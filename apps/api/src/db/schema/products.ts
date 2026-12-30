@@ -55,6 +55,9 @@ export const products = pgTable(
     imageDownloadFailedAt: timestamp("image_download_failed_at", {
       withTimezone: true,
     }),
+    sourceFileName: text("source_file_name"),
+    sourceRowNumber: integer("source_row_number"),
+    importedAt: timestamp("imported_at", { withTimezone: true }),
   },
   (table) => [
     check("products_stock_qty_non_negative", sql`${table.stockQty} >= 0`),
@@ -65,6 +68,10 @@ export const products = pgTable(
     check(
       "products_supplier_cost_cents_non_negative",
       sql`${table.supplierCostCents} is null or ${table.supplierCostCents} >= 0`,
+    ),
+    check(
+      "products_source_row_number_positive",
+      sql`${table.sourceRowNumber} is null or ${table.sourceRowNumber} >= 1`,
     ),
     index("products_category_id_idx").on(table.categoryId),
     index("products_supplier_id_idx").on(table.supplierId),
