@@ -169,6 +169,13 @@
       "when": 1797253558448,
       "tag": "0023_elite_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798611318567,
+      "tag": "0024_mature_pretty_boy",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,7 @@ import {
   type AdminCategory,
   type AdminMe,
   type AdminProduct,
+  type AdminSupplier,
   type ProductListResponse,
 } from "@/lib/adminApi";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
@@ -65,9 +66,11 @@ export function ProductsClient() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [suppliers, setSuppliers] = useState<AdminSupplier[]>([]);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [supplierId, setSupplierId] = useState("");
   const [status, setStatus] = useState("");
   const [lowStock, setLowStock] = useState(false);
   const [priceNeeded, setPriceNeeded] = useState(false);
@@ -182,6 +185,27 @@ export function ProductsClient() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSuppliers() {
+      try {
+        const data = await adminFetch<AdminSupplier[]>("/admin/suppliers");
+        if (!cancelled) {
+          setSuppliers(data);
+        }
+      } catch {
+        // The filter simply stays empty if suppliers cannot be loaded.
+      }
+    }
+
+    void loadSuppliers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const loadProducts = useCallback(async () => {
     setLoadStatus("loading");
     setError("");
@@ -196,6 +220,9 @@ export function ProductsClient() {
     }
     if (categoryId) {
       params.set("category_id", categoryId);
+    }
+    if (supplierId) {
+      params.set("supplier_id", supplierId);
     }
     if (status) {
       params.set("status", status);
@@ -232,6 +259,7 @@ export function ProductsClient() {
     page,
     search,
     categoryId,
+    supplierId,
     status,
     lowStock,
     priceNeeded,
@@ -458,6 +486,7 @@ export function ProductsClient() {
     setSearchInput("");
     setSearch("");
     setCategoryId("");
+    setSupplierId("");
     setStatus("");
     setLowStock(false);
     setPriceNeeded(false);
@@ -524,7 +553,7 @@ export function ProductsClient() {
       {role === "owner" ? <PhotosPanel onChanged={loadProducts} /> : null}
 
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div>
             <label
               htmlFor="product-search"
@@ -562,6 +591,31 @@ export function ProductsClient() {
               {categoryOptions.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.parent_id ? `— ${category.name}` : category.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="product-supplier-filter"
+              className="block text-xs font-medium uppercase tracking-wide text-stone-500"
+            >
+              Supplier
+            </label>
+            <select
+              id="product-supplier-filter"
+              value={supplierId}
+              onChange={(event) => {
+                setSupplierId(event.target.value);
+                setPage(1);
+              }}
+              className={`${inputClass} mt-1`}
+            >
+              <option value="">All suppliers</option>
+              {suppliers.map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.name}
                 </option>
               ))}
             </select>
@@ -744,6 +798,9 @@ export function ProductsClient() {
                             <p className="break-words text-xs text-stone-500">
                               {product.category_name ?? "Uncategorized"}
                             </p>
+                            <p className="break-words text-xs text-stone-500">
+                              Supplier: {product.supplier_name ?? "—"}
+                            </p>
                           </div>
                         </div>
                       </td>
@@ -923,6 +980,7 @@ export function ProductsClient() {
         <PriceChangePanel
           open
           categories={categories}
+          suppliers={suppliers}
           onClose={() => setPricePanelOpen(false)}
           onChanged={() => {
             void loadProducts();

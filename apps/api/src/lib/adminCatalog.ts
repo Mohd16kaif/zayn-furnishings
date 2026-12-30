@@ -356,6 +356,8 @@ export type SerializedProduct = {
   price_cents: number;
   sale_price_cents: number | null;
   sku: string | null;
+  supplier_id: string | null;
+  supplier_name: string | null;
   stock_qty: number;
   made_to_order: boolean;
   low_stock_threshold: number;
@@ -416,6 +418,7 @@ export function serializeProduct(
     primaryImageUrl?: string | null;
     primaryImageFocalX?: number;
     primaryImageFocalY?: number;
+    supplierName?: string | null;
   } = {},
 ): SerializedProduct {
   const images = options.images ?? [];
@@ -429,6 +432,8 @@ export function serializeProduct(
     price_cents: product.priceCents,
     sale_price_cents: product.salePriceCents,
     sku: product.sku,
+    supplier_id: product.supplierId,
+    supplier_name: options.supplierName ?? null,
     stock_qty: product.stockQty,
     made_to_order: product.madeToOrder,
     low_stock_threshold: product.lowStockThreshold,

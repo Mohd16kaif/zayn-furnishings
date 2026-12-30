@@ -12,6 +12,7 @@ import {
   adminFetch,
   type AdminCategory,
   type AdminPriceChangeApplied,
+  type AdminSupplier,
   type AdminPriceChangeParams,
   type AdminPriceChangePreview,
   type AdminPriceChangeSummary,
@@ -180,16 +181,19 @@ function statusLabel(status: AdminPriceChangePreview["rows"][number]["status"]) 
 export function PriceChangePanel({
   open,
   categories,
+  suppliers,
   onClose,
   onChanged,
 }: {
   open: boolean;
   categories: AdminCategory[];
+  suppliers: AdminSupplier[];
   onClose: () => void;
   onChanged: () => void;
 }) {
   const [step, setStep] = useState<Step>(1);
   const [scope, setScope] = useState("all");
+  const [supplierFilter, setSupplierFilter] = useState("");
   const [statusChoice, setStatusChoice] =
     useState<StatusChoice>("active_draft");
   const [direction, setDirection] = useState<Direction>("increase");
@@ -329,6 +333,7 @@ export function PriceChangePanel({
       return {
         params: {
           scope: parsedScope,
+          ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
           statuses: statusesForChoice(statusChoice),
           mode:
             direction === "increase"
@@ -354,6 +359,7 @@ export function PriceChangePanel({
     return {
       params: {
         scope: parsedScope,
+        ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
         statuses: statusesForChoice(statusChoice),
         mode:
           direction === "increase"
@@ -630,6 +636,28 @@ export function PriceChangePanel({
                 <p className="mt-1 text-xs leading-5 text-stone-500">
                   Choosing a category also includes its subcategories.
                 </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="price-change-supplier"
+                  className={labelClass}
+                >
+                  Supplier
+                </label>
+                <select
+                  id="price-change-supplier"
+                  value={supplierFilter}
+                  onChange={(event) => setSupplierFilter(event.target.value)}
+                  className={fieldClass}
+                >
+                  <option value="">All suppliers</option>
+                  {suppliers.map((supplier) => (
+                    <option key={supplier.id} value={supplier.id}>
+                      {supplier.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

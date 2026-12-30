@@ -28,6 +28,7 @@ import {
   HttpError,
   sendError,
 } from "../lib/adminCatalog";
+import { requireSupplier } from "../lib/suppliers";
 import { requireAdmin, requireRole } from "../middleware/requireAdmin";
 
 const FLEXIBLE_MAX_BYTES = 20 * 1024 * 1024;
@@ -396,6 +397,10 @@ adminFlexibleImportRouter.post(
     }
 
     try {
+      const supplier = await requireSupplier(
+        db,
+        uploadedText(req, "supplier_id").trim(),
+      );
       const config = parseJson(uploadedText(req, "config"));
       const { preview, prepared } = await previewFlexibleCsv(
         db,
@@ -409,10 +414,16 @@ adminFlexibleImportRouter.post(
       );
       const previewToken = signProductImportPreview({
         fileHash: prepared.virtualHash,
+        supplierId: supplier.id,
         secret: env.ADMIN_AUTH_SECRET,
       });
 
-      res.json({ ...preview, preview_token: previewToken });
+      res.json({
+        ...preview,
+        preview_token: previewToken,
+        supplier_id: supplier.id,
+        supplier_name: supplier.name,
+      });
     } catch (error) {
       sendError(res, error, "Failed to preview the product import");
     }
@@ -447,12 +458,17 @@ adminFlexibleImportRouter.post(
     }
 
     try {
+      const supplier = await requireSupplier(
+        db,
+        uploadedText(req, "supplier_id").trim(),
+      );
       const config = parseJson(uploadedText(req, "config"));
       const prepared = prepareFlexibleImport(file.buffer, config);
       const result = await applyProductImport(db, {
         adminId: req.admin!.id,
         buffer: prepared.buffer,
         previewToken,
+        supplierId: supplier.id,
         secret: env.ADMIN_AUTH_SECRET,
         allowHttpImageUrls:
           env.APP_ENV === "development" &&
@@ -486,6 +502,8 @@ adminFlexibleImportRouter.post(
         ...result,
         rows: remapPreviewRows(result.rows, prepared.meta),
         file_hash: prepared.sourceHash,
+        supplier_id: supplier.id,
+        supplier_name: supplier.name,
         pending_images: result.pendingImages,
         photo_download_started: photoDownloadStarted,
       });

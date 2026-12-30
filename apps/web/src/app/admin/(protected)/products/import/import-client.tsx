@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   PRODUCT_IMPORT_COLUMN_DEFINITION,
   PRODUCT_IMPORT_COLUMNS,
@@ -10,11 +10,13 @@ import {
 } from "@zayn/shared";
 import {
   AdminApiError,
+  adminFetch,
   adminUpload,
   type AdminProductImportPreview,
   type AdminProductImportResult,
   type AdminProductImportRow,
   type AdminProductImportRowStatus,
+  type AdminSupplier,
 } from "@/lib/adminApi";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import {
@@ -22,6 +24,7 @@ import {
   useAdminToast,
 } from "@/components/admin/admin-toast";
 
+const NEW_SUPPLIER = "__new__";
 const TEMPLATE_FILENAME = "product-import-template.csv";
 const TEMPLATE_HEADER = PRODUCT_IMPORT_COLUMNS.join(",");
 const TEMPLATE_HREF = `data:text/csv;charset=utf-8,${encodeURIComponent(
@@ -114,6 +117,10 @@ function countLabel(count: number, word: string): string {
 }
 
 export function ImportProductsClient() {
+  const [suppliers, setSuppliers] = useState<AdminSupplier[]>([]);
+  const [supplierId, setSupplierId] = useState("");
+  const [newSupplierName, setNewSupplierName] = useState("");
+  const [supplierError, setSupplierError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -131,6 +138,68 @@ export function ImportProductsClient() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const confirmDescriptionId = useId();
   const { toasts, showToast, dismissToast } = useAdminToast();
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSuppliers() {
+      try {
+        const data = await adminFetch<AdminSupplier[]>("/admin/suppliers");
+        if (!cancelled) {
+          setSuppliers(data);
+        }
+      } catch {
+        // The supplier select stays empty if suppliers cannot be loaded.
+      }
+    }
+
+    void loadSuppliers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function ensureSupplier(): Promise<string | null> {
+    if (supplierId && supplierId !== NEW_SUPPLIER) {
+      return supplierId;
+    }
+
+    if (supplierId !== NEW_SUPPLIER) {
+      setSupplierError("Choose a supplier before importing.");
+      return null;
+    }
+
+    const name = newSupplierName.trim();
+
+    if (!name) {
+      setSupplierError("Enter a name for the new supplier.");
+      return null;
+    }
+
+    try {
+      const saved = await adminFetch<AdminSupplier>("/admin/suppliers", {
+        method: "POST",
+        json: { name },
+      });
+      setSuppliers((previous) =>
+        previous.some((item) => item.id === saved.id)
+          ? previous
+          : [...previous, saved].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            ),
+      );
+      setSupplierId(saved.id);
+      setNewSupplierName("");
+      setSupplierError("");
+      return saved.id;
+    } catch (error) {
+      setSupplierError(
+        errorMessage(error, "Could not add the supplier. Please try again."),
+      );
+      return null;
+    }
+  }
 
   function resetPreview() {
     setPreview(null);
@@ -197,6 +266,12 @@ export function ImportProductsClient() {
       return;
     }
 
+    const resolvedSupplierId = await ensureSupplier();
+
+    if (!resolvedSupplierId) {
+      return;
+    }
+
     setPreviewing(true);
     setPreview(null);
     setPreviewError("");
@@ -207,6 +282,7 @@ export function ImportProductsClient() {
 
     const form = new FormData();
     form.append("file", file);
+    form.append("supplier_id", resolvedSupplierId);
 
     try {
       const data = await adminUpload<AdminProductImportPreview>(
@@ -233,6 +309,7 @@ export function ImportProductsClient() {
     const form = new FormData();
     form.append("file", file);
     form.append("preview_token", preview.preview_token);
+    form.append("supplier_id", preview.supplier_id);
 
     try {
       const data = await adminUpload<AdminProductImportResult>(
@@ -271,6 +348,10 @@ export function ImportProductsClient() {
   }
 
   const blocking = preview?.totals.blocking ?? preview?.totals.error ?? 0;
+  const hasSupplierChoice = Boolean(
+    (supplierId && supplierId !== NEW_SUPPLIER) ||
+      (supplierId === NEW_SUPPLIER && newSupplierName.trim()),
+  );
   const canImport = Boolean(
     preview && file && !previewing && !applying && blocking === 0,
   );
@@ -412,8 +493,58 @@ export function ImportProductsClient() {
 
       <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
         <h2 className="text-lg font-semibold text-stone-900">
-          1. Choose a CSV file
+          1. Choose a supplier and CSV file
         </h2>
+        <div className="mt-4 max-w-md">
+          <label
+            htmlFor="product-import-supplier"
+            className="block text-xs font-medium uppercase tracking-wide text-stone-500"
+          >
+            Supplier
+          </label>
+          <select
+            id="product-import-supplier"
+            value={supplierId}
+            onChange={(event) => {
+              setSupplierId(event.target.value);
+              setSupplierError("");
+              resetPreview();
+              setResult(null);
+            }}
+            disabled={previewing || applying}
+            className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 disabled:bg-stone-100 disabled:text-stone-500"
+          >
+            <option value="">Choose a supplier</option>
+            {suppliers.map((supplier) => (
+              <option key={supplier.id} value={supplier.id}>
+                {supplier.name}
+              </option>
+            ))}
+            <option value={NEW_SUPPLIER}>Add a new supplier</option>
+          </select>
+          {supplierId === NEW_SUPPLIER ? (
+            <input
+              type="text"
+              value={newSupplierName}
+              onChange={(event) => {
+                setNewSupplierName(event.target.value);
+                setSupplierError("");
+                resetPreview();
+                setResult(null);
+              }}
+              maxLength={120}
+              disabled={previewing || applying}
+              placeholder="New supplier name"
+              aria-label="New supplier name"
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 disabled:bg-stone-100 disabled:text-stone-500"
+            />
+          ) : null}
+          {supplierError ? (
+            <p role="alert" className="mt-2 text-sm text-red-700">
+              {supplierError}
+            </p>
+          ) : null}
+        </div>
         <div
           onDragEnter={(event) => {
             event.preventDefault();
@@ -494,7 +625,7 @@ export function ImportProductsClient() {
           <button
             type="button"
             onClick={() => void handlePreview()}
-            disabled={!file || previewing || applying}
+            disabled={!file || !hasSupplierChoice || previewing || applying}
             className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {previewing ? "Previewing..." : "Preview"}
@@ -692,6 +823,11 @@ export function ImportProductsClient() {
               Run a preview to enable importing.
             </p>
           ) : null}
+          {!hasSupplierChoice ? (
+            <p className="text-sm text-stone-500">
+              Choose or add a supplier above to preview.
+            </p>
+          ) : null}
         </div>
 
         {applyError ? (
@@ -739,6 +875,12 @@ export function ImportProductsClient() {
           className="text-sm leading-6 text-stone-600"
         >
           <ul className="space-y-1">
+            <li>
+              Supplier:{" "}
+              <span className="font-semibold text-stone-900">
+                {preview?.supplier_name ?? ""}
+              </span>
+            </li>
             <li>
               Will create:{" "}
               <span className="font-semibold text-stone-900">

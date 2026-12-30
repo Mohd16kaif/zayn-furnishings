@@ -31,15 +31,20 @@ export function canonicalPriceChangeParams(
   params: PriceChangeParamsInput,
 ): string {
   const statuses = [...params.statuses].sort().join(",");
-
-  return [
+  const parts = [
     scopePart(params),
     statuses,
     params.mode,
     String(normalizedValue(params)),
     params.apply_to,
     params.rounding,
-  ].join("|");
+  ];
+
+  if (params.supplier_id) {
+    parts.push(`supplier:${params.supplier_id}`);
+  }
+
+  return parts.join("|");
 }
 
 export function canonicalPriceChangeRows(

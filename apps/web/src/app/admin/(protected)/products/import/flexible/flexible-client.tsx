@@ -20,6 +20,7 @@ import {
   adminUpload,
   type AdminProductImportResult,
   type AdminProductImportRow,
+  type AdminSupplier,
 } from "@/lib/adminApi";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
@@ -72,6 +73,8 @@ type FlexiblePreview = {
   };
   warnings: string[];
   preview_token: string;
+  supplier_id: string;
+  supplier_name: string;
   file_hash: string;
   virtual_file_hash: string;
   rowsWithoutPrice: number;
@@ -95,6 +98,8 @@ type FlexibleApplyResult = AdminProductImportResult & {
   pending_images: number;
   photo_download_started: boolean;
 };
+
+const NEW_SUPPLIER = "__new__";
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -149,6 +154,10 @@ function pruneConfig(
 export function FlexibleImportProductsClient() {
   const [profiles, setProfiles] = useState<FlexibleProfile[]>([]);
   const [profileName, setProfileName] = useState("");
+  const [suppliers, setSuppliers] = useState<AdminSupplier[]>([]);
+  const [supplierId, setSupplierId] = useState("");
+  const [newSupplierName, setNewSupplierName] = useState("");
+  const [supplierError, setSupplierError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [analysis, setAnalysis] =
@@ -198,6 +207,27 @@ export function FlexibleImportProductsClient() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSuppliers() {
+      try {
+        const data = await adminFetch<AdminSupplier[]>("/admin/suppliers");
+        if (!cancelled) {
+          setSuppliers(data);
+        }
+      } catch {
+        // The supplier select stays empty if suppliers cannot be loaded.
+      }
+    }
+
+    void loadSuppliers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const categoryBySlug = useMemo(() => {
     const map = new Map<string, string>();
 
@@ -213,11 +243,56 @@ export function FlexibleImportProductsClient() {
   const hasSku = Object.values(mapping).includes("sku");
   const hasCategory = Object.values(mapping).includes("category");
   const canContinue = hasName && (hasSku || config?.options.useNameAsSku);
+  const hasSupplierChoice = Boolean(
+    (supplierId && supplierId !== NEW_SUPPLIER) ||
+      (supplierId === NEW_SUPPLIER && newSupplierName.trim()),
+  );
 
   function resetOutput(): void {
     setPreview(null);
     setApplyResult(null);
     setError("");
+  }
+
+  async function ensureSupplier(): Promise<string | null> {
+    if (supplierId && supplierId !== NEW_SUPPLIER) {
+      return supplierId;
+    }
+
+    if (supplierId !== NEW_SUPPLIER) {
+      setSupplierError("Choose a supplier before importing.");
+      return null;
+    }
+
+    const name = newSupplierName.trim();
+
+    if (!name) {
+      setSupplierError("Enter a name for the new supplier.");
+      return null;
+    }
+
+    try {
+      const saved = await adminFetch<AdminSupplier>("/admin/suppliers", {
+        method: "POST",
+        json: { name },
+      });
+      setSuppliers((previous) =>
+        previous.some((item) => item.id === saved.id)
+          ? previous
+          : [...previous, saved].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            ),
+      );
+      setSupplierId(saved.id);
+      setNewSupplierName("");
+      setSupplierError("");
+      return saved.id;
+    } catch (createError) {
+      setSupplierError(
+        errorMessage(createError, "Could not add the supplier. Please try again."),
+      );
+      return null;
+    }
   }
 
   function selectFile(next: File): void {
@@ -310,6 +385,12 @@ export function FlexibleImportProductsClient() {
     nextFile: File,
     nextConfig: FlexibleImportConfig,
   ): Promise<void> {
+    const resolvedSupplierId = await ensureSupplier();
+
+    if (!resolvedSupplierId) {
+      return;
+    }
+
     setStatus("previewing");
     setError("");
     setPreview(null);
@@ -319,6 +400,7 @@ export function FlexibleImportProductsClient() {
       const form = new FormData();
       form.append("file", nextFile);
       form.append("config", JSON.stringify(nextConfig));
+      form.append("supplier_id", resolvedSupplierId);
       const data = await adminUpload<FlexiblePreview>(
         "/admin/products/import/flexible/preview",
         form,
@@ -509,6 +591,7 @@ export function FlexibleImportProductsClient() {
       form.append("file", file);
       form.append("config", JSON.stringify(config));
       form.append("preview_token", preview.preview_token);
+      form.append("supplier_id", preview.supplier_id);
       const data = await adminUpload<FlexibleApplyResult>(
         "/admin/products/import/flexible/apply",
         form,
@@ -584,6 +667,56 @@ export function FlexibleImportProductsClient() {
         <h2 className="text-lg font-semibold text-stone-900">
           1. Choose a supplier CSV
         </h2>
+        <div className="mt-3 max-w-md">
+          <label
+            htmlFor="flexible-import-supplier"
+            className="block text-xs font-medium uppercase tracking-wide text-stone-500"
+          >
+            Supplier
+          </label>
+          <select
+            id="flexible-import-supplier"
+            value={supplierId}
+            onChange={(event) => {
+              setSupplierId(event.target.value);
+              setSupplierError("");
+              setPreview(null);
+              setApplyResult(null);
+            }}
+            disabled={status === "previewing" || status === "applying"}
+            className={`${inputClass} mt-1`}
+          >
+            <option value="">Choose a supplier</option>
+            {suppliers.map((supplier) => (
+              <option key={supplier.id} value={supplier.id}>
+                {supplier.name}
+              </option>
+            ))}
+            <option value={NEW_SUPPLIER}>Add a new supplier</option>
+          </select>
+          {supplierId === NEW_SUPPLIER ? (
+            <input
+              type="text"
+              value={newSupplierName}
+              onChange={(event) => {
+                setNewSupplierName(event.target.value);
+                setSupplierError("");
+                setPreview(null);
+                setApplyResult(null);
+              }}
+              maxLength={120}
+              disabled={status === "previewing" || status === "applying"}
+              placeholder="New supplier name"
+              aria-label="New supplier name"
+              className={`${inputClass} mt-2`}
+            />
+          ) : null}
+          {supplierError ? (
+            <p role="alert" className="mt-2 text-sm text-red-700">
+              {supplierError}
+            </p>
+          ) : null}
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -949,6 +1082,9 @@ export function FlexibleImportProductsClient() {
                 <p className="mt-1 text-sm text-stone-600">
                   Imported products are drafts with stock 0 and made to
                   order. Existing SKUs are skipped and never modified.
+                  {hasSupplierChoice
+                    ? ""
+                    : " Choose or add a supplier above before previewing."}
                 </p>
               </div>
               <button
@@ -958,7 +1094,7 @@ export function FlexibleImportProductsClient() {
                     void previewWith(file, config);
                   }
                 }}
-                disabled={!canContinue || status !== "idle"}
+                disabled={!canContinue || !hasSupplierChoice || status !== "idle"}
                 className="min-h-11 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {status === "previewing" ? "Previewing..." : "Preview"}

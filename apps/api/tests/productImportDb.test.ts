@@ -17,6 +17,7 @@ import {
   productImages,
   products,
   stockMovements,
+  suppliers,
 } from "../src/db/schema";
 import {
   applyProductImport,
@@ -39,6 +40,7 @@ let database: Database;
 let adminId = "";
 let categoryId = "";
 let categorySlug = "";
+let supplierId = "";
 
 function uniqueLabel(): string {
   return `${Date.now()}-${randomBytes(4).toString("hex")}`;
@@ -77,6 +79,7 @@ async function createCategory() {
 function tokenFor(buffer: Buffer, now?: Date): string {
   return signProductImportPreview({
     fileHash: productImportFileHash(buffer),
+    supplierId,
     secret: SECRET,
     now,
   });
@@ -91,6 +94,7 @@ async function apply(buffer: Buffer, token: string) {
     adminId,
     buffer,
     previewToken: token,
+    supplierId,
     secret: SECRET,
   });
 }
@@ -135,6 +139,11 @@ beforeAll(async () => {
   const category = await createCategory();
   categoryId = category.id;
   categorySlug = category.slug;
+  const [supplier] = await database
+    .insert(suppliers)
+    .values({ name: `Import supplier ${uniqueLabel()}` })
+    .returning();
+  supplierId = supplier.id;
 });
 
 afterAll(async () => {
@@ -169,6 +178,11 @@ afterAll(async () => {
     await database
       .delete(categories)
       .where(eq(categories.id, categoryId));
+    if (supplierId) {
+      await database
+        .delete(suppliers)
+        .where(eq(suppliers.id, supplierId));
+    }
     await database
       .delete(adminUsers)
       .where(eq(adminUsers.id, adminId));
@@ -236,6 +250,7 @@ describeWithDatabase("product import preview and apply", () => {
       material: "Oak",
       color: "Walnut",
       categoryId,
+      supplierId,
       sku: `${prefix}-1`,
     });
     expect(rows[0].slug).toBe(`oak-chest-${prefix}-1`.toLowerCase());

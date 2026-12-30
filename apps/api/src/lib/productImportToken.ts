@@ -8,15 +8,19 @@ function signatureFor(
   secret: string,
   expiresAt: number,
   fileHash: string,
+  supplierId: string | null,
 ): string {
   return createHmac("sha256", secret)
-    .update(`${TOKEN_VERSION}\n${expiresAt}\n${fileHash}`)
+    .update(
+      `${TOKEN_VERSION}\n${expiresAt}\n${fileHash}\n${supplierId ?? ""}`,
+    )
     .digest("hex");
 }
 
 export function signProductImportPreview(input: {
   fileHash: string;
   secret: string;
+  supplierId?: string | null;
   now?: Date;
   ttlMs?: number;
 }): string {
@@ -27,6 +31,7 @@ export function signProductImportPreview(input: {
     input.secret,
     expiresAt,
     input.fileHash,
+    input.supplierId ?? null,
   );
 
   return `${TOKEN_VERSION}.${expiresAt}.${signature}`;
@@ -36,6 +41,7 @@ export function verifyProductImportPreview(input: {
   token: string;
   fileHash: string;
   secret: string;
+  supplierId?: string | null;
   now?: Date;
 }): { ok: true } | { ok: false; reason: "invalid" | "expired" } {
   const parts = input.token.split(".");
@@ -58,6 +64,7 @@ export function verifyProductImportPreview(input: {
     input.secret,
     expiresAt,
     input.fileHash,
+    input.supplierId ?? null,
   );
   const actualBuffer = Buffer.from(parts[2], "hex");
   const expectedBuffer = Buffer.from(expected, "hex");

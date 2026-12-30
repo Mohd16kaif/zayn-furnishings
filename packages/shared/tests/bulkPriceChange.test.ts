@@ -355,6 +355,30 @@ describe("computeBulkPriceChange filters and boundaries", () => {
     ]);
   });
 
+  it("filters by supplier and keeps integer cents", () => {
+    const products = [
+      product("a1", 1999, null, { supplierId: "supplier-a" }),
+      product("a2", 2499, null, { supplierId: "supplier-a" }),
+      product("b1", 3000, null, { supplierId: "supplier-b" }),
+      product("none", 4000, null, { supplierId: null }),
+    ];
+    const result = computeBulkPriceChange(
+      products,
+      params({
+        supplierId: "supplier-a",
+        supplierName: "Supplier A",
+        mode: "amount_increase",
+        value: 101,
+      }),
+    );
+
+    expect(result.rows.map((row) => row.productId)).toEqual(["a1", "a2"]);
+    expect(result.rows.map((row) => row.newPrice)).toEqual([2100, 2600]);
+    expect(result.rows.every((row) => Number.isInteger(row.newPrice))).toBe(
+      true,
+    );
+  });
+
   it("blocks huge results above the maximum price", () => {
     const result = computeBulkPriceChange(
       [product("p1", BULK_PRICE_MAX_CENTS)],
@@ -424,5 +448,16 @@ describe("describeBulkPriceChange", () => {
     expect(text).toContain("$5.00 increase");
     expect(text).toContain("regular and sale prices");
     expect(text).toContain("99 cents");
+  });
+
+  it("names the supplier filter in the summary", () => {
+    const text = describeBulkPriceChange(
+      params({
+        supplierId: "supplier-a",
+        supplierName: "Supplier A",
+      }),
+    );
+
+    expect(text).toContain("from Supplier A");
   });
 });

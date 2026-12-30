@@ -13,6 +13,7 @@ import {
 import { categories } from "./categories";
 import { baseColumns } from "./common";
 import { productStatusEnum } from "./enums";
+import { suppliers } from "./suppliers";
 
 export const products = pgTable(
   "products",
@@ -25,6 +26,9 @@ export const products = pgTable(
     priceCents: integer("price_cents").notNull(),
     salePriceCents: integer("sale_price_cents"),
     sku: text("sku").unique(),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, {
+      onDelete: "set null",
+    }),
     stockQty: integer("stock_qty").default(0).notNull(),
     madeToOrder: boolean("made_to_order").default(false).notNull(),
     lowStockThreshold: integer("low_stock_threshold").default(2).notNull(),
@@ -58,6 +62,7 @@ export const products = pgTable(
       sql`${table.salePriceCents} is null or ${table.salePriceCents} < ${table.priceCents}`,
     ),
     index("products_category_id_idx").on(table.categoryId),
+    index("products_supplier_id_idx").on(table.supplierId),
     index("products_status_idx").on(table.status),
     index("products_is_featured_idx").on(table.isFeatured),
     index("products_image_download_failure_code_idx").on(

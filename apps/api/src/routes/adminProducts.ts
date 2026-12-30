@@ -21,6 +21,7 @@ import {
   productImages,
   products,
   stockMovements,
+  suppliers,
 } from "../db/schema";
 import {
   HttpError,
@@ -143,6 +144,7 @@ const stockSchema = z.object({
 const productQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
   category_id: z.string().uuid().optional(),
+  supplier_id: z.string().uuid().optional(),
   status: statusSchema.optional(),
   low_stock: z
     .preprocess((value) => {
@@ -280,6 +282,7 @@ adminProductsRouter.get(
     const {
       search,
       category_id,
+      supplier_id,
       status,
       low_stock,
       price_needed,
@@ -305,6 +308,10 @@ adminProductsRouter.get(
 
       if (category_id) {
         conditions.push(eq(products.categoryId, category_id));
+      }
+
+      if (supplier_id) {
+        conditions.push(eq(products.supplierId, supplier_id));
       }
 
       if (status) {
@@ -350,9 +357,14 @@ adminProductsRouter.get(
         .where(where);
 
       const rows = await db
-        .select({ product: products, categoryName: categories.name })
+        .select({
+          product: products,
+          categoryName: categories.name,
+          supplierName: suppliers.name,
+        })
         .from(products)
         .leftJoin(categories, eq(products.categoryId, categories.id))
+        .leftJoin(suppliers, eq(products.supplierId, suppliers.id))
         .where(where)
         .orderBy(desc(products.createdAt))
         .limit(page_size)
@@ -371,6 +383,7 @@ adminProductsRouter.get(
             primaryImageUrl: primary?.url ?? null,
             primaryImageFocalX: primary?.focalX,
             primaryImageFocalY: primary?.focalY,
+            supplierName: row.supplierName,
           });
         }),
         total: Number(totalRow?.value ?? 0),
@@ -400,9 +413,14 @@ adminProductsRouter.get(
 
     try {
       const [row] = await db
-        .select({ product: products, categoryName: categories.name })
+        .select({
+          product: products,
+          categoryName: categories.name,
+          supplierName: suppliers.name,
+        })
         .from(products)
         .leftJoin(categories, eq(products.categoryId, categories.id))
+        .leftJoin(suppliers, eq(products.supplierId, suppliers.id))
         .where(eq(products.id, id.data))
         .limit(1);
 
@@ -423,6 +441,7 @@ adminProductsRouter.get(
       res.json(
         serializeProduct(row.product, row.categoryName, {
           images: images.map(serializeProductImage),
+          supplierName: row.supplierName,
         }),
       );
     } catch (error) {
@@ -845,6 +864,7 @@ adminProductsRouter.post(
             priceCents: existing.priceCents,
             salePriceCents: existing.salePriceCents,
             sku,
+            supplierId: existing.supplierId,
             stockQty: 0,
             madeToOrder: existing.madeToOrder,
             lowStockThreshold: existing.lowStockThreshold,

@@ -138,5 +138,39 @@ describe("price change preview token", () => {
     expect(canonicalPriceChangeParams(PARAMS)).toBe(
       "all|active,draft|percent_increase|1000|regular|end_99",
     );
+    expect(
+      canonicalPriceChangeParams({
+        ...PARAMS,
+        supplier_id: "11111111-1111-4111-8111-111111111111",
+      }),
+    ).toBe(
+      "all|active,draft|percent_increase|1000|regular|end_99|supplier:11111111-1111-4111-8111-111111111111",
+    );
+  });
+
+  it("rejects a token from a different supplier filter", () => {
+    const supplierParams: PriceChangeParamsInput = {
+      ...PARAMS,
+      supplier_id: "11111111-1111-4111-8111-111111111111",
+    };
+    const token = signPriceChangePreview({
+      params: supplierParams,
+      okRows: ROWS,
+      secret: SECRET,
+      now: NOW,
+    });
+
+    expect(
+      verifyPriceChangePreview({
+        token,
+        params: {
+          ...PARAMS,
+          supplier_id: "22222222-2222-4222-8222-222222222222",
+        },
+        okRows: ROWS,
+        secret: SECRET,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, reason: "invalid" });
   });
 });

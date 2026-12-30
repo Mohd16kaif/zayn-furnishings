@@ -41,6 +41,8 @@ export interface BulkPriceChangeParams {
   value: number;
   applyTo: BulkPriceChangeApplyTo;
   rounding: BulkPriceChangeRounding;
+  supplierId?: string | null;
+  supplierName?: string | null;
 }
 
 export interface BulkPriceProduct {
@@ -50,6 +52,7 @@ export interface BulkPriceProduct {
   salePriceCents: number | null;
   status: BulkPriceProductStatus;
   categoryId: string | null;
+  supplierId?: string | null;
 }
 
 export interface BulkPriceChangeRow {
@@ -365,6 +368,10 @@ export function computeBulkPriceChange(
       continue;
     }
 
+    if (params.supplierId && product.supplierId !== params.supplierId) {
+      continue;
+    }
+
     const row = computeRow(product, params);
     rows.push(row);
     counts[row.status] += 1;
@@ -459,12 +466,15 @@ function roundingWords(rounding: BulkPriceChangeRounding): string {
 export function describeBulkPriceChange(
   params: BulkPriceChangeParams,
 ): string {
-  const place =
+  const basePlace =
     params.scope.type === "all"
       ? "All products"
       : `Products in ${params.scope.categoryName ?? "the selected category"}${
           params.scope.includeChildren ? " (including subcategories)" : ""
         }`;
+  const place = params.supplierId
+    ? `${basePlace} from ${params.supplierName ?? "the selected supplier"}`
+    : basePlace;
 
   return `${place}: ${modeWords(params)} on ${applyWords(params.applyTo)}, ${roundingWords(params.rounding)}. ${statusWords(params.productStatus)}.`;
 }

@@ -12,6 +12,7 @@ import { notificationsLog } from "./notifications";
 import { orderItems, orders } from "./orders";
 import { payments } from "./payments";
 import { productImages, products } from "./products";
+import { suppliers } from "./suppliers";
 
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
   parent: one(categories, {
@@ -28,10 +29,18 @@ export const productsRelations = relations(products, ({ one, many }) => ({
     fields: [products.categoryId],
     references: [categories.id],
   }),
+  supplier: one(suppliers, {
+    fields: [products.supplierId],
+    references: [suppliers.id],
+  }),
   images: many(productImages),
   cartItems: many(cartItems),
   orderItems: many(orderItems),
   stockMovements: many(stockMovements),
+}));
+
+export const suppliersRelations = relations(suppliers, ({ many }) => ({
+  products: many(products),
 }));
 
 export const productImagesRelations = relations(productImages, ({ one }) => ({

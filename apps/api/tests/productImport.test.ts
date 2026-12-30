@@ -471,6 +471,38 @@ describe("product import preview token", () => {
     ).toEqual({ ok: false, reason: "expired" });
   });
 
+  it("binds the token to the chosen supplier", () => {
+    const token = signProductImportPreview({
+      fileHash: HASH,
+      supplierId: "11111111-1111-4111-8111-111111111111",
+      secret: SECRET,
+    });
+
+    expect(
+      verifyProductImportPreview({
+        token,
+        fileHash: HASH,
+        supplierId: "11111111-1111-4111-8111-111111111111",
+        secret: SECRET,
+      }),
+    ).toEqual({ ok: true });
+    expect(
+      verifyProductImportPreview({
+        token,
+        fileHash: HASH,
+        supplierId: "22222222-2222-4222-8222-222222222222",
+        secret: SECRET,
+      }),
+    ).toEqual({ ok: false, reason: "invalid" });
+    expect(
+      verifyProductImportPreview({
+        token,
+        fileHash: HASH,
+        secret: SECRET,
+      }),
+    ).toEqual({ ok: false, reason: "invalid" });
+  });
+
   it("rejects a tampered token", () => {
     const token = signProductImportPreview({
       fileHash: HASH,

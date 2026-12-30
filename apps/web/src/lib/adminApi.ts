@@ -112,6 +112,13 @@ export type AdminProductImage = {
   updated_at: string;
 };
 
+export type AdminSupplier = {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type AdminProduct = {
   id: string;
   name: string;
@@ -121,6 +128,8 @@ export type AdminProduct = {
   price_cents: number;
   sale_price_cents: number | null;
   sku: string | null;
+  supplier_id: string | null;
+  supplier_name: string | null;
   stock_qty: number;
   made_to_order: boolean;
   low_stock_threshold: number;
@@ -185,6 +194,8 @@ export type AdminProductImportPreview = {
   warnings: string[];
   preview_token: string;
   file_hash: string;
+  supplier_id: string;
+  supplier_name: string;
 };
 
 export type AdminProductImportResult = {
@@ -194,6 +205,8 @@ export type AdminProductImportResult = {
   warnings: string[];
   rows: AdminProductImportRow[];
   file_hash: string;
+  supplier_id: string;
+  supplier_name: string;
   pending_images: number;
   photo_download_started: boolean;
 };
@@ -588,6 +601,7 @@ export type AdminPriceChangeScope =
 
 export type AdminPriceChangeParams = {
   scope: AdminPriceChangeScope;
+  supplier_id?: string;
   statuses: Array<"active" | "draft" | "archived">;
   mode: AdminPriceChangeMode;
   value: number;

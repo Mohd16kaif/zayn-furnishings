@@ -19,6 +19,7 @@ import {
   priceChangeBatches,
   priceChangeItems,
   products,
+  suppliers,
 } from "../src/db/schema";
 import type { PriceChangeParamsInput } from "../src/lib/priceChanges";
 import {
@@ -39,6 +40,7 @@ let database: Database;
 const adminIds: string[] = [];
 const categoryIds: string[] = [];
 const productIds: string[] = [];
+const supplierIds: string[] = [];
 const orderIds: string[] = [];
 
 function uniqueLabel(): string {
@@ -75,10 +77,22 @@ async function createCategory() {
   return category;
 }
 
+async function createSupplier() {
+  const [supplier] = await database
+    .insert(suppliers)
+    .values({ name: `Price change supplier ${uniqueLabel()}` })
+    .returning();
+
+  supplierIds.push(supplier.id);
+
+  return supplier;
+}
+
 async function createProduct(
   categoryId: string,
   priceCents: number,
   salePriceCents: number | null = null,
+  supplierId: string | null = null,
 ) {
   const label = uniqueLabel();
   const [product] = await database
@@ -91,6 +105,7 @@ async function createProduct(
       sku: `PC-${label}`,
       status: "active",
       categoryId,
+      supplierId,
     })
     .returning();
 
@@ -223,6 +238,12 @@ afterAll(async () => {
     await database
       .delete(categories)
       .where(inArray(categories.id, categoryIds));
+  }
+
+  if (supplierIds.length > 0) {
+    await database
+      .delete(suppliers)
+      .where(inArray(suppliers.id, supplierIds));
   }
 
   if (adminIds.length > 0) {
@@ -805,6 +826,98 @@ describeWithDatabase("bulk price change database behavior", () => {
           batchId: applied.batch.id,
         }),
       ).rejects.toMatchObject({ status: 409 });
+    },
+    60_000,
+  );
+
+  it(
+    "filters by supplier, changes only that supplier in integer cents, and undo affects only that batch",
+    async () => {
+      const admin = await createAdmin();
+      const category = await createCategory();
+      const supplierA = await createSupplier();
+      const supplierB = await createSupplier();
+      const productA = await createProduct(
+        category.id,
+        1999,
+        null,
+        supplierA.id,
+      );
+      const productB = await createProduct(
+        category.id,
+        2499,
+        null,
+        supplierB.id,
+      );
+      const params: PriceChangeParamsInput = {
+        scope: {
+          type: "category",
+          category_id: category.id,
+          include_children: true,
+        },
+        supplier_id: supplierA.id,
+        statuses: ["active"],
+        mode: "amount_increase",
+        value: 101,
+        apply_to: "regular",
+        rounding: "none",
+      };
+      const { preview, okRows, token } = await tokenFor(params);
+
+      expect(preview.rows.map((row) => row.productId)).toEqual([
+        productA.id,
+      ]);
+      expect(preview.counts).toEqual({
+        ok: 1,
+        unchanged: 0,
+        blocked: 0,
+      });
+      expect(okRows[0]).toMatchObject({
+        productId: productA.id,
+        oldPrice: 1999,
+        newPrice: 2100,
+      });
+      expect(Number.isInteger(okRows[0].newPrice)).toBe(true);
+
+      const applied = await applyPriceChange(database, {
+        adminId: admin.id,
+        params,
+        previewToken: token,
+        secret: SECRET,
+      });
+
+      expect(applied.batch.itemCount).toBe(1);
+      expect(applied.params.supplierId).toBe(supplierA.id);
+
+      const afterApply = await database
+        .select()
+        .from(products)
+        .where(inArray(products.id, [productA.id, productB.id]));
+      const byId = new Map(
+        afterApply.map((product) => [product.id, product]),
+      );
+
+      expect(byId.get(productA.id)?.priceCents).toBe(2100);
+      expect(byId.get(productB.id)?.priceCents).toBe(2499);
+
+      const undone = await undoPriceChangeBatch(database, {
+        adminId: admin.id,
+        batchId: applied.batch.id,
+      });
+
+      expect(undone.restored_count).toBe(1);
+      expect(undone.skipped_count).toBe(0);
+
+      const afterUndo = await database
+        .select()
+        .from(products)
+        .where(inArray(products.id, [productA.id, productB.id]));
+      const restoredById = new Map(
+        afterUndo.map((product) => [product.id, product]),
+      );
+
+      expect(restoredById.get(productA.id)?.priceCents).toBe(1999);
+      expect(restoredById.get(productB.id)?.priceCents).toBe(2499);
     },
     60_000,
   );

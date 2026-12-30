@@ -31,6 +31,7 @@ import {
   priceChangeBatches,
   priceChangeItems,
   products,
+  suppliers,
 } from "../db/schema";
 import {
   HttpError,
@@ -56,6 +57,11 @@ const scopeSchema = z.discriminatedUnion("type", [
 
 const baseParams = {
   scope: scopeSchema,
+  supplier_id: z
+    .string()
+    .uuid("Choose a valid supplier.")
+    .nullable()
+    .optional(),
   statuses: z
     .array(z.enum(["active", "draft", "archived"]))
     .min(1, "Choose at least one product status.")
@@ -103,6 +109,8 @@ export type NormalizedPriceChangeParams = {
   input: PriceChangeParamsInput;
   categoryIds: string[] | null;
   categoryName: string | null;
+  supplierId: string | null;
+  supplierName: string | null;
 };
 
 function toSharedParams(
@@ -120,6 +128,8 @@ function toSharedParams(
             categoryIds: normalized.categoryIds ?? [],
             categoryName: normalized.categoryName,
           },
+    supplierId: normalized.supplierId,
+    supplierName: normalized.supplierName,
     productStatus: input.statuses,
     mode: input.mode,
     value: input.value,
@@ -142,6 +152,8 @@ function toStoredParams(
             includeChildren: input.scope.include_children,
             categoryName: normalized.categoryName,
           },
+    supplierId: normalized.supplierId,
+    supplierName: normalized.supplierName,
     productStatus: input.statuses,
     mode: input.mode,
     value: input.value,
@@ -154,37 +166,62 @@ export async function normalizePriceChangeParams(
   executor: Executor,
   input: PriceChangeParamsInput,
 ): Promise<NormalizedPriceChangeParams> {
-  if (input.scope.type === "all") {
-    return { input, categoryIds: null, categoryName: null };
-  }
+  let categoryIds: string[] | null = null;
+  let categoryName: string | null = null;
 
-  const [category] = await executor
-    .select({ id: categories.id, name: categories.name })
-    .from(categories)
-    .where(eq(categories.id, input.scope.category_id))
-    .limit(1);
-
-  if (!category) {
-    throw new HttpError(400, "The selected category was not found.", {
-      scope: "The selected category was not found.",
-    });
-  }
-
-  const categoryIds = [category.id];
-
-  if (input.scope.include_children) {
-    const children = await executor
-      .select({ id: categories.id })
+  if (input.scope.type !== "all") {
+    const [category] = await executor
+      .select({ id: categories.id, name: categories.name })
       .from(categories)
-      .where(eq(categories.parentId, category.id));
+      .where(eq(categories.id, input.scope.category_id))
+      .limit(1);
 
-    categoryIds.push(...children.map((child) => child.id));
+    if (!category) {
+      throw new HttpError(400, "The selected category was not found.", {
+        scope: "The selected category was not found.",
+      });
+    }
+
+    categoryIds = [category.id];
+
+    if (input.scope.include_children) {
+      const children = await executor
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.parentId, category.id));
+
+      categoryIds.push(...children.map((child) => child.id));
+    }
+
+    categoryName = category.name;
+  }
+
+  let supplierId: string | null = null;
+  let supplierName: string | null = null;
+
+  if (input.supplier_id) {
+    const [supplier] = await executor
+      .select({ id: suppliers.id, name: suppliers.name })
+      .from(suppliers)
+      .where(eq(suppliers.id, input.supplier_id))
+      .limit(1);
+
+    if (!supplier) {
+      throw new HttpError(400, "The selected supplier was not found.", {
+        supplier_id: "The selected supplier was not found.",
+      });
+    }
+
+    supplierId = supplier.id;
+    supplierName = supplier.name;
   }
 
   return {
     input,
     categoryIds,
-    categoryName: category.name,
+    categoryName,
+    supplierId,
+    supplierName,
   };
 }
 
@@ -202,6 +239,10 @@ async function loadProducts(
     conditions.push(inArray(products.categoryId, normalized.categoryIds));
   }
 
+  if (normalized.supplierId) {
+    conditions.push(eq(products.supplierId, normalized.supplierId));
+  }
+
   const query = executor
     .select({
       id: products.id,
@@ -210,6 +251,7 @@ async function loadProducts(
       salePriceCents: products.salePriceCents,
       status: products.status,
       categoryId: products.categoryId,
+      supplierId: products.supplierId,
     })
     .from(products)
     .where(and(...conditions))
@@ -221,7 +263,7 @@ async function loadProducts(
   if (rows.length > BULK_PRICE_MAX_PRODUCTS) {
     throw new HttpError(
       400,
-      `This change would affect more than ${BULK_PRICE_MAX_PRODUCTS} products. Narrow the category or status and try again.`,
+      `This change would affect more than ${BULK_PRICE_MAX_PRODUCTS} products. Narrow the category, supplier, or status and try again.`,
     );
   }
 
@@ -232,6 +274,7 @@ async function loadProducts(
     salePriceCents: row.salePriceCents,
     status: row.status as BulkPriceProductStatus,
     categoryId: row.categoryId,
+    supplierId: row.supplierId,
   }));
 }
 

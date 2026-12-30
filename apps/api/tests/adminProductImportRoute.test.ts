@@ -62,9 +62,10 @@ vi.mock("../src/middleware/requireAdmin", () => ({
 
 import { env } from "../src/config/env";
 import { connection, db } from "../src/db/client";
-import { adminUsers, auditLog, products } from "../src/db/schema";
+import { adminUsers, auditLog, products, suppliers } from "../src/db/schema";
 import { adminProductImportRouter } from "../src/routes/adminProductImport";
 import { adminProductsRouter } from "../src/routes/adminProducts";
+import { adminSuppliersRouter } from "../src/routes/adminSuppliers";
 import { PRODUCT_IMPORT_PREVIEW_TTL_MS, signProductImportPreview } from "../src/lib/productImportToken";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -79,6 +80,7 @@ const GUARD_MESSAGE =
 
 let server: Server;
 let baseUrl: string;
+let supplierId = "";
 
 function csv(body: string): Buffer {
   return Buffer.from(body, "utf8");
@@ -88,7 +90,11 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
   return { "x-admin-session": "session-token", ...extra };
 }
 
-function formData(buffer: Buffer, token?: string): FormData {
+function formData(
+  buffer: Buffer,
+  token?: string,
+  supplier: string = supplierId,
+): FormData {
   const form = new FormData();
 
   form.append(
@@ -99,6 +105,10 @@ function formData(buffer: Buffer, token?: string): FormData {
 
   if (token) {
     form.append("preview_token", token);
+  }
+
+  if (supplier) {
+    form.append("supplier_id", supplier);
   }
 
   return form;
@@ -165,6 +175,12 @@ beforeAll(async () => {
     .returning();
 
   state.adminId = admin.id;
+
+  const [supplier] = await db
+    .insert(suppliers)
+    .values({ name: `${PREFIX} Supplier` })
+    .returning();
+  supplierId = supplier.id;
 });
 
 beforeEach(async () => {
@@ -176,6 +192,7 @@ beforeEach(async () => {
 
   const app = express();
   app.use(express.json());
+  app.use("/admin", adminSuppliersRouter);
   app.use("/admin", adminProductImportRouter);
   app.use("/admin", adminProductsRouter);
 
@@ -212,6 +229,9 @@ afterAll(async () => {
     .delete(products)
     .where(like(products.sku, `${PREFIX}%`));
   await db.delete(auditLog).where(eq(auditLog.adminUserId, state.adminId));
+  if (supplierId) {
+    await db.delete(suppliers).where(eq(suppliers.id, supplierId));
+  }
   await db.delete(adminUsers).where(eq(adminUsers.id, state.adminId));
   await connection?.end();
 });
@@ -291,6 +311,7 @@ describeWithDatabase("admin product import route", () => {
           )
         ).json() as { file_hash: string }
       ).file_hash,
+      supplierId,
       secret: env.ADMIN_AUTH_SECRET,
       now: new Date(
         Date.now() - PRODUCT_IMPORT_PREVIEW_TTL_MS - 1000,
@@ -323,8 +344,40 @@ describeWithDatabase("admin product import route", () => {
     expect(created).toMatchObject({
       status: "draft",
       priceCents: 0,
+      supplierId,
       stockQty: 0,
     });
+  });
+
+  it("requires a supplier for preview and apply", async () => {
+    const buffer = csv(
+      `${HEADER}\n${PREFIX}-NO-SUPPLIER,No Supplier,,Black,,1,2,3,\n`,
+    );
+    const previewResponse = await postForm(
+      "/admin/products/import/preview",
+      formData(buffer, undefined, ""),
+    );
+
+    expect(previewResponse.status).toBe(400);
+
+    const token = signProductImportPreview({
+      fileHash: (
+        await (
+          await postForm(
+            "/admin/products/import/preview",
+            formData(buffer),
+          )
+        ).json() as { file_hash: string }
+      ).file_hash,
+      supplierId,
+      secret: env.ADMIN_AUTH_SECRET,
+    });
+    const applyResponse = await postForm(
+      "/admin/products/import/apply",
+      formData(buffer, token, ""),
+    );
+
+    expect(applyResponse.status).toBe(400);
   });
 
   it("marks error rows as blocking in the preview response", async () => {
@@ -551,5 +604,94 @@ describeWithDatabase("publish price guard on every status path", () => {
     );
 
     expect(renamed.status).toBe(200);
+  });
+});
+
+describeWithDatabase("admin supplier routes and product filter", () => {
+  it("lists suppliers and creates a new supplier name once", async () => {
+    const listResponse = await fetch(`${baseUrl}/admin/suppliers`, {
+      headers: headers(),
+    });
+    const list = (await listResponse.json()) as Array<{ id: string; name: string }>;
+
+    expect(listResponse.status).toBe(200);
+    expect(list.some((entry) => entry.id === supplierId)).toBe(true);
+
+    const createdResponse = await postJson("/admin/suppliers", {
+      name: `  ${PREFIX} New Supplier  `,
+    });
+    const created = (await createdResponse.json()) as {
+      id: string;
+      name: string;
+    };
+
+    expect(createdResponse.status).toBe(201);
+    expect(created.name).toBe(`${PREFIX} New Supplier`);
+
+    const duplicateResponse = await postJson("/admin/suppliers", {
+      name: `${PREFIX} new supplier`,
+    });
+    const duplicate = (await duplicateResponse.json()) as {
+      id: string;
+      name: string;
+    };
+
+    expect(duplicateResponse.status).toBe(200);
+    expect(duplicate.id).toBe(created.id);
+
+    await db!.delete(suppliers).where(eq(suppliers.id, created.id));
+  });
+
+  it("shows and filters products by supplier", async () => {
+    const [other] = await db!
+      .insert(suppliers)
+      .values({ name: `${PREFIX} Other Supplier` })
+      .returning();
+    const today = `${PREFIX}-SUP-FILTER`;
+    const [first] = await db!
+      .insert(products)
+      .values({
+        name: `${today}-A`,
+        slug: `${today.toLowerCase()}-a`,
+        priceCents: 1000,
+        sku: `${today}-A`,
+        supplierId,
+      })
+      .returning();
+    const [second] = await db!
+      .insert(products)
+      .values({
+        name: `${today}-B`,
+        slug: `${today.toLowerCase()}-b`,
+        priceCents: 2000,
+        sku: `${today}-B`,
+        supplierId: other.id,
+      })
+      .returning();
+
+    const response = await fetch(
+      `${baseUrl}/admin/products?search=${encodeURIComponent(today)}&supplier_id=${supplierId}`,
+      { headers: headers() },
+    );
+    const body = (await response.json()) as {
+      total: number;
+      items: Array<{
+        id: string;
+        supplier_id: string | null;
+        supplier_name: string | null;
+      }>;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.total).toBe(1);
+    expect(body.items[0]).toMatchObject({
+      id: first.id,
+      supplier_id: supplierId,
+    });
+    expect(body.items[0].supplier_name).toContain("Supplier");
+    expect(body.items.some((item) => item.id === second.id)).toBe(false);
+
+    await db!.delete(products).where(eq(products.id, second.id));
+    await db!.delete(suppliers).where(eq(suppliers.id, other.id));
   });
 });

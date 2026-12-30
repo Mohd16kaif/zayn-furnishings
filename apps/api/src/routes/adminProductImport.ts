@@ -14,6 +14,7 @@ import {
 } from "../lib/productImport";
 import { pendingImageJob } from "../lib/pendingImageJob";
 import { signProductImportPreview } from "../lib/productImportToken";
+import { requireSupplier } from "../lib/suppliers";
 import {
   requireAdmin,
   requireRole,
@@ -128,6 +129,7 @@ adminProductImportRouter.post(
     }
 
     try {
+      const supplier = await requireSupplier(db, req.body?.supplier_id);
       const preview = await previewProductImport(db, file.buffer, {
         allowHttpImageUrls:
           env.APP_ENV === "development" &&
@@ -135,6 +137,7 @@ adminProductImportRouter.post(
       });
       const previewToken = signProductImportPreview({
         fileHash: preview.fileHash,
+        supplierId: supplier.id,
         secret: env.ADMIN_AUTH_SECRET,
       });
 
@@ -147,6 +150,8 @@ adminProductImportRouter.post(
         warnings: preview.warnings,
         preview_token: previewToken,
         file_hash: preview.fileHash,
+        supplier_id: supplier.id,
+        supplier_name: supplier.name,
       });
     } catch (error) {
       sendError(res, error, "Failed to preview the product import");
@@ -188,10 +193,12 @@ adminProductImportRouter.post(
     }
 
     try {
+      const supplier = await requireSupplier(db, req.body?.supplier_id);
       const result = await applyProductImport(db, {
         adminId: req.admin!.id,
         buffer: file.buffer,
         previewToken,
+        supplierId: supplier.id,
         secret: env.ADMIN_AUTH_SECRET,
         allowHttpImageUrls:
           env.APP_ENV === "development" &&
@@ -222,6 +229,8 @@ adminProductImportRouter.post(
         warnings: result.warnings,
         rows: serializeImportRows(result.rows),
         file_hash: result.fileHash,
+        supplier_id: supplier.id,
+        supplier_name: supplier.name,
         pending_images: result.pendingImages,
         photo_download_started: photoDownloadStarted,
       });

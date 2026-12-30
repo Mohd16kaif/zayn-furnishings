@@ -18,6 +18,7 @@ import {
   type Database,
   type Executor,
 } from "./adminCatalog";
+import { requireSupplier } from "./suppliers";
 
 export {
   PRODUCT_IMPORT_COLUMNS,
@@ -743,6 +744,7 @@ export async function applyProductImport(
     buffer: Buffer;
     previewToken: string;
     secret: string;
+    supplierId: string;
     allowHttpImageUrls?: boolean;
     maxBytes?: number;
     maxRows?: number;
@@ -758,6 +760,7 @@ export async function applyProductImport(
     token: options.previewToken,
     fileHash,
     secret: options.secret,
+    supplierId: options.supplierId,
     now: options.now,
   });
 
@@ -771,6 +774,7 @@ export async function applyProductImport(
   }
 
   return database.transaction(async (tx) => {
+    await requireSupplier(tx, options.supplierId);
     const preview = await previewProductImport(tx, options.buffer, {
       allowHttpImageUrls: options.allowHttpImageUrls,
       maxBytes: options.maxBytes,
@@ -822,6 +826,7 @@ export async function applyProductImport(
           priceCents: values.priceCents,
           salePriceCents: null,
           sku: values.sku,
+          supplierId: options.supplierId,
           stockQty: 0,
           madeToOrder: true,
           widthIn: toNumericString(values.width),
@@ -860,6 +865,7 @@ export async function applyProductImport(
             "key_features",
             "price_cents",
             "sku",
+            "supplier_id",
             "stock_qty",
             "made_to_order",
             "width_in",
@@ -897,6 +903,7 @@ export async function applyProductImport(
           .slice(0, 50)
           .map((row) => row.sku),
         file_hash: fileHash,
+        supplier_id: options.supplierId,
       },
     });
 
