@@ -552,12 +552,12 @@ export function ProductsClient() {
 
       {role === "owner" ? <PhotosPanel onChanged={loadProducts} /> : null}
 
-      <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+      <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="space-y-4">
           <div>
             <label
               htmlFor="product-search"
-              className="block text-xs font-medium uppercase tracking-wide text-stone-500"
+              className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-stone-500"
             >
               Search
             </label>
@@ -567,134 +567,162 @@ export function ProductsClient() {
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Name or SKU"
-              className={`${inputClass} mt-1`}
+              className={`${inputClass} min-h-11 w-full`}
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="product-category-filter"
-              className="block text-xs font-medium uppercase tracking-wide text-stone-500"
-            >
-              Category
-            </label>
-            <select
-              id="product-category-filter"
-              value={categoryId}
-              onChange={(event) => {
-                setCategoryId(event.target.value);
-                setPage(1);
-              }}
-              className={`${inputClass} mt-1`}
-            >
-              <option value="">All categories</option>
-              {categoryOptions.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.parent_id ? `— ${category.name}` : category.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="product-supplier-filter"
-              className="block text-xs font-medium uppercase tracking-wide text-stone-500"
-            >
-              Supplier
-            </label>
-            <select
-              id="product-supplier-filter"
-              value={supplierId}
-              onChange={(event) => {
-                setSupplierId(event.target.value);
-                setPage(1);
-              }}
-              className={`${inputClass} mt-1`}
-            >
-              <option value="">All suppliers</option>
-              {suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="product-status-filter"
-              className="block text-xs font-medium uppercase tracking-wide text-stone-500"
-            >
-              Status
-            </label>
-            <select
-              id="product-status-filter"
-              value={priceNeeded ? "price_needed" : status}
-              onChange={(event) => {
-                const next = event.target.value;
-
-                if (next === "price_needed") {
-                  setPriceNeeded(true);
-                  setStatus("");
-                } else {
-                  setPriceNeeded(false);
-                  setStatus(next);
-                }
-
-                setPage(1);
-              }}
-              className={`${inputClass} mt-1`}
-            >
-              <option value="">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="active">Active</option>
-              <option value="archived">Archived</option>
-              <option value="price_needed">Price needed</option>
-            </select>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:self-end">
-            <label className="inline-flex min-h-9 items-center gap-2 whitespace-nowrap text-sm leading-5 text-stone-800">
-              <input
-                type="checkbox"
-                checked={lowStock}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="min-w-0">
+              <label
+                htmlFor="product-category-filter"
+                className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-stone-500"
+              >
+                Category
+              </label>
+              <select
+                id="product-category-filter"
+                value={categoryId}
                 onChange={(event) => {
-                  setLowStock(event.target.checked);
+                  setCategoryId(event.target.value);
                   setPage(1);
                 }}
-                className="h-4 w-4 shrink-0 rounded border-stone-300"
-              />
-              Low stock only
-            </label>
-            <label className="inline-flex min-h-9 items-center gap-2 whitespace-nowrap text-sm leading-5 text-stone-800">
-              <input
-                type="checkbox"
-                checked={noPhoto}
+                className={`${inputClass} min-h-11 w-full min-w-0`}
+              >
+                <option value="">All categories</option>
+                {categoryOptions.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.parent_id ? `— ${category.name}` : category.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="min-w-0">
+              <label
+                htmlFor="product-supplier-filter"
+                className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-stone-500"
+              >
+                Supplier
+              </label>
+              <select
+                id="product-supplier-filter"
+                value={supplierId}
                 onChange={(event) => {
-                  setNoPhoto(event.target.checked);
+                  setSupplierId(event.target.value);
                   setPage(1);
                 }}
-                className="h-4 w-4 shrink-0 rounded border-stone-300"
-              />
-              No photo
-            </label>
-            <label className="inline-flex min-h-9 items-center gap-2 whitespace-nowrap text-sm leading-5 text-stone-800">
-              <input
-                type="checkbox"
-                checked={photoFailed}
+                className={`${inputClass} min-h-11 w-full min-w-0`}
+              >
+                <option value="">All suppliers</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="min-w-0">
+              <label
+                htmlFor="product-status-filter"
+                className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-stone-500"
+              >
+                Status
+              </label>
+              <select
+                id="product-status-filter"
+                value={priceNeeded ? "price_needed" : status}
                 onChange={(event) => {
-                  setPhotoFailed(event.target.checked);
+                  const next = event.target.value;
+
+                  if (next === "price_needed") {
+                    setPriceNeeded(true);
+                    setStatus("");
+                  } else {
+                    setPriceNeeded(false);
+                    setStatus(next);
+                  }
+
                   setPage(1);
                 }}
-                className="h-4 w-4 shrink-0 rounded border-stone-300"
-              />
-              Photo failed
-            </label>
+                className={`${inputClass} min-h-11 w-full min-w-0`}
+              >
+                <option value="">All statuses</option>
+                <option value="draft">Draft</option>
+                <option value="active">Active</option>
+                <option value="archived">Archived</option>
+                <option value="price_needed">Price needed</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  checked={lowStock}
+                  onChange={(event) => {
+                    setLowStock(event.target.checked);
+                    setPage(1);
+                  }}
+                  className="peer sr-only"
+                />
+                <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 transition hover:bg-stone-100 peer-checked:border-stone-900 peer-checked:bg-stone-900 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900">
+                  <span
+                    aria-hidden="true"
+                    className={`text-xs leading-none ${lowStock ? "opacity-100" : "opacity-0"}`}
+                  >
+                    ✓
+                  </span>
+                  Low stock only
+                </span>
+              </label>
+              <label className="inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  checked={noPhoto}
+                  onChange={(event) => {
+                    setNoPhoto(event.target.checked);
+                    setPage(1);
+                  }}
+                  className="peer sr-only"
+                />
+                <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 transition hover:bg-stone-100 peer-checked:border-stone-900 peer-checked:bg-stone-900 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900">
+                  <span
+                    aria-hidden="true"
+                    className={`text-xs leading-none ${noPhoto ? "opacity-100" : "opacity-0"}`}
+                  >
+                    ✓
+                  </span>
+                  No photo
+                </span>
+              </label>
+              <label className="inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  checked={photoFailed}
+                  onChange={(event) => {
+                    setPhotoFailed(event.target.checked);
+                    setPage(1);
+                  }}
+                  className="peer sr-only"
+                />
+                <span className="inline-flex min-h-11 items-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 transition hover:bg-stone-100 peer-checked:border-stone-900 peer-checked:bg-stone-900 peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-stone-900">
+                  <span
+                    aria-hidden="true"
+                    className={`text-xs leading-none ${photoFailed ? "opacity-100" : "opacity-0"}`}
+                  >
+                    ✓
+                  </span>
+                  Photo failed
+                </span>
+              </label>
+            </div>
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex min-h-9 items-center rounded-lg border border-stone-300 px-3 text-sm font-medium leading-5 text-stone-700 hover:bg-stone-100"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-stone-300 px-4 text-sm font-medium text-stone-700 hover:bg-stone-100 sm:w-auto"
             >
               Reset
             </button>
