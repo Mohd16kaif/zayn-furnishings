@@ -6,9 +6,7 @@ import {
   FLEXIBLE_IMPORT_MAX_BYTES,
   FLEXIBLE_IMPORT_MAX_ROWS,
   FLEXIBLE_IMPORT_SAMPLE_ROWS,
-  MAX_FLEXIBLE_PRICE_CENTS,
   allCapsDefault,
-  costToSellingCents,
   detectFlexibleMapping,
   dimensionToInches,
   hasMemberItemColumns,
@@ -16,7 +14,6 @@ import {
   isFlexibleTarget,
   memberSentence,
   normalizeSupplierText,
-  parseCostMultiplier,
   priceToCents,
   readableName,
   resolveCategorySlug,
@@ -28,7 +25,6 @@ import {
   type FlexibleColumnSuggestion,
   type FlexibleImportConfig,
   type FlexibleImportOptions,
-  type FlexiblePriceMode,
   type FlexibleTargetField,
 } from "@zayn/shared";
 import { HttpError } from "./adminCatalog";
@@ -99,14 +95,11 @@ export type FlexibleRowMeta = {
   hasPrice: boolean;
   hasImage: boolean;
   hasCategory: boolean;
-  costCents: number | null;
 };
 
 export type FlexiblePreview = ProductImportPreview & {
   fileHash: string;
   virtualFileHash: string;
-  priceMode: FlexiblePriceMode;
-  costMultiplier: string | null;
   rowsWithoutPrice: number;
   rowsWithoutImage: number;
   rowsWithoutCategory: number;
@@ -115,8 +108,6 @@ export type FlexiblePreview = ProductImportPreview & {
     sku: string;
     name: string;
     priceCents: number;
-    costCents: number | null;
-    multiplier: string | null;
     categorySlug: string | null;
     imageUrls: number;
     status: ProductImportRow["status"];
@@ -760,23 +751,6 @@ export function normalizeFlexibleConfig(
     columnMapping[header] = isFlexibleTarget(value) ? value : "ignore";
   }
 
-  const priceMode: FlexiblePriceMode =
-    rawOptions.priceMode === "cost" ? "cost" : "selling";
-  let costMultiplier =
-    typeof rawOptions.costMultiplier === "string"
-      ? rawOptions.costMultiplier.trim().slice(0, 32)
-      : "";
-
-  if (priceMode === "cost") {
-    const parsedMultiplier = parseCostMultiplier(costMultiplier);
-
-    if (!parsedMultiplier.ok) {
-      throw new HttpError(400, parsedMultiplier.reason);
-    }
-
-    costMultiplier = parsedMultiplier.value;
-  }
-
   const options: FlexibleImportOptions = {
     convertAllCaps:
       typeof rawOptions.convertAllCaps === "boolean"
@@ -784,8 +758,6 @@ export function normalizeFlexibleConfig(
         : DEFAULT_FLEXIBLE_OPTIONS.convertAllCaps,
     priceUnit:
       rawOptions.priceUnit === "cents" ? "cents" : "dollars",
-    priceMode,
-    costMultiplier,
     dimensionUnit:
       rawOptions.dimensionUnit === "centimeters"
         ? "centimeters"
@@ -878,8 +850,6 @@ function analyzeDecodedFlexibleFile(
         suggestions,
       ),
       priceUnit: "dollars",
-      priceMode: "selling",
-      costMultiplier: "",
       dimensionUnit: "inches",
       includePieces: hasMemberItemColumns(decoded.headers),
       useNameAsSku: false,
@@ -1017,8 +987,6 @@ export type PreparedFlexibleImport = {
   buffer: Buffer;
   sourceHash: string;
   virtualHash: string;
-  priceMode: FlexiblePriceMode;
-  costMultiplier: string;
   meta: FlexibleRowMeta[];
 };
 
@@ -1102,24 +1070,7 @@ function prepareDecodedFlexibleImport(
       priceValue?.value ?? "",
       config.options.priceUnit,
     );
-    let supplierCostCents: number | null = null;
-    let priceCents = price.ok ? price.cents : 0;
-
-    if (
-      config.options.priceMode === "cost" &&
-      priceValue?.value &&
-      price.ok
-    ) {
-      supplierCostCents = price.cents;
-      const computed = costToSellingCents(
-        price.cents,
-        config.options.costMultiplier,
-      );
-
-      priceCents = computed.ok
-        ? computed.cents
-        : MAX_FLEXIBLE_PRICE_CENTS + 1;
-    }
+    const priceCents = price.ok ? price.cents : 0;
     const width = dimensionToInches(
       firstValue(decoded.headers, values, "width", config)?.value ?? "",
       config.options.dimensionUnit,
@@ -1241,7 +1192,6 @@ function prepareDecodedFlexibleImport(
       hasPrice: Boolean(priceValue?.value),
       hasImage: images.length > 0,
       hasCategory: Boolean(categorySlug),
-      costCents: supplierCostCents,
     });
   }
 
@@ -1261,8 +1211,6 @@ function prepareDecodedFlexibleImport(
     buffer: virtualBuffer,
     sourceHash,
     virtualHash,
-    priceMode: config.options.priceMode,
-    costMultiplier: config.options.costMultiplier,
     meta,
   };
 }
@@ -1308,19 +1256,13 @@ export function buildFlexiblePreview(
 ): FlexiblePreview {
   const rows = remapPreviewRows(preview, prepared.meta);
   const sampleProducts = rows
-    .map((row, index) => ({ row, meta: prepared.meta[index] }))
-    .filter(({ row }) => row.status === "create" && row.values)
+    .filter((row) => row.status === "create" && row.values)
     .slice(0, 10)
-    .map(({ row, meta }) => ({
+    .map((row) => ({
       line: row.line,
       sku: row.sku,
       name: row.name,
       priceCents: row.values?.priceCents ?? 0,
-      costCents: meta?.costCents ?? null,
-      multiplier:
-        prepared.priceMode === "cost"
-          ? prepared.costMultiplier
-          : null,
       categorySlug: row.values?.categorySlug ?? null,
       imageUrls: row.values?.imageUrls.length ?? 0,
       status: row.status,
@@ -1331,9 +1273,6 @@ export function buildFlexiblePreview(
     rows,
     fileHash: prepared.sourceHash,
     virtualFileHash: prepared.virtualHash,
-    priceMode: prepared.priceMode,
-    costMultiplier:
-      prepared.priceMode === "cost" ? prepared.costMultiplier : null,
     rowsWithoutPrice: rows.filter(
       (row, index) =>
         row.status !== "error" && !prepared.meta[index]?.hasPrice,

@@ -8,7 +8,6 @@ import {
   FLEXIBLE_IMPORT_MAX_BYTES,
   FLEXIBLE_TARGET_FIELDS,
   FLEXIBLE_TARGET_LABELS,
-  parseCostMultiplier,
   type FlexibleCategorySuggestion,
   type FlexibleColumnSuggestion,
   type FlexibleImportConfig,
@@ -79,8 +78,6 @@ type FlexiblePreview = {
   supplier_name: string;
   file_hash: string;
   virtual_file_hash: string;
-  priceMode: "selling" | "cost";
-  costMultiplier: string | null;
   rowsWithoutPrice: number;
   rowsWithoutImage: number;
   rowsWithoutCategory: number;
@@ -89,8 +86,6 @@ type FlexiblePreview = {
     sku: string;
     name: string;
     priceCents: number;
-    costCents: number | null;
-    multiplier: string | null;
     categorySlug: string | null;
     imageUrls: number;
     status: string;
@@ -249,15 +244,8 @@ export function FlexibleImportProductsClient() {
   const hasName = Object.values(mapping).includes("name");
   const hasSku = Object.values(mapping).includes("sku");
   const hasCategory = Object.values(mapping).includes("category");
-  const multiplierResult =
-    config?.options.priceMode === "cost"
-      ? parseCostMultiplier(config.options.costMultiplier)
-      : null;
-  const pricingValid = !multiplierResult || multiplierResult.ok;
   const canContinue =
-    hasName &&
-    (hasSku || config?.options.useNameAsSku) &&
-    pricingValid;
+    hasName && (hasSku || config?.options.useNameAsSku);
   const hasSupplierChoice = Boolean(
     (supplierId && supplierId !== NEW_SUPPLIER) ||
       (supplierId === NEW_SUPPLIER && newSupplierName.trim()),
@@ -968,51 +956,6 @@ export function FlexibleImportProductsClient() {
                   </label>
                   <label className="block text-sm text-stone-800">
                     <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
-                      Price column contains
-                    </span>
-                    <select
-                      value={config.options.priceMode}
-                      onChange={(event) =>
-                        updateOptions({
-                          priceMode: event.target.value as
-                            | "selling"
-                            | "cost",
-                        })
-                      }
-                      className={`${inputClass} mt-1`}
-                    >
-                      <option value="selling">Selling price</option>
-                      <option value="cost">Supplier cost</option>
-                    </select>
-                  </label>
-                  {config.options.priceMode === "cost" ? (
-                    <label className="block text-sm text-stone-800">
-                      <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
-                        Cost multiplier (required)
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={config.options.costMultiplier}
-                        onChange={(event) =>
-                          updateOptions({
-                            costMultiplier: event.target.value,
-                          })
-                        }
-                        placeholder="1.65"
-                        aria-label="Cost multiplier"
-                        aria-invalid={!pricingValid}
-                        className={`${inputClass} mt-1`}
-                      />
-                      {!pricingValid && multiplierResult && !multiplierResult.ok ? (
-                        <span role="alert" className="mt-1 block text-xs text-red-700">
-                          {multiplierResult.reason}
-                        </span>
-                      ) : null}
-                    </label>
-                  ) : null}
-                  <label className="block text-sm text-stone-800">
-                    <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
                       Price unit
                     </span>
                     <select
@@ -1245,16 +1188,7 @@ export function FlexibleImportProductsClient() {
                             {sample.sku || "(no SKU)"}
                           </p>
                           <p className="mt-1 text-sm text-stone-700">
-                            {sample.costCents !== null &&
-                            sample.multiplier !== null
-                              ? `Cost ${formatCents(
-                                  sample.costCents,
-                                )} · Multiplier ${
-                                  sample.multiplier
-                                } · Selling price ${formatCents(
-                                  sample.priceCents,
-                                )}`
-                              : formatCents(sample.priceCents)}
+                            {formatCents(sample.priceCents)}
                             {sample.categorySlug
                               ? ` · ${
                                   categoryBySlug.get(

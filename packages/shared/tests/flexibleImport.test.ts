@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_COFFEE_END,
   allCapsDefault,
-  costToSellingCents,
   detectFlexibleMapping,
   dimensionToInches,
   headerFingerprint,
-  parseCostMultiplier,
   priceToCents,
   readableName,
   resolveCategorySlug,
@@ -167,41 +165,52 @@ describe("flexible import conversion rules", () => {
     expect(splitImageCell("http://a.test/1.jpg")).toEqual([]);
   });
 
-  it("parses cost multipliers and rounds selling prices to integer cents", () => {
-    expect(parseCostMultiplier("1.65")).toMatchObject({
-      ok: true,
-      value: "1.65",
-      scaled: 165,
-      scale: 100,
-    });
-    expect(parseCostMultiplier("")).toMatchObject({ ok: false });
-    expect(parseCostMultiplier("0")).toMatchObject({ ok: false });
-    expect(parseCostMultiplier("1.23456")).toMatchObject({ ok: false });
-    expect(parseCostMultiplier("1200")).toMatchObject({ ok: false });
-    expect(costToSellingCents(1234, "1.65")).toEqual({
-      ok: true,
-      cents: 2036,
-    });
-    expect(costToSellingCents(1001, "1.65")).toEqual({
-      ok: true,
-      cents: 1652,
-    });
-    expect(costToSellingCents(1, "1.5")).toEqual({
-      ok: true,
-      cents: 2,
-    });
-    expect(costToSellingCents(10000, "1.005")).toEqual({
-      ok: true,
-      cents: 10050,
-    });
-    expect(costToSellingCents(100, "2")).toEqual({
-      ok: true,
-      cents: 200,
-    });
-    expect(costToSellingCents(10000000, "1.65")).toMatchObject({
-      ok: false,
-    });
-    expect(costToSellingCents(100, "")).toMatchObject({ ok: false });
+  it("maps Description to Name when no name column exists", () => {
+    const headers = ["SKU", "Description", "Price"];
+    const samples = [
+      ["SKU-1", "Oak dining chair with a curved back", "100.00"],
+    ];
+    const mapping = detectFlexibleMapping(headers, samples);
+    const byHeader = Object.fromEntries(
+      mapping.map((item) => [item.header, item.target]),
+    );
+
+    expect(byHeader.SKU).toBe("sku");
+    expect(byHeader.Description).toBe("name");
+    expect(byHeader.Price).toBe("price");
+  });
+
+  it("never guesses a date or quantity column as Name", () => {
+    const headers = ["SKU", "Date", "Quantity", "Product"];
+    const samples = [
+      [
+        "SKU-1",
+        "2026-12-30",
+        "10 pcs",
+        "Oak Chair",
+      ],
+    ];
+    const mapping = detectFlexibleMapping(headers, samples);
+    const byHeader = Object.fromEntries(
+      mapping.map((item) => [item.header, item.target]),
+    );
+
+    expect(byHeader.Date).not.toBe("name");
+    expect(byHeader.Quantity).not.toBe("name");
+    expect(byHeader.Product).toBe("name");
+  });
+
+  it("does not use only date or quantity columns as Name", () => {
+    const headers = ["SKU", "Updated", "Qty Available"];
+    const samples = [["SKU-1", "12/30/2026", "5 units"]];
+    const mapping = detectFlexibleMapping(headers, samples);
+    const byHeader = Object.fromEntries(
+      mapping.map((item) => [item.header, item.target]),
+    );
+
+    expect(byHeader.Updated).not.toBe("name");
+    expect(byHeader["Qty Available"]).not.toBe("name");
+    expect(mapping.some((item) => item.target === "name")).toBe(false);
   });
 
   it("suggests converter categories and no-category values", () => {

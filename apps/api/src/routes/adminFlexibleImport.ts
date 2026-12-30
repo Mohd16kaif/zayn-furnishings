@@ -478,9 +478,6 @@ adminFlexibleImportRouter.post(
         buffer: prepared.buffer,
         previewToken,
         supplierId: supplier.id,
-        supplierCostCents: prepared.meta.map(
-          (meta) => meta.costCents,
-        ),
         secret: env.ADMIN_AUTH_SECRET,
         allowHttpImageUrls:
           env.APP_ENV === "development" &&

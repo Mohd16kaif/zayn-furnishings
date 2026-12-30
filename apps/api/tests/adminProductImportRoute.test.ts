@@ -611,10 +611,10 @@ describeWithDatabase("publish price guard on every status path", () => {
 });
 
 describeWithDatabase("admin supplier routes and product filter", () => {
-  it("imports an XLSX flexible file with supplier cost as a draft", async () => {
+  it("imports an XLSX flexible file at its listed price as a draft", async () => {
     const sku = `${PREFIX}-FLEX-XLSX`;
     const buffer = makeXlsxBuffer([
-      ["SKU", "Display Name", "Supplier Cost"],
+      ["SKU", "Display Name", "Price"],
       [sku, "Flexible XLSX Chair", 10],
     ]);
     const form = (fields: Record<string, string> = {}) => {
@@ -646,14 +646,7 @@ describeWithDatabase("admin supplier routes and product filter", () => {
     expect(analyzeResponse.status).toBe(200);
     expect(analysis.format).toBe("xlsx");
 
-    const config = {
-      ...analysis.defaultConfig,
-      options: {
-        ...analysis.defaultConfig.options,
-        priceMode: "cost",
-        costMultiplier: "1.65",
-      },
-    };
+    const config = analysis.defaultConfig;
     const previewResponse = await postForm(
       "/admin/products/import/flexible/preview",
       form({
@@ -664,17 +657,13 @@ describeWithDatabase("admin supplier routes and product filter", () => {
     const preview = (await previewResponse.json()) as {
       preview_token: string;
       sampleProducts: Array<{
-        costCents: number;
-        multiplier: string;
         priceCents: number;
       }>;
     };
 
     expect(previewResponse.status).toBe(200);
     expect(preview.sampleProducts[0]).toMatchObject({
-      costCents: 1000,
-      multiplier: "1.65",
-      priceCents: 1650,
+      priceCents: 1000,
     });
 
     const applyResponse = await postForm(
@@ -703,8 +692,8 @@ describeWithDatabase("admin supplier routes and product filter", () => {
       name: "Flexible XLSX Chair",
       status: "draft",
       supplierId,
-      priceCents: 1650,
-      supplierCostCents: 1000,
+      priceCents: 1000,
+      supplierCostCents: null,
     });
   });
 

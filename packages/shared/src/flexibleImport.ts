@@ -57,13 +57,9 @@ export type FlexibleColumnSuggestion = {
   reason: string;
 };
 
-export type FlexiblePriceMode = "selling" | "cost";
-
 export type FlexibleImportOptions = {
   convertAllCaps: boolean;
   priceUnit: "dollars" | "cents";
-  priceMode: FlexiblePriceMode;
-  costMultiplier: string;
   dimensionUnit: "inches" | "centimeters";
   includePieces: boolean;
   useNameAsSku: boolean;
@@ -88,98 +84,10 @@ export const AUTO_COFFEE_END_LABEL =
 export const DEFAULT_FLEXIBLE_OPTIONS: FlexibleImportOptions = {
   convertAllCaps: false,
   priceUnit: "dollars",
-  priceMode: "selling",
-  costMultiplier: "",
   dimensionUnit: "inches",
   includePieces: false,
   useNameAsSku: false,
 };
-
-export const MAX_FLEXIBLE_PRICE_CENTS = 100000 * 100;
-export const MAX_COST_MULTIPLIER = 1000;
-const MAX_COST_MULTIPLIER_DECIMALS = 4;
-
-export function parseCostMultiplier(
-  value: string,
-):
-  | { ok: true; value: string; scaled: number; scale: number }
-  | { ok: false; reason: string } {
-  const trimmed = value.trim();
-
-  if (!trimmed) {
-    return {
-      ok: false,
-      reason:
-        "Enter a multiplier greater than 0 for supplier cost, for example 1.65.",
-    };
-  }
-
-  const match = new RegExp(
-    `^(\\d+)(?:\\.(\\d{1,${MAX_COST_MULTIPLIER_DECIMALS}}))?$`,
-  ).exec(trimmed);
-
-  if (!match) {
-    return {
-      ok: false,
-      reason:
-        "Multiplier must be a number greater than 0 with up to 4 decimals, for example 1.65.",
-    };
-  }
-
-  const fraction = match[2] ?? "";
-  const scale = 10 ** fraction.length;
-  const scaled =
-    Number(match[1]) * scale + (fraction ? Number(fraction) : 0);
-
-  if (!Number.isSafeInteger(scaled) || scaled <= 0) {
-    return {
-      ok: false,
-      reason: "Multiplier must be greater than 0.",
-    };
-  }
-
-  if (scaled > MAX_COST_MULTIPLIER * scale) {
-    return {
-      ok: false,
-      reason: `Multiplier must be ${MAX_COST_MULTIPLIER} or less.`,
-    };
-  }
-
-  return { ok: true, value: trimmed, scaled, scale };
-}
-
-export function costToSellingCents(
-  costCents: number,
-  multiplier: string,
-): { ok: true; cents: number } | { ok: false; reason: string } {
-  if (!Number.isSafeInteger(costCents) || costCents < 0) {
-    return { ok: false, reason: "Cost must be zero or more." };
-  }
-
-  const parsed = parseCostMultiplier(multiplier);
-
-  if (!parsed.ok) {
-    return parsed;
-  }
-
-  const product = costCents * parsed.scaled;
-  const cents = Math.floor(
-    (product + parsed.scale / 2) / parsed.scale,
-  );
-
-  if (!Number.isSafeInteger(cents)) {
-    return { ok: false, reason: "Selling price is too large." };
-  }
-
-  if (cents > MAX_FLEXIBLE_PRICE_CENTS) {
-    return {
-      ok: false,
-      reason: "Selling price must be $100,000.00 or less.",
-    };
-  }
-
-  return { ok: true, cents };
-}
 
 const KEEP_UPPERCASE = new Set([
   "TV",
@@ -414,6 +322,45 @@ function looksLikePrice(value: string): boolean {
   ) || /^\$?\s*-?\d+(?:\.\d{1,2})?$/.test(trimmed);
 }
 
+function isDateOrQuantityHeader(header: string): boolean {
+  const normalized = normalizeHeader(header);
+
+  return (
+    normalized.includes("date") ||
+    normalized.includes("timestamp") ||
+    normalized.includes("quantity") ||
+    normalized.includes("qty")
+  );
+}
+
+function looksLikeDate(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  return (
+    /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T\s].*)?$/.test(trimmed) ||
+    /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(trimmed) ||
+    /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4}$/i.test(
+      trimmed,
+    )
+  );
+}
+
+function looksLikeQuantity(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  return /^-?\d+(?:\.\d+)?\s*(?:pcs|pc|units?|items?|pieces?|boxes?|sets?)$/i.test(
+    trimmed,
+  );
+}
+
 function looksLikeText(value: string): boolean {
   const trimmed = value.trim();
 
@@ -509,19 +456,39 @@ export function detectFlexibleMapping(
   const hasSku = base.some((item) => item.target === "sku");
 
   if (!hasName) {
-    const candidate = base.find(
+    const descriptionColumn = base.find(
       (item) =>
-        item.target === "ignore" &&
-        samples
-          .map((row) => row[item.index] ?? "")
-          .filter(Boolean)
-          .some((value) => value.trim().length > 2 && !looksLikePrice(value)),
+        item.target === "description" &&
+        normalizeHeader(item.header) === "description",
     );
 
-    if (candidate) {
-      candidate.target = "name";
-      candidate.confidence = "guess";
-      candidate.reason = "Short text could be the product name";
+    if (descriptionColumn) {
+      descriptionColumn.target = "name";
+      descriptionColumn.confidence = "guess";
+      descriptionColumn.reason =
+        "No name column; using Description as the product name";
+    } else {
+      const candidate = base.find(
+        (item) =>
+          item.target === "ignore" &&
+          !isDateOrQuantityHeader(item.header) &&
+          samples
+            .map((row) => row[item.index] ?? "")
+            .filter(Boolean)
+            .some(
+              (value) =>
+                value.trim().length > 2 &&
+                !looksLikePrice(value) &&
+                !looksLikeDate(value) &&
+                !looksLikeQuantity(value),
+            ),
+      );
+
+      if (candidate) {
+        candidate.target = "name";
+        candidate.confidence = "guess";
+        candidate.reason = "Short text could be the product name";
+      }
     }
   }
 

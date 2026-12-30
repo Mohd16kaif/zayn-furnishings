@@ -305,9 +305,9 @@ describe("flexible TSV, XLSX and PDF files", () => {
     });
   });
 
-  it("reads a small XLSX fixture and computes cost-based prices", async () => {
+  it("reads a small XLSX fixture and imports the price as-is", async () => {
     const xlsx = makeXlsxBuffer([
-      ["SKU", "Display Name", "Supplier Cost", "Category"],
+      ["SKU", "Display Name", "Price", "Category"],
       ["XL-1", "Oak XLSX Chair", 10, "Beds"],
       ["XL-2", "Oak XLSX Table", 12.34, "Beds"],
     ]);
@@ -322,20 +322,19 @@ describe("flexible TSV, XLSX and PDF files", () => {
     expect(analysis.headers).toEqual([
       "SKU",
       "Display Name",
-      "Supplier Cost",
+      "Price",
       "Category",
     ]);
     expect(
-      analysis.suggestions.find(
-        (item) => item.header === "Supplier Cost",
-      )?.target,
+      analysis.suggestions.find((item) => item.header === "Price")
+        ?.target,
     ).toBe("price");
 
     const config = {
       ...analysis.defaultConfig,
       options: {
         ...analysis.defaultConfig.options,
-        priceMode: "cost" as const,
+        priceMode: "cost",
         costMultiplier: "1.65",
       },
     };
@@ -347,24 +346,19 @@ describe("flexible TSV, XLSX and PDF files", () => {
     );
 
     expect(preview.totals.create).toBe(2);
-    expect(preview.priceMode).toBe("cost");
-    expect(preview.costMultiplier).toBe("1.65");
+    expect(preview).not.toHaveProperty("priceMode");
+    expect(preview).not.toHaveProperty("costMultiplier");
     expect(preview.rows.map((row) => row.values?.priceCents)).toEqual([
-      1650, 2036,
+      1000, 1234,
     ]);
     expect(preview.sampleProducts[0]).toMatchObject({
       sku: "XL-1",
       name: "Oak XLSX Chair",
-      costCents: 1000,
-      multiplier: "1.65",
-      priceCents: 1650,
+      priceCents: 1000,
       categorySlug: "beds",
     });
-    expect(preview.sampleProducts[1]).toMatchObject({
-      costCents: 1234,
-      multiplier: "1.65",
-      priceCents: 2036,
-    });
+    expect(preview.sampleProducts[0]).not.toHaveProperty("costCents");
+    expect(preview.sampleProducts[0]).not.toHaveProperty("multiplier");
   });
 
   it("reads a small text-based PDF table fixture", async () => {
@@ -433,28 +427,6 @@ describe("flexible TSV, XLSX and PDF files", () => {
     ).rejects.toThrow(/at most 5000/i);
   });
 
-  it("requires a multiplier when the price column holds supplier cost", async () => {
-    const buffer = csv([
-      "SKU,Display Name,Supplier Cost",
-      "COST-1,Cost Chair,10.00",
-    ]);
-    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
-    const config = {
-      ...analysis.defaultConfig,
-      options: {
-        ...analysis.defaultConfig.options,
-        priceMode: "cost" as const,
-        costMultiplier: "",
-      },
-    };
-
-    await expect(
-      previewFlexibleCsv(fakeExecutor(), buffer, config),
-    ).rejects.toThrow(/multiplier/i);
-    expect(() =>
-      analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS, config),
-    ).toThrow(/multiplier/i);
-  });
 });
 
 describe("standard fixed-format import remains unchanged", () => {
