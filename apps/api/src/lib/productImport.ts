@@ -745,6 +745,7 @@ export async function applyProductImport(
     previewToken: string;
     secret: string;
     supplierId: string;
+    supplierCostCents?: ReadonlyArray<number | null>;
     allowHttpImageUrls?: boolean;
     maxBytes?: number;
     maxRows?: number;
@@ -789,9 +790,12 @@ export async function applyProductImport(
       throw new ProductImportRowError(errorRows);
     }
 
-    const createRows = preview.rows.filter(
-      (row) => row.status === "create" && row.values,
-    );
+    const createRows = preview.rows
+      .map((row, index) => ({
+        row,
+        supplierCostCents: options.supplierCostCents?.[index] ?? null,
+      }))
+      .filter(({ row }) => row.status === "create" && row.values);
     const createdProducts: Array<{
       id: string;
       name: string;
@@ -809,7 +813,8 @@ export async function applyProductImport(
         chunkStart + APPLY_CHUNK_SIZE,
       );
 
-      for (const row of chunk) {
+      for (const entry of chunk) {
+      const row = entry.row;
       const values = row.values!;
       const slug = await uniqueProductSlug(
         tx,
@@ -825,6 +830,7 @@ export async function applyProductImport(
             values.keyFeatures.length > 0 ? values.keyFeatures : null,
           priceCents: values.priceCents,
           salePriceCents: null,
+          supplierCostCents: entry.supplierCostCents,
           sku: values.sku,
           supplierId: options.supplierId,
           stockQty: 0,
@@ -864,6 +870,7 @@ export async function applyProductImport(
             "description",
             "key_features",
             "price_cents",
+            "supplier_cost_cents",
             "sku",
             "supplier_id",
             "stock_qty",
@@ -901,7 +908,7 @@ export async function applyProductImport(
         error_count: preview.totals.error,
         first_50_skus: createRows
           .slice(0, 50)
-          .map((row) => row.sku),
+          .map(({ row }) => row.sku),
         file_hash: fileHash,
         supplier_id: options.supplierId,
       },
@@ -912,7 +919,7 @@ export async function applyProductImport(
       skipped: preview.totals.skip_existing_sku,
       errors: preview.totals.error,
       pendingImages: createRows.filter(
-        (row) => (row.values?.imageUrls.length ?? 0) > 0,
+        ({ row }) => (row.values?.imageUrls.length ?? 0) > 0,
       ).length,
       rows: preview.rows,
       warnings: preview.warnings,

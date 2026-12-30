@@ -63,9 +63,11 @@ vi.mock("../src/middleware/requireAdmin", () => ({
 import { env } from "../src/config/env";
 import { connection, db } from "../src/db/client";
 import { adminUsers, auditLog, products, suppliers } from "../src/db/schema";
+import { adminFlexibleImportRouter } from "../src/routes/adminFlexibleImport";
 import { adminProductImportRouter } from "../src/routes/adminProductImport";
 import { adminProductsRouter } from "../src/routes/adminProducts";
 import { adminSuppliersRouter } from "../src/routes/adminSuppliers";
+import { makeXlsxBuffer } from "./helpers/flexibleFixtures";
 import { PRODUCT_IMPORT_PREVIEW_TTL_MS, signProductImportPreview } from "../src/lib/productImportToken";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -194,6 +196,7 @@ beforeEach(async () => {
   app.use(express.json());
   app.use("/admin", adminSuppliersRouter);
   app.use("/admin", adminProductImportRouter);
+  app.use("/admin", adminFlexibleImportRouter);
   app.use("/admin", adminProductsRouter);
 
   server = app.listen(0, "127.0.0.1");
@@ -608,6 +611,103 @@ describeWithDatabase("publish price guard on every status path", () => {
 });
 
 describeWithDatabase("admin supplier routes and product filter", () => {
+  it("imports an XLSX flexible file with supplier cost as a draft", async () => {
+    const sku = `${PREFIX}-FLEX-XLSX`;
+    const buffer = makeXlsxBuffer([
+      ["SKU", "Display Name", "Supplier Cost"],
+      [sku, "Flexible XLSX Chair", 10],
+    ]);
+    const form = (fields: Record<string, string> = {}) => {
+      const body = new FormData();
+
+      body.append(
+        "file",
+        new Blob([buffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        "supplier.xlsx",
+      );
+      Object.entries(fields).forEach(([key, value]) => {
+        body.append(key, value);
+      });
+      return body;
+    };
+    const analyzeResponse = await postForm(
+      "/admin/products/import/flexible/analyze",
+      form(),
+    );
+    const analysis = (await analyzeResponse.json()) as {
+      format: string;
+      defaultConfig: Record<string, unknown> & {
+        options: Record<string, unknown>;
+      };
+    };
+
+    expect(analyzeResponse.status).toBe(200);
+    expect(analysis.format).toBe("xlsx");
+
+    const config = {
+      ...analysis.defaultConfig,
+      options: {
+        ...analysis.defaultConfig.options,
+        priceMode: "cost",
+        costMultiplier: "1.65",
+      },
+    };
+    const previewResponse = await postForm(
+      "/admin/products/import/flexible/preview",
+      form({
+        config: JSON.stringify(config),
+        supplier_id: supplierId,
+      }),
+    );
+    const preview = (await previewResponse.json()) as {
+      preview_token: string;
+      sampleProducts: Array<{
+        costCents: number;
+        multiplier: string;
+        priceCents: number;
+      }>;
+    };
+
+    expect(previewResponse.status).toBe(200);
+    expect(preview.sampleProducts[0]).toMatchObject({
+      costCents: 1000,
+      multiplier: "1.65",
+      priceCents: 1650,
+    });
+
+    const applyResponse = await postForm(
+      "/admin/products/import/flexible/apply",
+      form({
+        config: JSON.stringify(config),
+        preview_token: preview.preview_token,
+        supplier_id: supplierId,
+      }),
+    );
+    const applied = (await applyResponse.json()) as {
+      created: number;
+      errors: number;
+    };
+
+    expect(applyResponse.status).toBe(200);
+    expect(applied).toMatchObject({ created: 1, errors: 0 });
+
+    const [created] = await db!
+      .select()
+      .from(products)
+      .where(eq(products.sku, sku));
+
+    expect(created).toMatchObject({
+      sku,
+      name: "Flexible XLSX Chair",
+      status: "draft",
+      supplierId,
+      priceCents: 1650,
+      supplierCostCents: 1000,
+    });
+  });
+
   it("lists suppliers and creates a new supplier name once", async () => {
     const listResponse = await fetch(`${baseUrl}/admin/suppliers`, {
       headers: headers(),

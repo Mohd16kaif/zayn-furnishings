@@ -6,3 +6,6 @@ allowBuilds:
   esbuild: true
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - read-excel-file@9.3.34

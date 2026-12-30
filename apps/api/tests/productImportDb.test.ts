@@ -20,6 +20,10 @@ import {
   suppliers,
 } from "../src/db/schema";
 import {
+  analyzeFlexibleCsv,
+  previewFlexibleCsv,
+} from "../src/lib/flexibleProductImport";
+import {
   applyProductImport,
   previewProductImport,
   productImportFileHash,
@@ -348,6 +352,63 @@ describeWithDatabase("product import preview and apply", () => {
       .where(eq(productImages.productId, created.id));
 
     expect(Number(imageCount[0]?.value ?? 0)).toBe(0);
+  });
+
+  it("stores supplier cost, computes selling price and keeps products as drafts", async () => {
+    const label = uniqueLabel();
+    const sku = `IMP-${label}-COST`;
+    const buffer = csv(
+      `SKU,Display Name,Supplier Cost\n${sku},Cost Chair,10.00\n`,
+    );
+    const analysis = analyzeFlexibleCsv(buffer, []);
+    const config = {
+      ...analysis.defaultConfig,
+      options: {
+        ...analysis.defaultConfig.options,
+        priceMode: "cost" as const,
+        costMultiplier: "1.65",
+      },
+    };
+    const { preview, prepared } = await previewFlexibleCsv(
+      database,
+      buffer,
+      config,
+    );
+
+    expect(preview.sampleProducts[0]).toMatchObject({
+      sku,
+      costCents: 1000,
+      multiplier: "1.65",
+      priceCents: 1650,
+    });
+
+    const result = await applyProductImport(database, {
+      adminId,
+      buffer: prepared.buffer,
+      previewToken: signProductImportPreview({
+        fileHash: prepared.virtualHash,
+        supplierId,
+        secret: SECRET,
+      }),
+      supplierId,
+      supplierCostCents: prepared.meta.map((meta) => meta.costCents),
+      secret: SECRET,
+    });
+
+    expect(result.created).toBe(1);
+
+    const [created] = await productsWithPrefix(sku);
+
+    expect(created).toMatchObject({
+      sku,
+      name: "Cost Chair",
+      status: "draft",
+      supplierId,
+      priceCents: 1650,
+      supplierCostCents: 1000,
+      stockQty: 0,
+      madeToOrder: true,
+    });
   });
 
   it("stores formula-looking cells as plain text", async () => {

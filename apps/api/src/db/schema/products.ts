@@ -25,6 +25,7 @@ export const products = pgTable(
     keyFeatures: text("key_features").array(),
     priceCents: integer("price_cents").notNull(),
     salePriceCents: integer("sale_price_cents"),
+    supplierCostCents: integer("supplier_cost_cents"),
     sku: text("sku").unique(),
     supplierId: uuid("supplier_id").references(() => suppliers.id, {
       onDelete: "set null",
@@ -60,6 +61,10 @@ export const products = pgTable(
     check(
       "products_sale_price_less_than_price",
       sql`${table.salePriceCents} is null or ${table.salePriceCents} < ${table.priceCents}`,
+    ),
+    check(
+      "products_supplier_cost_cents_non_negative",
+      sql`${table.supplierCostCents} is null or ${table.supplierCostCents} >= 0`,
     ),
     index("products_category_id_idx").on(table.categoryId),
     index("products_supplier_id_idx").on(table.supplierId),

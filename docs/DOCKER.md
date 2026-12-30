@@ -11,7 +11,7 @@ push in these phases. Backup operations are documented in
 - `zayn-web:local`: the Next.js storefront from `apps/web`, built as a Next
   standalone server with `node apps/web/server.js`.
 
-Both images use `node:24-bookworm-slim`, pnpm `12.4.2` through Corepack, and a
+Both images use `node:24-bookworm-slim`, pnpm `12.31.0` through Corepack, and a
 non-root user. The build context is always the repository root.
 
 ## Build

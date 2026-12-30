@@ -3,8 +3,15 @@ import { categories, products } from "../src/db/schema";
 import type { Executor } from "../src/lib/adminCatalog";
 import {
   analyzeFlexibleCsv,
+  analyzeFlexibleFile,
+  decodeFlexibleFile,
   previewFlexibleCsv,
 } from "../src/lib/flexibleProductImport";
+import {
+  makeScannedPdfBuffer,
+  makeTextPdfTable,
+  makeXlsxBuffer,
+} from "./helpers/flexibleFixtures";
 import {
   parseProductImportCsv,
   previewProductImport,
@@ -265,6 +272,188 @@ describe("flexible preview validation", () => {
     expect(preview.rowsWithoutPrice).toBe(1);
     expect(preview.rowsWithoutImage).toBe(1);
     expect(preview.rowsWithoutCategory).toBe(1);
+  });
+});
+
+describe("flexible TSV, XLSX and PDF files", () => {
+  it("accepts a TSV file through the same mapping and preview", async () => {
+    const buffer = Buffer.from(
+      "SKU\tDisplay Name\tPrice\r\nTSV-1\tTab Chair\t20.00\r\n",
+      "utf8",
+    );
+    const analysis = await analyzeFlexibleFile(
+      buffer,
+      "supplier.tsv",
+      CATEGORY_OPTIONS,
+    );
+
+    expect(analysis.format).toBe("tsv");
+    expect(analysis.delimiter).toBe("\t");
+    expect(analysis.rowCount).toBe(1);
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+      { filename: "supplier.tsv" },
+    );
+
+    expect(preview.rows[0].values).toMatchObject({
+      sku: "TSV-1",
+      name: "Tab Chair",
+      priceCents: 2000,
+    });
+  });
+
+  it("reads a small XLSX fixture and computes cost-based prices", async () => {
+    const xlsx = makeXlsxBuffer([
+      ["SKU", "Display Name", "Supplier Cost", "Category"],
+      ["XL-1", "Oak XLSX Chair", 10, "Beds"],
+      ["XL-2", "Oak XLSX Table", 12.34, "Beds"],
+    ]);
+    const analysis = await analyzeFlexibleFile(
+      xlsx,
+      "supplier.xlsx",
+      CATEGORY_OPTIONS,
+    );
+
+    expect(analysis.format).toBe("xlsx");
+    expect(analysis.rowCount).toBe(2);
+    expect(analysis.headers).toEqual([
+      "SKU",
+      "Display Name",
+      "Supplier Cost",
+      "Category",
+    ]);
+    expect(
+      analysis.suggestions.find(
+        (item) => item.header === "Supplier Cost",
+      )?.target,
+    ).toBe("price");
+
+    const config = {
+      ...analysis.defaultConfig,
+      options: {
+        ...analysis.defaultConfig.options,
+        priceMode: "cost" as const,
+        costMultiplier: "1.65",
+      },
+    };
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      xlsx,
+      config,
+      { filename: "supplier.xlsx" },
+    );
+
+    expect(preview.totals.create).toBe(2);
+    expect(preview.priceMode).toBe("cost");
+    expect(preview.costMultiplier).toBe("1.65");
+    expect(preview.rows.map((row) => row.values?.priceCents)).toEqual([
+      1650, 2036,
+    ]);
+    expect(preview.sampleProducts[0]).toMatchObject({
+      sku: "XL-1",
+      name: "Oak XLSX Chair",
+      costCents: 1000,
+      multiplier: "1.65",
+      priceCents: 1650,
+      categorySlug: "beds",
+    });
+    expect(preview.sampleProducts[1]).toMatchObject({
+      costCents: 1234,
+      multiplier: "1.65",
+      priceCents: 2036,
+    });
+  });
+
+  it("reads a small text-based PDF table fixture", async () => {
+    const pdf = makeTextPdfTable([
+      ["SKU", "Display Name", "Price", "Category"],
+      ["PDF-1", "Pine PDF Chair", "100.00", "Beds"],
+      ["PDF-2", "Pine PDF Table", "64.25", "Beds"],
+    ]);
+    const analysis = await analyzeFlexibleFile(
+      pdf,
+      "supplier.pdf",
+      CATEGORY_OPTIONS,
+    );
+
+    expect(analysis.format).toBe("pdf");
+    expect(analysis.rowCount).toBe(2);
+    expect(analysis.headers).toEqual([
+      "SKU",
+      "Display Name",
+      "Price",
+      "Category",
+    ]);
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      pdf,
+      analysis.defaultConfig,
+      { filename: "supplier.pdf" },
+    );
+
+    expect(preview.totals.create).toBe(2);
+    expect(preview.rows[0].values).toMatchObject({
+      sku: "PDF-1",
+      name: "Pine PDF Chair",
+      priceCents: 10000,
+      categorySlug: "beds",
+    });
+    expect(preview.rows[1].values).toMatchObject({
+      sku: "PDF-2",
+      name: "Pine PDF Table",
+      priceCents: 6425,
+    });
+  });
+
+  it("rejects scanned PDFs and unreadable PDF or XLSX files clearly", async () => {
+    await expect(
+      decodeFlexibleFile(makeScannedPdfBuffer(), "scan.pdf"),
+    ).rejects.toThrow(/no readable text|scanned/i);
+    await expect(
+      decodeFlexibleFile(Buffer.from("%PDF-1.4 broken"), "broken.pdf"),
+    ).rejects.toThrow(/could not be read/i);
+    await expect(
+      decodeFlexibleFile(Buffer.from("not a zip"), "broken.xlsx"),
+    ).rejects.toThrow(/could not be read/i);
+  });
+
+  it("keeps the 5000-row limit for XLSX files", async () => {
+    const rows: Array<Array<string>> = [["SKU", "Display Name"]];
+
+    for (let index = 0; index < 5001; index += 1) {
+      rows.push([`ROW-${index}`, `Product ${index}`]);
+    }
+
+    await expect(
+      decodeFlexibleFile(makeXlsxBuffer(rows), "too-many.xlsx"),
+    ).rejects.toThrow(/at most 5000/i);
+  });
+
+  it("requires a multiplier when the price column holds supplier cost", async () => {
+    const buffer = csv([
+      "SKU,Display Name,Supplier Cost",
+      "COST-1,Cost Chair,10.00",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const config = {
+      ...analysis.defaultConfig,
+      options: {
+        ...analysis.defaultConfig.options,
+        priceMode: "cost" as const,
+        costMultiplier: "",
+      },
+    };
+
+    await expect(
+      previewFlexibleCsv(fakeExecutor(), buffer, config),
+    ).rejects.toThrow(/multiplier/i);
+    expect(() =>
+      analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS, config),
+    ).toThrow(/multiplier/i);
   });
 });
 

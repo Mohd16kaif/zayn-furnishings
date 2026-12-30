@@ -10,8 +10,8 @@ import {
   productImportProfiles,
 } from "../db/schema";
 import {
-  analyzeFlexibleCsv,
-  prepareFlexibleImport,
+  analyzeFlexibleFile,
+  prepareFlexibleFile,
   previewFlexibleCsv,
   remapPreviewRows,
   type FlexibleCategoryOption,
@@ -64,13 +64,13 @@ function flexibleUploadMiddleware(
     if (error instanceof multer.MulterError) {
       if (error.code === "LIMIT_FILE_SIZE") {
         res.status(413).json({
-          error: "The CSV must be 20 MB or smaller.",
+          error: "The file must be 20 MB or smaller.",
         });
         return;
       }
 
       res.status(400).json({
-        error: "Upload one CSV file and its mapping.",
+        error: "Upload one CSV, TSV, XLSX or PDF file and its mapping.",
       });
       return;
     }
@@ -306,7 +306,8 @@ adminFlexibleImportRouter.post(
 
     if (!file) {
       res.status(400).json({
-        error: 'Choose a CSV file using the "file" field.',
+        error:
+          'Choose a CSV, TSV, XLSX or PDF file using the "file" field.',
       });
       return;
     }
@@ -314,8 +315,9 @@ adminFlexibleImportRouter.post(
     try {
       const configInput = parseJson(uploadedText(req, "config"));
       const options = await categoryOptions();
-      const analysis = analyzeFlexibleCsv(
+      const analysis = await analyzeFlexibleFile(
         file.buffer,
+        file.originalname,
         options,
         configInput,
       );
@@ -372,7 +374,7 @@ adminFlexibleImportRouter.post(
             : null,
       });
     } catch (error) {
-      sendError(res, error, "Failed to analyze the CSV");
+      sendError(res, error, "Failed to analyze the file");
     }
   },
 );
@@ -391,7 +393,8 @@ adminFlexibleImportRouter.post(
 
     if (!file) {
       res.status(400).json({
-        error: 'Choose a CSV file using the "file" field.',
+        error:
+          'Choose a CSV, TSV, XLSX or PDF file using the "file" field.',
       });
       return;
     }
@@ -407,6 +410,7 @@ adminFlexibleImportRouter.post(
         file.buffer,
         config,
         {
+          filename: file.originalname,
           allowHttpImageUrls:
             env.APP_ENV === "development" &&
             env.IMAGE_DOWNLOAD_ALLOW_LOCAL_HTTP,
@@ -445,7 +449,8 @@ adminFlexibleImportRouter.post(
 
     if (!file) {
       res.status(400).json({
-        error: 'Choose a CSV file using the "file" field.',
+        error:
+          'Choose a CSV, TSV, XLSX or PDF file using the "file" field.',
       });
       return;
     }
@@ -463,12 +468,19 @@ adminFlexibleImportRouter.post(
         uploadedText(req, "supplier_id").trim(),
       );
       const config = parseJson(uploadedText(req, "config"));
-      const prepared = prepareFlexibleImport(file.buffer, config);
+      const prepared = await prepareFlexibleFile(
+        file.buffer,
+        file.originalname,
+        config,
+      );
       const result = await applyProductImport(db, {
         adminId: req.admin!.id,
         buffer: prepared.buffer,
         previewToken,
         supplierId: supplier.id,
+        supplierCostCents: prepared.meta.map(
+          (meta) => meta.costCents,
+        ),
         secret: env.ADMIN_AUTH_SECRET,
         allowHttpImageUrls:
           env.APP_ENV === "development" &&

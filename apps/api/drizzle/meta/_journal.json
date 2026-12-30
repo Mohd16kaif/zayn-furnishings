@@ -176,6 +176,13 @@
       "when": 1798611318567,
       "tag": "0024_mature_pretty_boy",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798634571321,
+      "tag": "0025_supplier_cost",
+      "breakpoints": true
     }
   ]
 }

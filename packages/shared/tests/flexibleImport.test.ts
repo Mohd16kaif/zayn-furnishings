@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_COFFEE_END,
   allCapsDefault,
+  costToSellingCents,
   detectFlexibleMapping,
   dimensionToInches,
   headerFingerprint,
+  parseCostMultiplier,
   priceToCents,
   readableName,
   resolveCategorySlug,
@@ -163,6 +165,43 @@ describe("flexible import conversion rules", () => {
       ),
     ).toEqual(["https://a.test/1.jpg", "https://a.test/2.png"]);
     expect(splitImageCell("http://a.test/1.jpg")).toEqual([]);
+  });
+
+  it("parses cost multipliers and rounds selling prices to integer cents", () => {
+    expect(parseCostMultiplier("1.65")).toMatchObject({
+      ok: true,
+      value: "1.65",
+      scaled: 165,
+      scale: 100,
+    });
+    expect(parseCostMultiplier("")).toMatchObject({ ok: false });
+    expect(parseCostMultiplier("0")).toMatchObject({ ok: false });
+    expect(parseCostMultiplier("1.23456")).toMatchObject({ ok: false });
+    expect(parseCostMultiplier("1200")).toMatchObject({ ok: false });
+    expect(costToSellingCents(1234, "1.65")).toEqual({
+      ok: true,
+      cents: 2036,
+    });
+    expect(costToSellingCents(1001, "1.65")).toEqual({
+      ok: true,
+      cents: 1652,
+    });
+    expect(costToSellingCents(1, "1.5")).toEqual({
+      ok: true,
+      cents: 2,
+    });
+    expect(costToSellingCents(10000, "1.005")).toEqual({
+      ok: true,
+      cents: 10050,
+    });
+    expect(costToSellingCents(100, "2")).toEqual({
+      ok: true,
+      cents: 200,
+    });
+    expect(costToSellingCents(10000000, "1.65")).toMatchObject({
+      ok: false,
+    });
+    expect(costToSellingCents(100, "")).toMatchObject({ ok: false });
   });
 
   it("suggests converter categories and no-category values", () => {

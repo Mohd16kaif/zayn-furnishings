@@ -8,6 +8,7 @@ import {
   FLEXIBLE_IMPORT_MAX_BYTES,
   FLEXIBLE_TARGET_FIELDS,
   FLEXIBLE_TARGET_LABELS,
+  parseCostMultiplier,
   type FlexibleCategorySuggestion,
   type FlexibleColumnSuggestion,
   type FlexibleImportConfig,
@@ -44,6 +45,7 @@ type FlexibleAnalysis = {
   rowCount: number;
   delimiter: "," | ";" | "\t";
   encoding: "utf-8" | "windows-1252";
+  format: "csv" | "tsv" | "xlsx" | "pdf";
   fingerprint: string;
   suggestions: FlexibleColumnSuggestion[];
   defaultOptions: FlexibleImportOptions;
@@ -77,6 +79,8 @@ type FlexiblePreview = {
   supplier_name: string;
   file_hash: string;
   virtual_file_hash: string;
+  priceMode: "selling" | "cost";
+  costMultiplier: string | null;
   rowsWithoutPrice: number;
   rowsWithoutImage: number;
   rowsWithoutCategory: number;
@@ -85,6 +89,8 @@ type FlexiblePreview = {
     sku: string;
     name: string;
     priceCents: number;
+    costCents: number | null;
+    multiplier: string | null;
     categorySlug: string | null;
     imageUrls: number;
     status: string;
@@ -100,6 +106,7 @@ type FlexibleApplyResult = AdminProductImportResult & {
 };
 
 const NEW_SUPPLIER = "__new__";
+const ACCEPTED_EXTENSIONS = [".csv", ".tsv", ".xlsx", ".pdf"];
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -113,7 +120,7 @@ const CONFIDENCE_CLASS: Record<string, string> = {
 function errorMessage(error: unknown, fallback: string): string {
   if (error instanceof AdminApiError) {
     if (error.status === 413) {
-      return "The CSV must be 20 MB or smaller.";
+      return "The file must be 20 MB or smaller.";
     }
 
     return error.message;
@@ -242,7 +249,15 @@ export function FlexibleImportProductsClient() {
   const hasName = Object.values(mapping).includes("name");
   const hasSku = Object.values(mapping).includes("sku");
   const hasCategory = Object.values(mapping).includes("category");
-  const canContinue = hasName && (hasSku || config?.options.useNameAsSku);
+  const multiplierResult =
+    config?.options.priceMode === "cost"
+      ? parseCostMultiplier(config.options.costMultiplier)
+      : null;
+  const pricingValid = !multiplierResult || multiplierResult.ok;
+  const canContinue =
+    hasName &&
+    (hasSku || config?.options.useNameAsSku) &&
+    pricingValid;
   const hasSupplierChoice = Boolean(
     (supplierId && supplierId !== NEW_SUPPLIER) ||
       (supplierId === NEW_SUPPLIER && newSupplierName.trim()),
@@ -302,23 +317,29 @@ export function FlexibleImportProductsClient() {
     setNewHeaders([]);
     setFileError("");
 
-    if (!next.name.toLowerCase().endsWith(".csv")) {
+    const lowerName = next.name.toLowerCase();
+
+    if (
+      !ACCEPTED_EXTENSIONS.some((extension) =>
+        lowerName.endsWith(extension),
+      )
+    ) {
       setFile(null);
       setFileError(
-        "Choose a CSV file. If the upload is an Excel file, save it as CSV first.",
+        "Choose a CSV, TSV, XLSX or text-based PDF file.",
       );
       return;
     }
 
     if (next.size === 0) {
       setFile(null);
-      setFileError("The CSV file is empty.");
+      setFileError("The file is empty.");
       return;
     }
 
     if (next.size > FLEXIBLE_IMPORT_MAX_BYTES) {
       setFile(null);
-      setFileError("The CSV must be 20 MB or smaller.");
+      setFileError("The file must be 20 MB or smaller.");
       return;
     }
 
@@ -374,7 +395,7 @@ export function FlexibleImportProductsClient() {
       }
     } catch (analyzeError) {
       setError(
-        errorMessage(analyzeError, "Could not read the CSV file."),
+        errorMessage(analyzeError, "Could not read the file."),
       );
     } finally {
       setStatus("idle");
@@ -646,13 +667,12 @@ export function FlexibleImportProductsClient() {
             Catalog
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-            Import supplier CSV
+            Import supplier file
           </h1>
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            Upload any supplier CSV up to {formatBytes(FLEXIBLE_IMPORT_MAX_BYTES)} and
-            5,000 rows. UTF-8 and Windows-1252 text are read as CSV with
-            comma, semicolon or tab separators. Excel files must be saved as
-            CSV first.
+            Upload any supplier file up to {formatBytes(FLEXIBLE_IMPORT_MAX_BYTES)} and
+            5,000 rows. CSV and TSV text, XLSX workbooks and text-based PDF
+            tables are read. Scanned PDFs are not supported.
           </p>
         </div>
         <Link
@@ -665,7 +685,7 @@ export function FlexibleImportProductsClient() {
 
       <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
         <h2 className="text-lg font-semibold text-stone-900">
-          1. Choose a supplier CSV
+          1. Choose a supplier file
         </h2>
         <div className="mt-3 max-w-md">
           <label
@@ -724,12 +744,12 @@ export function FlexibleImportProductsClient() {
             disabled={status !== "idle" && status !== "analyzing"}
             className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Choose CSV file
+            Choose file
           </button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.tsv,.xlsx,.pdf,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"
             className="sr-only"
             onChange={(event) => {
               const next = event.target.files?.[0];
@@ -754,7 +774,7 @@ export function FlexibleImportProductsClient() {
         ) : null}
         {status === "analyzing" ? (
           <p className="mt-3 text-sm text-stone-600" role="status">
-            Reading the CSV and suggesting a mapping...
+            Reading the file and suggesting a mapping...
           </p>
         ) : null}
       </section>
@@ -775,13 +795,19 @@ export function FlexibleImportProductsClient() {
                 </h2>
                 <p className="mt-1 break-words text-sm text-stone-600">
                   {analysis.rowCount} rows, {analysis.headers.length}{" "}
-                  columns, {analysis.encoding.toUpperCase()},{" "}
-                  {analysis.delimiter === "\t"
-                    ? "tab"
-                    : analysis.delimiter === ";"
-                      ? "semicolon"
-                      : "comma"}{" "}
-                  separated.
+                  columns,{" "}
+                  {analysis.format === "xlsx"
+                    ? "Excel workbook"
+                    : analysis.format === "pdf"
+                      ? "PDF table"
+                      : `${analysis.encoding.toUpperCase()}, ${
+                          analysis.delimiter === "\t"
+                            ? "tab"
+                            : analysis.delimiter === ";"
+                              ? "semicolon"
+                              : "comma"
+                        } separated`}
+                  .
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -940,6 +966,51 @@ export function FlexibleImportProductsClient() {
                         : " (not available in this file)"}
                     </span>
                   </label>
+                  <label className="block text-sm text-stone-800">
+                    <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                      Price column contains
+                    </span>
+                    <select
+                      value={config.options.priceMode}
+                      onChange={(event) =>
+                        updateOptions({
+                          priceMode: event.target.value as
+                            | "selling"
+                            | "cost",
+                        })
+                      }
+                      className={`${inputClass} mt-1`}
+                    >
+                      <option value="selling">Selling price</option>
+                      <option value="cost">Supplier cost</option>
+                    </select>
+                  </label>
+                  {config.options.priceMode === "cost" ? (
+                    <label className="block text-sm text-stone-800">
+                      <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
+                        Cost multiplier (required)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={config.options.costMultiplier}
+                        onChange={(event) =>
+                          updateOptions({
+                            costMultiplier: event.target.value,
+                          })
+                        }
+                        placeholder="1.65"
+                        aria-label="Cost multiplier"
+                        aria-invalid={!pricingValid}
+                        className={`${inputClass} mt-1`}
+                      />
+                      {!pricingValid && multiplierResult && !multiplierResult.ok ? (
+                        <span role="alert" className="mt-1 block text-xs text-red-700">
+                          {multiplierResult.reason}
+                        </span>
+                      ) : null}
+                    </label>
+                  ) : null}
                   <label className="block text-sm text-stone-800">
                     <span className="text-xs font-medium uppercase tracking-wide text-stone-500">
                       Price unit
@@ -1174,7 +1245,16 @@ export function FlexibleImportProductsClient() {
                             {sample.sku || "(no SKU)"}
                           </p>
                           <p className="mt-1 text-sm text-stone-700">
-                            {formatCents(sample.priceCents)}
+                            {sample.costCents !== null &&
+                            sample.multiplier !== null
+                              ? `Cost ${formatCents(
+                                  sample.costCents,
+                                )} · Multiplier ${
+                                  sample.multiplier
+                                } · Selling price ${formatCents(
+                                  sample.priceCents,
+                                )}`
+                              : formatCents(sample.priceCents)}
                             {sample.categorySlug
                               ? ` · ${
                                   categoryBySlug.get(

@@ -277,7 +277,7 @@ async function run() {
       timeout: 90_000,
     });
     await page
-      .getByRole("heading", { name: "Import supplier CSV" })
+      .getByRole("heading", { name: "Import supplier file" })
       .waitFor({ timeout: 45_000 });
     await profilesReady;
 

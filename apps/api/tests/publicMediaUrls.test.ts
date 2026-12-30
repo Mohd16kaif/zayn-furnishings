@@ -302,6 +302,35 @@ describe("public responses resolve local media URLs", () => {
     expectNoStoragePath(body);
   });
 
+  it("never exposes supplier cost in public product responses", async () => {
+    state.productRows.push(productRow({ supplierCostCents: 4321 }));
+    state.imageRows.push({
+      productId: PRODUCT_ID,
+      url: `${OLD_STORED_BASE}/${PRODUCT_IMAGE_PATH}`,
+      storagePath: PRODUCT_IMAGE_PATH,
+    });
+
+    const detailResponse = await fetch(
+      `${baseUrl}/api/public/products/oak-chair`,
+    );
+    const detailBody = await detailResponse.json();
+    const listResponse = await fetch(
+      `${baseUrl}/api/public/products?page_size=1`,
+    );
+    const listBody = await listResponse.json();
+
+    expect(detailResponse.status).toBe(200);
+    expect(listResponse.status).toBe(200);
+
+    for (const body of [detailBody, listBody]) {
+      const serialized = JSON.stringify(body);
+
+      expect(serialized).not.toContain("supplier_cost");
+      expect(serialized).not.toContain("supplierCost");
+      expect(serialized).not.toContain("4321");
+    }
+  });
+
   it("returns a null secondary image when a product has one photo", async () => {
     state.productRows.push(productRow());
     state.imageRows.push({
