@@ -21,6 +21,7 @@ function product(
     salePriceCents,
     status: "active",
     categoryId: "category-1",
+    supplierCostCents: null,
     ...overrides,
   };
 }
@@ -126,6 +127,79 @@ describe("computeBulkPriceChange percent and amount math", () => {
 
     expect(rowFor(result, "p1").newPrice).toBe(101);
     expect(rowFor(result, "p2").newPrice).toBe(101);
+  });
+});
+
+describe("computeBulkPriceChange supplier cost pricing", () => {
+  it("calculates from supplier cost with a multiplier or percentage markup", () => {
+    const productRow = product("p1", 999, null, {
+      supplierCostCents: 1234,
+    });
+    const multiplier = computeBulkPriceChange(
+      [productRow],
+      params({ mode: "cost_multiplier", value: 1.65 }),
+    );
+    const markup = computeBulkPriceChange(
+      [productRow],
+      params({ mode: "cost_percent", value: 65 }),
+    );
+
+    expect(rowFor(multiplier, "p1").newPrice).toBe(2036);
+    expect(rowFor(markup, "p1").newPrice).toBe(2036);
+    expect(Number.isInteger(rowFor(multiplier, "p1").newPrice)).toBe(true);
+    expect(rowFor(multiplier, "p1").supplierCostCents).toBe(1234);
+  });
+
+  it("does not compound when the same cost calculation is repeated", () => {
+    const cost = 1234;
+    const first = computeBulkPriceChange(
+      [product("p1", 999, null, { supplierCostCents: cost })],
+      params({ mode: "cost_multiplier", value: 1.65 }),
+    );
+    const firstPrice = rowFor(first, "p1").newPrice;
+    const second = computeBulkPriceChange(
+      [product("p1", firstPrice, null, { supplierCostCents: cost })],
+      params({ mode: "cost_multiplier", value: 1.65 }),
+    );
+    const row = rowFor(second, "p1");
+
+    expect(row.newPrice).toBe(firstPrice);
+    expect(row.status).toBe("unchanged");
+  });
+
+  it("blocks products without a supplier cost", () => {
+    const result = computeBulkPriceChange(
+      [product("p1", 1000, null, { supplierCostCents: null })],
+      params({ mode: "cost_multiplier", value: 1.65 }),
+    );
+    const row = rowFor(result, "p1");
+
+    expect(row.status).toBe("blocked");
+    expect(row.reason).toContain("no supplier cost");
+  });
+
+  it("applies rounding and sale conflict checks to cost pricing", () => {
+    const result = computeBulkPriceChange(
+      [product("p1", 3000, 2500, { supplierCostCents: 1234 })],
+      params({ mode: "cost_percent", value: 65 }),
+    );
+    const row = rowFor(result, "p1");
+
+    expect(row.status).toBe("blocked");
+    expect(row.reason).toContain("no longer be below");
+  });
+
+  it("describes cost pricing in plain words", () => {
+    expect(
+      describeBulkPriceChange(
+        params({ mode: "cost_multiplier", value: 1.65 }),
+      ),
+    ).toContain("calculate from supplier cost at 1.65x");
+    expect(
+      describeBulkPriceChange(
+        params({ mode: "cost_percent", value: 65 }),
+      ),
+    ).toContain("calculate from supplier cost at 65% markup");
   });
 });
 

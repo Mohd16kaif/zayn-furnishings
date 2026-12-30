@@ -4,7 +4,15 @@ export type BulkPriceChangeMode =
   | "percent_increase"
   | "percent_decrease"
   | "amount_increase"
-  | "amount_decrease";
+  | "amount_decrease"
+  | "cost_multiplier"
+  | "cost_percent";
+
+export function isCostBulkPriceMode(
+  mode: BulkPriceChangeMode,
+): mode is "cost_multiplier" | "cost_percent" {
+  return mode === "cost_multiplier" || mode === "cost_percent";
+}
 
 export type BulkPriceChangeApplyTo = "regular" | "sale" | "both";
 
@@ -53,6 +61,7 @@ export interface BulkPriceProduct {
   status: BulkPriceProductStatus;
   categoryId: string | null;
   supplierId?: string | null;
+  supplierCostCents?: number | null;
 }
 
 export interface BulkPriceChangeRow {
@@ -64,6 +73,7 @@ export interface BulkPriceChangeRow {
   oldSale: number | null;
   newPrice: number;
   newSale: number | null;
+  supplierCostCents?: number | null;
   status: BulkPriceChangeRowStatus;
   reason: string | null;
 }
@@ -162,6 +172,30 @@ function nextPrice(
   return cents - amountCents(params.value);
 }
 
+function multiplierBasisPoints(value: number): number {
+  const finite = Number.isFinite(value) ? value : 0;
+  return Math.max(1, Math.round(finite * 100));
+}
+
+function priceFromSupplierCost(
+  costCents: number,
+  params: BulkPriceChangeParams,
+): number {
+  if (params.mode === "cost_multiplier") {
+    return roundedHalfUp(
+      costCents * multiplierBasisPoints(params.value),
+      100,
+    );
+  }
+
+  const markupBasisPoints = multiplierBasisPoints(params.value);
+
+  return roundedHalfUp(
+    costCents * (10_000 + markupBasisPoints),
+    10_000,
+  );
+}
+
 function formatCents(cents: number): string {
   const dollars = Math.floor(Math.abs(cents) / 100);
   const remainder = String(Math.abs(cents) % 100).padStart(2, "0");
@@ -185,6 +219,7 @@ function blocked(
     oldSale: product.salePriceCents,
     newPrice,
     newSale,
+    supplierCostCents: product.supplierCostCents ?? null,
     status: "blocked",
     reason,
   };
@@ -205,6 +240,7 @@ function unchanged(
     oldSale: product.salePriceCents,
     newPrice,
     newSale,
+    supplierCostCents: product.supplierCostCents ?? null,
     status: "unchanged",
     reason,
   };
@@ -214,9 +250,36 @@ function computeRow(
   product: BulkPriceProduct,
   params: BulkPriceChangeParams,
 ): BulkPriceChangeRow {
+  const costMode = isCostBulkPriceMode(params.mode);
   const changeRegular =
-    params.applyTo === "regular" || params.applyTo === "both";
-  const changeSale = params.applyTo === "sale" || params.applyTo === "both";
+    costMode ||
+    params.applyTo === "regular" ||
+    params.applyTo === "both";
+  const changeSale =
+    !costMode &&
+    (params.applyTo === "sale" || params.applyTo === "both");
+
+  if (costMode) {
+    const costCents = product.supplierCostCents ?? null;
+
+    if (costCents === null) {
+      return blocked(
+        product,
+        product.priceCents,
+        product.salePriceCents,
+        "This product has no supplier cost.",
+      );
+    }
+
+    if (costCents <= 0) {
+      return blocked(
+        product,
+        product.priceCents,
+        product.salePriceCents,
+        "The supplier cost is $0.00, so a selling price cannot be calculated.",
+      );
+    }
+  }
 
   if (changeSale && product.salePriceCents === null) {
     return unchanged(
@@ -227,9 +290,14 @@ function computeRow(
     );
   }
 
-  const rawPrice = changeRegular
-    ? nextPrice(product.priceCents, params)
-    : product.priceCents;
+  const rawPrice = !changeRegular
+    ? product.priceCents
+    : costMode
+      ? priceFromSupplierCost(
+          product.supplierCostCents as number,
+          params,
+        )
+      : nextPrice(product.priceCents, params);
   const rawSale = changeSale
     ? nextPrice(product.salePriceCents as number, params)
     : product.salePriceCents;
@@ -326,6 +394,7 @@ function computeRow(
     oldSale: product.salePriceCents,
     newPrice,
     newSale,
+    supplierCostCents: product.supplierCostCents ?? null,
     status: "ok",
     reason: null,
   };
@@ -422,6 +491,18 @@ function statusWords(statuses: BulkPriceProductStatus[]): string {
 }
 
 function modeWords(params: BulkPriceChangeParams): string {
+  if (params.mode === "cost_multiplier") {
+    return `calculate from supplier cost at ${Number(
+      params.value.toFixed(2),
+    )}x`;
+  }
+
+  if (params.mode === "cost_percent") {
+    return `calculate from supplier cost at ${Number(
+      params.value.toFixed(2),
+    )}% markup`;
+  }
+
   const isPercent =
     params.mode === "percent_increase" ||
     params.mode === "percent_decrease";

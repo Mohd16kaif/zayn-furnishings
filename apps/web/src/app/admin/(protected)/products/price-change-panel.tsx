@@ -50,6 +50,8 @@ type StatusChoice = "active_draft" | "active" | "draft" | "all";
 type Direction = "increase" | "decrease";
 
 type ValueType = "percent" | "amount";
+type PriceSource = "current" | "cost";
+type CostValueType = "multiplier" | "percent";
 
 const STATUS_OPTIONS: Array<{
   value: StatusChoice;
@@ -196,9 +198,13 @@ export function PriceChangePanel({
   const [supplierFilter, setSupplierFilter] = useState("");
   const [statusChoice, setStatusChoice] =
     useState<StatusChoice>("active_draft");
+  const [priceSource, setPriceSource] = useState<PriceSource>("current");
   const [direction, setDirection] = useState<Direction>("increase");
   const [valueType, setValueType] = useState<ValueType>("percent");
+  const [costValueType, setCostValueType] =
+    useState<CostValueType>("multiplier");
   const [amountInput, setAmountInput] = useState("10");
+  const [costInput, setCostInput] = useState("1.65");
   const [applyTo, setApplyTo] =
     useState<AdminPriceChangeParams["apply_to"]>("regular");
   const [rounding, setRounding] =
@@ -299,6 +305,58 @@ export function PriceChangePanel({
   function buildParams():
     | { params: AdminPriceChangeParams; error?: undefined }
     | { params?: undefined; error: string } {
+    const parsedScope: AdminPriceChangeParams["scope"] =
+      scope === "all"
+        ? { type: "all" }
+        : {
+            type: "category",
+            category_id: scope,
+            include_children: true,
+          };
+
+    if (priceSource === "cost") {
+      const raw = costInput.trim();
+
+      if (!raw) {
+        return {
+          error:
+            costValueType === "multiplier"
+              ? "Enter a multiplier."
+              : "Enter a markup percentage.",
+        };
+      }
+
+      const value = Number(raw);
+
+      if (!Number.isFinite(value) || value < 0.01 || value > 1000) {
+        return {
+          error:
+            costValueType === "multiplier"
+              ? "Enter a multiplier from 0.01 to 1000."
+              : "Enter a percentage from 0.01 to 1000.",
+        };
+      }
+
+      if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-9) {
+        return { error: "Use at most 2 decimal places." };
+      }
+
+      return {
+        params: {
+          scope: parsedScope,
+          ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
+          statuses: statusesForChoice(statusChoice),
+          mode:
+            costValueType === "multiplier"
+              ? "cost_multiplier"
+              : "cost_percent",
+          value,
+          apply_to: "regular",
+          rounding,
+        },
+      };
+    }
+
     const raw = amountInput.trim();
 
     if (!raw) {
@@ -309,15 +367,6 @@ export function PriceChangePanel({
             : "Enter an amount in dollars.",
       };
     }
-
-    const parsedScope: AdminPriceChangeParams["scope"] =
-      scope === "all"
-        ? { type: "all" }
-        : {
-            type: "category",
-            category_id: scope,
-            include_children: true,
-          };
 
     if (valueType === "percent") {
       const value = Number(raw);
@@ -695,87 +744,164 @@ export function PriceChangePanel({
           {step === 2 ? (
             <div className="mt-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div>
+                <div className="sm:col-span-2">
                   <label
-                    htmlFor="price-change-direction"
+                    htmlFor="price-change-source"
                     className={labelClass}
                   >
-                    Direction
+                    Calculation
                   </label>
                   <select
-                    id="price-change-direction"
-                    value={direction}
+                    id="price-change-source"
+                    value={priceSource}
                     onChange={(event) =>
-                      setDirection(event.target.value as Direction)
+                      setPriceSource(event.target.value as PriceSource)
                     }
                     className={fieldClass}
                   >
-                    <option value="increase">Increase prices</option>
-                    <option value="decrease">Decrease prices</option>
+                    <option value="current">
+                      Change current price (increase or decrease)
+                    </option>
+                    <option value="cost">
+                      Calculate from supplier cost
+                    </option>
                   </select>
+                  <p className="mt-1 text-xs leading-5 text-stone-500">
+                    {priceSource === "cost"
+                      ? "Sets the regular price from each product's saved supplier cost. Running it again recalculates from cost, so it does not compound."
+                      : "Changes the current regular and/or sale price by a percentage or fixed amount."}
+                  </p>
                 </div>
+
+                {priceSource === "current" ? (
+                  <div>
+                    <label
+                      htmlFor="price-change-direction"
+                      className={labelClass}
+                    >
+                      Direction
+                    </label>
+                    <select
+                      id="price-change-direction"
+                      value={direction}
+                      onChange={(event) =>
+                        setDirection(event.target.value as Direction)
+                      }
+                      className={fieldClass}
+                    >
+                      <option value="increase">Increase prices</option>
+                      <option value="decrease">Decrease prices</option>
+                    </select>
+                  </div>
+                ) : null}
 
                 <div>
                   <label htmlFor="price-change-type" className={labelClass}>
-                    Type
+                    {priceSource === "cost"
+                      ? "Cost calculation"
+                      : "Type"}
                   </label>
-                  <select
-                    id="price-change-type"
-                    value={valueType}
-                    onChange={(event) =>
-                      setValueType(event.target.value as ValueType)
-                    }
-                    className={fieldClass}
-                  >
-                    <option value="percent">Percent</option>
-                    <option value="amount">Dollars</option>
-                  </select>
+                  {priceSource === "cost" ? (
+                    <select
+                      id="price-change-type"
+                      value={costValueType}
+                      onChange={(event) =>
+                        setCostValueType(
+                          event.target.value as CostValueType,
+                        )
+                      }
+                      className={fieldClass}
+                    >
+                      <option value="multiplier">Multiplier</option>
+                      <option value="percent">Percentage markup</option>
+                    </select>
+                  ) : (
+                    <select
+                      id="price-change-type"
+                      value={valueType}
+                      onChange={(event) =>
+                        setValueType(event.target.value as ValueType)
+                      }
+                      className={fieldClass}
+                    >
+                      <option value="percent">Percent</option>
+                      <option value="amount">Dollars</option>
+                    </select>
+                  )}
                 </div>
 
                 <div>
                   <label htmlFor="price-change-value" className={labelClass}>
-                    {valueType === "percent"
-                      ? "Percent"
-                      : "Amount (USD)"}
+                    {priceSource === "cost"
+                      ? costValueType === "multiplier"
+                        ? "Multiplier"
+                        : "Markup percent"
+                      : valueType === "percent"
+                        ? "Percent"
+                        : "Amount (USD)"}
                   </label>
                   <input
                     id="price-change-value"
                     type="text"
                     inputMode="decimal"
-                    value={amountInput}
-                    onChange={(event) => setAmountInput(event.target.value)}
-                    placeholder={valueType === "percent" ? "10" : "12.50"}
+                    value={
+                      priceSource === "cost" ? costInput : amountInput
+                    }
+                    onChange={(event) =>
+                      priceSource === "cost"
+                        ? setCostInput(event.target.value)
+                        : setAmountInput(event.target.value)
+                    }
+                    placeholder={
+                      priceSource === "cost"
+                        ? costValueType === "multiplier"
+                          ? "1.65"
+                          : "65"
+                        : valueType === "percent"
+                          ? "10"
+                          : "12.50"
+                    }
                     className={fieldClass}
                   />
                   <p className="mt-1 text-xs leading-5 text-stone-500">
-                    {valueType === "percent"
-                      ? "Enter 0.01 to 90 with up to 2 decimal places."
-                      : "Enter dollars, for example 12.50. The amount is stored in cents."}
+                    {priceSource === "cost"
+                      ? costValueType === "multiplier"
+                        ? "Enter a multiplier from 0.01 to 1000, for example 1.65. Calculated in integer cents."
+                        : "Enter a markup percentage from 0.01 to 1000, for example 65 for a 1.65x price. Calculated in integer cents."
+                      : valueType === "percent"
+                        ? "Enter 0.01 to 90 with up to 2 decimal places."
+                        : "Enter dollars, for example 12.50. The amount is stored in cents."}
                   </p>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="price-change-apply-to"
-                    className={labelClass}
-                  >
-                    Apply to
-                  </label>
-                  <select
-                    id="price-change-apply-to"
-                    value={applyTo}
-                    onChange={(event) =>
-                      setApplyTo(
-                        event.target.value as AdminPriceChangeParams["apply_to"],
-                      )
-                    }
-                    className={fieldClass}
-                  >
-                    <option value="regular">Regular price</option>
-                    <option value="sale">Sale price</option>
-                    <option value="both">Both regular and sale prices</option>
-                  </select>
-                </div>
+                {priceSource === "current" ? (
+                  <div>
+                    <label
+                      htmlFor="price-change-apply-to"
+                      className={labelClass}
+                    >
+                      Apply to
+                    </label>
+                    <select
+                      id="price-change-apply-to"
+                      value={applyTo}
+                      onChange={(event) =>
+                        setApplyTo(
+                          event.target.value as AdminPriceChangeParams["apply_to"],
+                        )
+                      }
+                      className={fieldClass}
+                    >
+                      <option value="regular">Regular price</option>
+                      <option value="sale">Sale price</option>
+                      <option value="both">Both regular and sale prices</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-600">
+                    Applies to the regular selling price.
+                  </div>
+                )}
               </div>
 
               <div>
@@ -984,6 +1110,11 @@ export function PriceChangePanel({
                             {row.old_sale_price_cents !== null ? (
                               <p className="mt-1 text-xs text-red-700">
                                 Sale {formatCents(row.old_sale_price_cents)}
+                              </p>
+                            ) : null}
+                            {row.supplier_cost_cents != null ? (
+                              <p className="mt-1 text-xs text-stone-500">
+                                Cost {formatCents(row.supplier_cost_cents)}
                               </p>
                             ) : null}
                           </td>

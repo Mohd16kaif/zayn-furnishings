@@ -127,6 +127,7 @@ export type AdminProduct = {
   key_features: string[] | null;
   price_cents: number;
   sale_price_cents: number | null;
+  supplier_cost_cents: number | null;
   sku: string | null;
   supplier_id: string | null;
   supplier_name: string | null;
@@ -589,7 +590,9 @@ export type AdminPriceChangeMode =
   | "percent_increase"
   | "percent_decrease"
   | "amount_increase"
-  | "amount_decrease";
+  | "amount_decrease"
+  | "cost_multiplier"
+  | "cost_percent";
 
 export type AdminPriceChangeScope =
   | { type: "all" }
@@ -618,6 +621,7 @@ export type AdminPriceChangeRow = {
   old_sale_price_cents: number | null;
   new_price_cents: number;
   new_sale_price_cents: number | null;
+  supplier_cost_cents?: number | null;
   status: "ok" | "unchanged" | "blocked";
   reason: string | null;
 };
@@ -702,9 +706,11 @@ export type AdminBulkPublishCounts = {
   ready: number;
   not_ready: number;
   missing_price: number;
+  price_not_above_cost: number;
   missing_image: number;
   missing_category: number;
-  ready_without_photo: number;
+  missing_name_sku: number;
+  active_total: number;
 };
 
 export type AdminBulkPublishBatch = {
@@ -722,6 +728,12 @@ export type AdminBulkPublishPreview = {
 export type AdminBulkPublishApplied = {
   batch_id: string;
   published_count: number;
+  counts?: AdminBulkPublishCounts;
+};
+
+export type AdminBulkUnpublishApplied = {
+  batch_id: string;
+  unpublished_count: number;
 };
 
 export type AdminBulkPublishUndoResult = {

@@ -4,6 +4,7 @@ import {
   PRODUCT_IMPORT_COLUMNS,
   PRODUCT_IMPORT_MAX_BYTES,
   PRODUCT_IMPORT_MAX_ROWS,
+  truncateWordwise,
 } from "@zayn/shared";
 import {
   categories,
@@ -537,7 +538,11 @@ export async function previewProductImport(
     const values = record.values;
     const rawSku = values.sku ?? "";
     const sku = rawSku.trim();
-    const name = sanitizeText(values.name ?? "");
+    const fullName = sanitizeText(values.name ?? "");
+    const name =
+      fullName.length > 200
+        ? truncateWordwise(fullName, 200)
+        : fullName;
     const color = sanitizeText(values.colour ?? "");
     const material = sanitizeText(values.material ?? "");
     const warnings: string[] = [];
@@ -552,8 +557,6 @@ export async function previewProductImport(
 
     if (!name) {
       errors.push("Name is required.");
-    } else if (name.length > 200) {
-      errors.push("Name must be 200 characters or fewer.");
     }
 
     if (color.length > 200) {
@@ -603,8 +606,14 @@ export async function previewProductImport(
       );
     }
 
-    const description =
+    let description =
       sanitizeText(values.description ?? "", { multiline: true }) || null;
+
+    if (fullName.length > 200) {
+      description = description
+        ? `${description}\n\n${fullName}`
+        : fullName;
+    }
 
     if (description && description.length > MAX_DESCRIPTION_LENGTH) {
       errors.push(
@@ -745,6 +754,7 @@ export async function applyProductImport(
     previewToken: string;
     secret: string;
     supplierId: string;
+    skipErrorRows?: boolean;
     allowHttpImageUrls?: boolean;
     maxBytes?: number;
     maxRows?: number;
@@ -785,7 +795,7 @@ export async function applyProductImport(
       (row) => row.status === "error",
     );
 
-    if (errorRows.length > 0) {
+    if (errorRows.length > 0 && options.skipErrorRows !== true) {
       throw new ProductImportRowError(errorRows);
     }
 
@@ -825,6 +835,7 @@ export async function applyProductImport(
             values.keyFeatures.length > 0 ? values.keyFeatures : null,
           priceCents: values.priceCents,
           salePriceCents: null,
+          supplierCostCents: values.priceCents,
           sku: values.sku,
           supplierId: options.supplierId,
           stockQty: 0,
@@ -864,6 +875,7 @@ export async function applyProductImport(
             "description",
             "key_features",
             "price_cents",
+            "supplier_cost_cents",
             "sku",
             "supplier_id",
             "stock_qty",

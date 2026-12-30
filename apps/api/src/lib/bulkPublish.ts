@@ -8,11 +8,14 @@ import {
   inArray,
   isNotNull,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import {
   BULK_PUBLISH_CONFIRM_THRESHOLD,
   BULK_PUBLISH_CONFIRM_WORD,
+  BULK_UNPUBLISH_CONFIRM_WORD,
   type BulkPublishBatchSummary,
+  type BulkPublishCounts,
   type BulkPublishPreview,
 } from "@zayn/shared";
 import { auditLog, productImages, products } from "../db/schema";
@@ -37,6 +40,11 @@ const hasCategory = sql<boolean>`${products.categoryId} is not null`;
 const hasPublishNameAndSku = sql<boolean>`btrim(${products.name}) <> ''
   and ${products.sku} is not null
   and btrim(${products.sku}) <> ''`;
+
+const priceAboveSupplierCost = sql<boolean>`(
+  ${products.supplierCostCents} is null
+  or ${products.priceCents} > ${products.supplierCostCents}
+)`;
 
 function count(value: unknown): number {
   const parsed = Number(value ?? 0);
@@ -94,14 +102,26 @@ async function latestPublishBatch(
   };
 }
 
-export async function previewBulkPublish(
+function supplierCondition(
+  supplierId?: string | null,
+): SQL | undefined {
+  return supplierId ? eq(products.supplierId, supplierId) : undefined;
+}
+
+async function loadCounts(
   executor: Executor,
-): Promise<BulkPublishPreview> {
+  supplierId?: string | null,
+): Promise<BulkPublishCounts> {
+  const supplierFilter = supplierCondition(supplierId);
+  const draftWhere = supplierFilter
+    ? and(eq(products.status, "draft"), supplierFilter)
+    : eq(products.status, "draft");
   const [row] = await executor
     .select({
       draftTotal: sql`count(*)`,
       ready: sql`count(*) filter (
         where ${products.priceCents} >= ${PUBLISH_MIN_PRICE_CENTS}
+          and ${priceAboveSupplierCost}
           and ${hasCategory}
           and ${hasPublishNameAndSku}
           and ${hasImage}
@@ -109,48 +129,65 @@ export async function previewBulkPublish(
       missingPrice: sql`count(*) filter (
         where ${products.priceCents} < ${PUBLISH_MIN_PRICE_CENTS}
       )`,
+      priceNotAboveCost: sql`count(*) filter (
+        where ${products.supplierCostCents} is not null
+          and ${products.priceCents} <= ${products.supplierCostCents}
+      )`,
       missingImage: sql`count(*) filter (where not ${hasImage})`,
       missingCategory: sql`count(*) filter (where not ${hasCategory})`,
-      readyWithoutPhoto: sql`count(*) filter (
-        where ${products.priceCents} >= ${PUBLISH_MIN_PRICE_CENTS}
-          and ${hasCategory}
-          and ${hasPublishNameAndSku}
-          and not ${hasImage}
-      )`,
+      missingNameSku: sql`count(*) filter (where not ${hasPublishNameAndSku})`,
     })
     .from(products)
-    .where(eq(products.status, "draft"));
-
+    .where(draftWhere);
+  const activeWhere = supplierFilter
+    ? and(eq(products.status, "active"), supplierFilter)
+    : eq(products.status, "active");
+  const [activeRow] = await executor
+    .select({ activeTotal: sql`count(*)` })
+    .from(products)
+    .where(activeWhere);
   const draftTotal = count(row?.draftTotal);
   const ready = count(row?.ready);
 
   return {
-    counts: {
-      draftTotal,
-      ready,
-      notReady: Math.max(0, draftTotal - ready),
-      missingPrice: count(row?.missingPrice),
-      missingImage: count(row?.missingImage),
-      missingCategory: count(row?.missingCategory),
-      readyWithoutPhoto: count(row?.readyWithoutPhoto),
-    },
+    draftTotal,
+    ready,
+    notReady: Math.max(0, draftTotal - ready),
+    missingPrice: count(row?.missingPrice),
+    priceNotAboveCost: count(row?.priceNotAboveCost),
+    missingImage: count(row?.missingImage),
+    missingCategory: count(row?.missingCategory),
+    missingNameSku: count(row?.missingNameSku),
+    activeTotal: count(activeRow?.activeTotal),
+  };
+}
+
+export async function previewBulkPublish(
+  executor: Executor,
+  supplierId?: string | null,
+): Promise<BulkPublishPreview> {
+  return {
+    counts: await loadCounts(executor, supplierId),
     lastBatch: await latestPublishBatch(executor),
   };
 }
 
 async function loadPublishableIds(
   executor: Executor,
-  includeWithoutPhoto: boolean,
+  supplierId?: string | null,
 ): Promise<string[]> {
   const conditions = [
     eq(products.status, "draft"),
     gte(products.priceCents, PUBLISH_MIN_PRICE_CENTS),
+    priceAboveSupplierCost,
     isNotNull(products.categoryId),
     hasPublishNameAndSku,
+    hasImage,
   ];
+  const supplierFilter = supplierCondition(supplierId);
 
-  if (!includeWithoutPhoto) {
-    conditions.push(hasImage);
+  if (supplierFilter) {
+    conditions.push(supplierFilter);
   }
 
   const rows = await executor
@@ -188,14 +225,18 @@ async function writeStatus(
   return updated;
 }
 
-function requireConfirmation(countToChange: number, confirmation?: string) {
+function requireConfirmation(
+  countToChange: number,
+  confirmation: string | undefined,
+  word = BULK_PUBLISH_CONFIRM_WORD,
+) {
   if (
     countToChange > BULK_PUBLISH_CONFIRM_THRESHOLD &&
-    confirmation !== BULK_PUBLISH_CONFIRM_WORD
+    confirmation !== word
   ) {
     throw new HttpError(
       400,
-      `This will change ${countToChange} products. Type ${BULK_PUBLISH_CONFIRM_WORD} to confirm.`,
+      `This will change ${countToChange} products. Type ${word} to confirm.`,
     );
   }
 }
@@ -203,18 +244,21 @@ function requireConfirmation(countToChange: number, confirmation?: string) {
 export type ApplyBulkPublishResult = {
   batchId: string;
   publishedCount: number;
+  counts: BulkPublishCounts;
 };
 
 export async function applyBulkPublish(
   database: Database,
   options: {
     adminId: string;
-    includeWithoutPhoto: boolean;
+    supplierId?: string | null;
+    includeWithoutPhoto?: boolean;
     confirmation?: string;
   },
 ): Promise<ApplyBulkPublishResult> {
   return database.transaction(async (tx) => {
-    const ids = await loadPublishableIds(tx, options.includeWithoutPhoto);
+    const counts = await loadCounts(tx, options.supplierId);
+    const ids = await loadPublishableIds(tx, options.supplierId);
 
     if (ids.length === 0) {
       throw new HttpError(
@@ -236,11 +280,70 @@ export async function applyBulkPublish(
       details: {
         product_ids: ids,
         count: ids.length,
-        include_without_photo: options.includeWithoutPhoto,
+        supplier_id: options.supplierId ?? null,
+        include_without_photo: false,
       },
     });
 
-    return { batchId, publishedCount: ids.length };
+    return { batchId, publishedCount: ids.length, counts };
+  });
+}
+
+export type ApplyBulkUnpublishResult = {
+  batchId: string;
+  unpublishedCount: number;
+};
+
+export async function applyBulkUnpublish(
+  database: Database,
+  options: {
+    adminId: string;
+    supplierId?: string | null;
+    confirmation?: string;
+  },
+): Promise<ApplyBulkUnpublishResult> {
+  return database.transaction(async (tx) => {
+    const conditions: SQL[] = [eq(products.status, "active")];
+    const supplierFilter = supplierCondition(options.supplierId);
+
+    if (supplierFilter) {
+      conditions.push(supplierFilter);
+    }
+
+    const rows = await tx
+      .select({ id: products.id })
+      .from(products)
+      .where(and(...conditions))
+      .orderBy(asc(products.id))
+      .for("update");
+    const ids = rows.map((row) => row.id);
+
+    if (ids.length === 0) {
+      throw new HttpError(400, "No active products to unpublish.");
+    }
+
+    requireConfirmation(
+      ids.length,
+      options.confirmation,
+      BULK_UNPUBLISH_CONFIRM_WORD,
+    );
+    await writeStatus(tx, ids, "draft");
+
+    const batchId = randomUUID();
+
+    await writeAudit(tx, {
+      adminUserId: options.adminId,
+      action: "product.unpublish.bulk",
+      entity: "product_batch",
+      entityId: batchId,
+      details: {
+        product_ids: ids,
+        count: ids.length,
+        supplier_id: options.supplierId ?? null,
+      },
+    });
+
+    return { batchId, unpublishedCount: ids.length };
   });
 }
 

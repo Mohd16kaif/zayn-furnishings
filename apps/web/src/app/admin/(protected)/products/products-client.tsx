@@ -841,6 +841,11 @@ export function ProductsClient() {
                             Sale {formatCents(product.sale_price_cents)}
                           </span>
                         ) : null}
+                        {product.supplier_cost_cents !== null ? (
+                          <span className="mt-1 block text-xs text-stone-500">
+                            Cost {formatCents(product.supplier_cost_cents)}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-3" data-label="Stock">
                         {product.made_to_order ? (
@@ -1019,6 +1024,7 @@ export function ProductsClient() {
       {publishPanelOpen ? (
         <PublishAllDialog
           open
+          suppliers={suppliers}
           onClose={() => setPublishPanelOpen(false)}
           onChanged={() => {
             void loadProducts();

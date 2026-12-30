@@ -18,9 +18,11 @@ import {
   priceChangeBatches,
   productImages,
   products,
+  suppliers,
 } from "../src/db/schema";
 import {
   applyBulkPublish,
+  applyBulkUnpublish,
   previewBulkPublish,
   undoBulkPublish,
 } from "../src/lib/bulkPublish";
@@ -43,15 +45,29 @@ let database: Database;
 let adminId = "";
 let categoryId = "";
 const productIds: string[] = [];
+const supplierIds: string[] = [];
 
 function uniqueLabel(): string {
   return `${Date.now()}-${randomBytes(4).toString("hex")}`;
+}
+
+async function createSupplier() {
+  const [supplier] = await database
+    .insert(suppliers)
+    .values({ name: `Bulk publish supplier ${uniqueLabel()}` })
+    .returning();
+
+  supplierIds.push(supplier.id);
+
+  return supplier;
 }
 
 async function createDraftProduct(options: {
   priceCents: number;
   categoryId: string | null;
   withImage: boolean;
+  supplierId?: string | null;
+  supplierCostCents?: number | null;
   nameSuffix?: string;
 }) {
   const label = uniqueLabel();
@@ -62,6 +78,8 @@ async function createDraftProduct(options: {
       slug: `bulk-publish-product-${label}`,
       sku: `BP-${label}`,
       priceCents: options.priceCents,
+      supplierId: options.supplierId ?? null,
+      supplierCostCents: options.supplierCostCents ?? null,
       status: "draft",
       categoryId: options.categoryId,
     })
@@ -162,6 +180,13 @@ afterEach(async () => {
       .where(inArray(products.id, productIds));
     productIds.length = 0;
   }
+
+  if (supplierIds.length > 0) {
+    await database
+      .delete(suppliers)
+      .where(inArray(suppliers.id, supplierIds));
+    supplierIds.length = 0;
+  }
 });
 
 afterAll(async () => {
@@ -217,9 +242,11 @@ describeWithDatabase("bulk publish database behavior", () => {
       ready: 1,
       notReady: 3,
       missingPrice: 1,
+      priceNotAboveCost: 0,
       missingImage: 1,
       missingCategory: 1,
-      readyWithoutPhoto: 1,
+      missingNameSku: 0,
+      activeTotal: 0,
     });
     expect(preview.lastBatch).toBeNull();
   });
@@ -318,26 +345,54 @@ describeWithDatabase("bulk publish database behavior", () => {
     );
   });
 
-  it("also publishes drafts without photos when asked, but not missing price or category", async () => {
+  it("never publishes drafts without photos or with a price not above supplier cost", async () => {
     const ready = await createDraftProduct({
-      priceCents: 1500,
+      priceCents: 2000,
       categoryId,
       withImage: true,
+      supplierCostCents: 1000,
     });
     const noImage = await createDraftProduct({
       priceCents: 2000,
       categoryId,
       withImage: false,
+      supplierCostCents: 1000,
+    });
+    const atCost = await createDraftProduct({
+      priceCents: 1000,
+      categoryId,
+      withImage: true,
+      supplierCostCents: 1000,
+    });
+    const belowCost = await createDraftProduct({
+      priceCents: 900,
+      categoryId,
+      withImage: true,
+      supplierCostCents: 1000,
     });
     const noPrice = await createDraftProduct({
       priceCents: 0,
       categoryId,
-      withImage: false,
+      withImage: true,
     });
     const noCategory = await createDraftProduct({
-      priceCents: 1000,
+      priceCents: 2000,
       categoryId: null,
       withImage: true,
+      supplierCostCents: 1000,
+    });
+    const preview = await previewBulkPublish(database);
+
+    expect(preview.counts).toEqual({
+      draftTotal: 6,
+      ready: 1,
+      notReady: 5,
+      missingPrice: 1,
+      priceNotAboveCost: 2,
+      missingImage: 1,
+      missingCategory: 1,
+      missingNameSku: 0,
+      activeTotal: 0,
     });
 
     const applied = await applyBulkPublish(database, {
@@ -345,7 +400,7 @@ describeWithDatabase("bulk publish database behavior", () => {
       includeWithoutPhoto: true,
     });
 
-    expect(applied.publishedCount).toBe(2);
+    expect(applied.publishedCount).toBe(1);
 
     const afterApply = await database
       .select()
@@ -354,6 +409,8 @@ describeWithDatabase("bulk publish database behavior", () => {
         inArray(products.id, [
           ready.id,
           noImage.id,
+          atCost.id,
+          belowCost.id,
           noPrice.id,
           noCategory.id,
         ]),
@@ -363,13 +420,109 @@ describeWithDatabase("bulk publish database behavior", () => {
     );
 
     expect(byId.get(ready.id)?.status).toBe("active");
-    expect(byId.get(noImage.id)?.status).toBe("active");
+    expect(byId.get(noImage.id)?.status).toBe("draft");
+    expect(byId.get(atCost.id)?.status).toBe("draft");
+    expect(byId.get(belowCost.id)?.status).toBe("draft");
     expect(byId.get(noPrice.id)?.status).toBe("draft");
     expect(byId.get(noCategory.id)?.status).toBe("draft");
+  });
 
-    const undone = await undoBulkPublish(database, { adminId });
+  it("previews and publishes by supplier only", async () => {
+    const supplierA = await createSupplier();
+    const supplierB = await createSupplier();
+    const productA = await createDraftProduct({
+      priceCents: 2000,
+      categoryId,
+      withImage: true,
+      supplierId: supplierA.id,
+      supplierCostCents: 1000,
+    });
+    const productB = await createDraftProduct({
+      priceCents: 2000,
+      categoryId,
+      withImage: true,
+      supplierId: supplierB.id,
+      supplierCostCents: 1000,
+    });
+    const preview = await previewBulkPublish(database, supplierA.id);
 
-    expect(undone.restoredCount).toBe(2);
+    expect(preview.counts).toMatchObject({
+      draftTotal: 1,
+      ready: 1,
+      notReady: 0,
+    });
+
+    const applied = await applyBulkPublish(database, {
+      adminId,
+      supplierId: supplierA.id,
+    });
+
+    expect(applied.publishedCount).toBe(1);
+
+    const rows = await database
+      .select()
+      .from(products)
+      .where(inArray(products.id, [productA.id, productB.id]));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    expect(byId.get(productA.id)?.status).toBe("active");
+    expect(byId.get(productB.id)?.status).toBe("draft");
+  });
+
+  it("unpublishes active products in bulk by supplier and records audit", async () => {
+    const supplierA = await createSupplier();
+    const supplierB = await createSupplier();
+    const productA = await createDraftProduct({
+      priceCents: 2000,
+      categoryId,
+      withImage: true,
+      supplierId: supplierA.id,
+    });
+    const productB = await createDraftProduct({
+      priceCents: 2000,
+      categoryId,
+      withImage: true,
+      supplierId: supplierB.id,
+    });
+
+    await database
+      .update(products)
+      .set({ status: "active" })
+      .where(inArray(products.id, [productA.id, productB.id]));
+
+    const preview = await previewBulkPublish(database, supplierA.id);
+
+    expect(preview.counts.activeTotal).toBe(1);
+
+    const applied = await applyBulkUnpublish(database, {
+      adminId,
+      supplierId: supplierA.id,
+    });
+
+    expect(applied.unpublishedCount).toBe(1);
+
+    const [rowA, rowB] = await Promise.all([
+      database
+        .select()
+        .from(products)
+        .where(eq(products.id, productA.id))
+        .then((rows) => rows[0]),
+      database
+        .select()
+        .from(products)
+        .where(eq(products.id, productB.id))
+        .then((rows) => rows[0]),
+    ]);
+
+    expect(rowA?.status).toBe("draft");
+    expect(rowB?.status).toBe("active");
+
+    const audits = await database
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.entityId, applied.batchId));
+
+    expect(audits[0]?.action).toBe("product.unpublish.bulk");
   });
 
   it("requires PUBLISH above 25 products for publish and undo", async () => {
@@ -531,9 +684,11 @@ describeWithDatabase("bulk publish database behavior", () => {
         ready: 1000,
         notReady: 200,
         missingPrice: 100,
+        priceNotAboveCost: 0,
         missingImage: 50,
         missingCategory: 50,
-        readyWithoutPhoto: 50,
+        missingNameSku: 0,
+        activeTotal: 0,
       });
 
       const publishStart = performance.now();

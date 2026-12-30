@@ -93,6 +93,7 @@ async function createProduct(
   priceCents: number,
   salePriceCents: number | null = null,
   supplierId: string | null = null,
+  supplierCostCents: number | null = null,
 ) {
   const label = uniqueLabel();
   const [product] = await database
@@ -102,6 +103,7 @@ async function createProduct(
       slug: `price-change-product-${label}`,
       priceCents,
       salePriceCents,
+      supplierCostCents,
       sku: `PC-${label}`,
       status: "active",
       categoryId,
@@ -964,6 +966,114 @@ describeWithDatabase("bulk price change database behavior", () => {
         .where(eq(priceChangeBatches.adminUserId, admin.id));
 
       expect(Number(batchCount?.value ?? 0)).toBe(0);
+    },
+    60_000,
+  );
+
+  it(
+    "calculates from supplier cost without compounding and can undo",
+    async () => {
+      const admin = await createAdmin();
+      const category = await createCategory();
+      const supplier = await createSupplier();
+      const product = await createProduct(
+        category.id,
+        1000,
+        null,
+        supplier.id,
+        1234,
+      );
+      const params: PriceChangeParamsInput = {
+        scope: { type: "all" },
+        supplier_id: supplier.id,
+        statuses: ["active"],
+        mode: "cost_multiplier",
+        value: 1.65,
+        apply_to: "regular",
+        rounding: "none",
+      };
+      const preview = await previewPriceChange(database, params);
+      const row = preview.rows.find(
+        (entry) => entry.productId === product.id,
+      );
+
+      expect(preview.counts).toEqual({
+        ok: 1,
+        unchanged: 0,
+        blocked: 0,
+      });
+      expect(row).toMatchObject({
+        oldPrice: 1000,
+        newPrice: 2036,
+        supplierCostCents: 1234,
+        status: "ok",
+      });
+      expect(Number.isInteger(row?.newPrice)).toBe(true);
+
+      const okRows = preview.rows.filter(
+        (entry) => entry.status === "ok",
+      );
+      const applied = await applyPriceChange(database, {
+        adminId: admin.id,
+        params,
+        previewToken: signPriceChangePreview({
+          params,
+          okRows,
+          secret: SECRET,
+        }),
+        secret: SECRET,
+      });
+
+      expect(applied.batch.itemCount).toBe(1);
+
+      const [afterApply] = await database
+        .select()
+        .from(products)
+        .where(eq(products.id, product.id));
+
+      expect(afterApply.priceCents).toBe(2036);
+
+      const repeated = await previewPriceChange(database, params);
+      const repeatedRow = repeated.rows.find(
+        (entry) => entry.productId === product.id,
+      );
+
+      expect(repeated.counts).toEqual({
+        ok: 0,
+        unchanged: 1,
+        blocked: 0,
+      });
+      expect(repeatedRow?.newPrice).toBe(2036);
+
+      const percentageParams: PriceChangeParamsInput = {
+        ...params,
+        mode: "cost_percent",
+        value: 65,
+      };
+      const percentagePreview = await previewPriceChange(
+        database,
+        percentageParams,
+      );
+
+      expect(
+        percentagePreview.rows.find(
+          (entry) => entry.productId === product.id,
+        )?.newPrice,
+      ).toBe(2036);
+
+      const undone = await undoPriceChangeBatch(database, {
+        adminId: admin.id,
+        batchId: applied.batch.id,
+      });
+
+      expect(undone.restored_count).toBe(1);
+
+      const [afterUndo] = await database
+        .select()
+        .from(products)
+        .where(eq(products.id, product.id));
+
+      expect(afterUndo.priceCents).toBe(1000);
     },
     60_000,
   );

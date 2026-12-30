@@ -355,6 +355,7 @@ export type SerializedProduct = {
   key_features: string[] | null;
   price_cents: number;
   sale_price_cents: number | null;
+  supplier_cost_cents: number | null;
   sku: string | null;
   supplier_id: string | null;
   supplier_name: string | null;
@@ -431,6 +432,7 @@ export function serializeProduct(
     key_features: product.keyFeatures,
     price_cents: product.priceCents,
     sale_price_cents: product.salePriceCents,
+    supplier_cost_cents: product.supplierCostCents,
     sku: product.sku,
     supplier_id: product.supplierId,
     supplier_name: options.supplierName ?? null,

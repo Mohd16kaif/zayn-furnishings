@@ -194,16 +194,40 @@ describe("product import CSV parsing", () => {
       "error",
       "error",
       "error",
-      "error",
+      "create",
       "error",
     ]);
     expect(preview.rows[0].reason).toContain("SKU is required");
     expect(preview.rows[1].reason).toContain("Name is required");
     expect(preview.rows[2].reason).toContain("100 characters");
-    expect(preview.rows[3].reason).toContain("200 characters");
+    expect(preview.rows[3].values?.name).toHaveLength(200);
     expect(preview.rows[4].reason).toContain("must be a number");
     expect(preview.rows[4].reason).toContain("zero or more");
     expect(preview.rows[4].reason).toContain("9,999.99");
+  });
+
+  it("shortens a long name at a word boundary and keeps the full name in the description", async () => {
+    const longName = `${"Oak Dining Chair ".repeat(14)}Limited Edition`;
+    const body = `${HEADER}\n${csvRow({
+      sku: "LONG-1",
+      name: longName,
+      description: "A sturdy chair.",
+      price: "120",
+    })}\n`;
+    const preview = await previewProductImport(
+      emptyExecutor(),
+      csv(body),
+    );
+    const row = preview.rows[0];
+
+    expect(row.status).toBe("create");
+    expect(row.values?.name.length).toBeLessThanOrEqual(200);
+    expect(row.values?.name).toBe(
+      longName.slice(0, longName.lastIndexOf(" ", 200)),
+    );
+    expect(row.values?.description).toBe(
+      `A sturdy chair.\n\n${longName}`,
+    );
   });
 
   it("warns about an unknown category and stores dimensions_text", async () => {

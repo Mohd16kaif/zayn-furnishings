@@ -616,6 +616,7 @@ describeWithDatabase("admin supplier routes and product filter", () => {
     const buffer = makeXlsxBuffer([
       ["SKU", "Display Name", "Price"],
       [sku, "Flexible XLSX Chair", 10],
+      ["", "Missing SKU Chair", 12],
     ]);
     const form = (fields: Record<string, string> = {}) => {
       const body = new FormData();
@@ -656,12 +657,14 @@ describeWithDatabase("admin supplier routes and product filter", () => {
     );
     const preview = (await previewResponse.json()) as {
       preview_token: string;
+      totals: { create: number; error: number };
       sampleProducts: Array<{
         priceCents: number;
       }>;
     };
 
     expect(previewResponse.status).toBe(200);
+    expect(preview.totals).toMatchObject({ create: 1, error: 1 });
     expect(preview.sampleProducts[0]).toMatchObject({
       priceCents: 1000,
     });
@@ -680,7 +683,7 @@ describeWithDatabase("admin supplier routes and product filter", () => {
     };
 
     expect(applyResponse.status).toBe(200);
-    expect(applied).toMatchObject({ created: 1, errors: 0 });
+    expect(applied).toMatchObject({ created: 1, errors: 1 });
 
     const [created] = await db!
       .select()
@@ -693,7 +696,7 @@ describeWithDatabase("admin supplier routes and product filter", () => {
       status: "draft",
       supplierId,
       priceCents: 1000,
-      supplierCostCents: null,
+      supplierCostCents: 1000,
     });
   });
 

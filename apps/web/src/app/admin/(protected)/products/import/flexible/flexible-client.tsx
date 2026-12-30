@@ -170,6 +170,7 @@ export function FlexibleImportProductsClient() {
   const [showMapping, setShowMapping] = useState(true);
   const [newHeaders, setNewHeaders] = useState<string[]>([]);
   const [preview, setPreview] = useState<FlexiblePreview | null>(null);
+  const [confirmImportOpen, setConfirmImportOpen] = useState(false);
   const [applyResult, setApplyResult] =
     useState<FlexibleApplyResult | null>(null);
   const [error, setError] = useState("");
@@ -253,6 +254,7 @@ export function FlexibleImportProductsClient() {
 
   function resetOutput(): void {
     setPreview(null);
+    setConfirmImportOpen(false);
     setApplyResult(null);
     setError("");
   }
@@ -592,6 +594,7 @@ export function FlexibleImportProductsClient() {
       return;
     }
 
+    setConfirmImportOpen(false);
     setStatus("applying");
     setError("");
 
@@ -608,7 +611,7 @@ export function FlexibleImportProductsClient() {
       setApplyResult(data);
       showToast(
         "success",
-        `Import finished: ${data.created} created, ${data.skipped} skipped, ${data.errors} errors.`,
+        `Import finished: ${data.created} created, ${data.skipped} skipped, ${data.errors} problem rows skipped.`,
       );
     } catch (applyError) {
       setError(
@@ -1170,7 +1173,20 @@ export function FlexibleImportProductsClient() {
                   </details>
                 ) : null}
 
-                {preview.totals.error === 0 ? (
+                {preview.totals.error > 0 ? (
+                  <p
+                    role="status"
+                    className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                  >
+                    {preview.totals.error} row
+                    {preview.totals.error === 1 ? "" : "s"} with problems
+                    will be skipped. You can still import the{" "}
+                    {preview.totals.create} valid product
+                    {preview.totals.create === 1 ? "" : "s"}.
+                  </p>
+                ) : null}
+
+                {preview.totals.create > 0 ? (
                   <div className="mt-4">
                     <h3 className="text-sm font-semibold text-stone-900">
                       Sample products
@@ -1206,7 +1222,7 @@ export function FlexibleImportProductsClient() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => void applyImport()}
+                      onClick={() => setConfirmImportOpen(true)}
                       disabled={
                         status !== "idle" ||
                         applyResult !== null ||
@@ -1225,8 +1241,8 @@ export function FlexibleImportProductsClient() {
                   </div>
                 ) : (
                   <p className="mt-3 text-sm text-red-700">
-                    Fix the row problems in the CSV and preview again before
-                    importing.
+                    No valid products can be imported from this file. Fix the
+                    row problems and preview again.
                   </p>
                 )}
 
@@ -1235,7 +1251,7 @@ export function FlexibleImportProductsClient() {
                     <p className="font-medium">
                       Import finished: {applyResult.created} created,{" "}
                       {applyResult.skipped} skipped, {applyResult.errors}{" "}
-                      errors.
+                      problem rows skipped.
                     </p>
                     {applyResult.pending_images > 0 ? (
                       <p className="mt-1">
@@ -1357,6 +1373,31 @@ export function FlexibleImportProductsClient() {
           />
         </label>
       </AdminDialog>
+
+      <ConfirmDialog
+        open={confirmImportOpen}
+        title={`Import ${
+          preview?.totals.create ?? 0
+        } product${(preview?.totals.create ?? 0) === 1 ? "" : "s"}?`}
+        description={
+          preview
+            ? `${preview.totals.create} product${
+                preview.totals.create === 1 ? "" : "s"
+              } will be created as unpublished drafts under the chosen supplier.${
+                preview.totals.error > 0
+                  ? ` ${preview.totals.error} row${
+                      preview.totals.error === 1 ? "" : "s"
+                    } with problems will be skipped.`
+                  : ""
+              }`
+            : ""
+        }
+        confirmLabel="Confirm import"
+        confirmTone="primary"
+        busy={status === "applying"}
+        onConfirm={() => void applyImport()}
+        onCancel={() => setConfirmImportOpen(false)}
+      />
 
       <ConfirmDialog
         open={deleteProfile !== null}

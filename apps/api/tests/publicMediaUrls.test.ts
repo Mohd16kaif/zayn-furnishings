@@ -302,8 +302,14 @@ describe("public responses resolve local media URLs", () => {
     expectNoStoragePath(body);
   });
 
-  it("never exposes supplier cost in public product responses", async () => {
-    state.productRows.push(productRow({ supplierCostCents: 4321 }));
+  it("never exposes supplier or supplier cost in public product responses", async () => {
+    state.productRows.push(
+      productRow({
+        supplierId: "11111111-1111-4111-8111-111111111113",
+        supplierName: "Private Supplier",
+        supplierCostCents: 4321,
+      }),
+    );
     state.imageRows.push({
       productId: PRODUCT_ID,
       url: `${OLD_STORED_BASE}/${PRODUCT_IMAGE_PATH}`,
@@ -327,6 +333,7 @@ describe("public responses resolve local media URLs", () => {
 
       expect(serialized).not.toContain("supplier_cost");
       expect(serialized).not.toContain("supplierCost");
+      expect(serialized).not.toContain("supplier");
       expect(serialized).not.toContain("4321");
     }
   });

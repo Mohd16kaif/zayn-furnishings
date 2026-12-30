@@ -402,10 +402,48 @@ describeWithDatabase("product import preview and apply", () => {
       status: "draft",
       supplierId,
       priceCents: 1000,
-      supplierCostCents: null,
+      supplierCostCents: 1000,
       stockQty: 0,
       madeToOrder: true,
     });
+  });
+
+  it("imports valid rows and skips problem rows when allowed", async () => {
+    const label = uniqueLabel();
+    const sku = `IMP-${label}-GOOD`;
+    const buffer = csv(
+      `SKU,Display Name,Price\n${sku},Good Chair,15.00\n,Missing SKU,20.00\n`,
+    );
+    const { preview, prepared } = await previewFlexibleCsv(
+      database,
+      buffer,
+      analyzeFlexibleCsv(buffer, []).defaultConfig,
+    );
+
+    expect(preview.totals).toMatchObject({
+      create: 1,
+      error: 1,
+    });
+
+    const result = await applyProductImport(database, {
+      adminId,
+      buffer: prepared.buffer,
+      previewToken: signProductImportPreview({
+        fileHash: prepared.virtualHash,
+        supplierId,
+        secret: SECRET,
+      }),
+      supplierId,
+      skipErrorRows: true,
+      secret: SECRET,
+    });
+
+    expect(result).toMatchObject({
+      created: 1,
+      skipped: 0,
+      errors: 1,
+    });
+    expect(await productsWithPrefix(sku)).toHaveLength(1);
   });
 
   it("stores formula-looking cells as plain text", async () => {

@@ -478,6 +478,7 @@ adminFlexibleImportRouter.post(
         buffer: prepared.buffer,
         previewToken,
         supplierId: supplier.id,
+        skipErrorRows: true,
         secret: env.ADMIN_AUTH_SECRET,
         allowHttpImageUrls:
           env.APP_ENV === "development" &&

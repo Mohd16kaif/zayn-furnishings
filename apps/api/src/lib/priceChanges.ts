@@ -96,9 +96,39 @@ const amountParams = z
   })
   .strict();
 
+const costMultiplierParams = z
+  .object({
+    ...baseParams,
+    apply_to: z.literal("regular"),
+    mode: z.literal("cost_multiplier"),
+    value: z
+      .number()
+      .finite("Enter a valid multiplier.")
+      .min(0.01, "Enter at least 0.01.")
+      .max(1000, "Enter 1,000 or less.")
+      .refine(hasAtMostTwoDecimals, "Use at most 2 decimal places."),
+  })
+  .strict();
+
+const costPercentParams = z
+  .object({
+    ...baseParams,
+    apply_to: z.literal("regular"),
+    mode: z.literal("cost_percent"),
+    value: z
+      .number()
+      .finite("Enter a valid percentage.")
+      .min(0.01, "Enter at least 0.01%.")
+      .max(1000, "Enter 1,000% or less.")
+      .refine(hasAtMostTwoDecimals, "Use at most 2 decimal places."),
+  })
+  .strict();
+
 export const priceChangeParamsSchema = z.discriminatedUnion("mode", [
   percentParams,
   amountParams,
+  costMultiplierParams,
+  costPercentParams,
 ]);
 
 export type PriceChangeParamsInput = z.infer<
@@ -252,6 +282,7 @@ async function loadProducts(
       status: products.status,
       categoryId: products.categoryId,
       supplierId: products.supplierId,
+      supplierCostCents: products.supplierCostCents,
     })
     .from(products)
     .where(and(...conditions))
@@ -275,6 +306,7 @@ async function loadProducts(
     status: row.status as BulkPriceProductStatus,
     categoryId: row.categoryId,
     supplierId: row.supplierId,
+    supplierCostCents: row.supplierCostCents,
   }));
 }
 
@@ -714,6 +746,7 @@ export function serializePriceChangeRow(row: BulkPriceChangeRow) {
     old_sale_price_cents: row.oldSale,
     new_price_cents: row.newPrice,
     new_sale_price_cents: row.newSale,
+    supplier_cost_cents: row.supplierCostCents ?? null,
     status: row.status,
     reason: row.reason,
   };
