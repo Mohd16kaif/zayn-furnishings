@@ -19,6 +19,7 @@ export const FLEXIBLE_TARGET_FIELDS = [
   "key_feature",
   "image",
   "assembly_required",
+  "quantity",
   "ignore",
 ] as const;
 
@@ -44,6 +45,7 @@ export const FLEXIBLE_TARGET_LABELS: Record<
   key_feature: "Key feature",
   image: "Image",
   assembly_required: "Assembly required",
+  quantity: "Quantity (not imported)",
   ignore: "Ignore",
 };
 
@@ -55,6 +57,7 @@ export type FlexibleColumnSuggestion = {
   target: FlexibleTargetField;
   confidence: FlexibleConfidence;
   reason: string;
+  needsChoice?: boolean;
 };
 
 export type FlexibleImportOptions = {
@@ -209,94 +212,316 @@ function normalizedWords(value: string): string {
     .trim();
 }
 
-const SKU_SYNONYMS = [
+const SKU_SYNONYMS = new Set([
   "sku",
   "item",
+  "itemno",
   "itemnumber",
   "itemcode",
+  "itemid",
+  "model",
+  "modelno",
+  "modelnumber",
+  "code",
+  "part",
+  "partno",
   "partnumber",
   "productcode",
-  "model",
-  "itemid",
-];
+]);
 
-const SIMPLE_SYNONYMS: Array<[string[], FlexibleTargetField]> = [
-  [SKU_SYNONYMS, "sku"],
-  [
-    [
-      "displayname",
-      "productname",
-      "itemname",
-      "title",
-      "producttitle",
-    ],
-    "name",
-  ],
-  [["description", "productdescription", "productromance"], "description"],
-  [
-    [
-      "price",
-      "cost",
-      "retailprice",
-      "wholesaleprice",
-      "dealerprice",
-      "suppliercost",
-      "unitprice",
-      "amount",
-    ],
-    "price",
-  ],
-  [["color", "colour", "finish"], "colour"],
-  [["material", "materials", "fabricfinish"], "material"],
-  [["style", "designstyle"], "style"],
-  [["itemwidth", "width", "productwidth", "widthin"], "width"],
-  [
-    ["itemlength", "length", "depth", "itemdepth", "productdepth", "depthin"],
-    "depth",
-  ],
-  [["itemheight", "height", "productheight", "heightin"], "height"],
-  [["dimensionstext", "dimensions", "productdimensions"], "dimensions_text"],
-  [
-    ["category", "subcategory", "room", "productcategory", "categoryslug"],
-    "category",
-  ],
-  [["assemblyrequired", "assembly"], "assembly_required"],
-];
+const EXPLICIT_NAME_HEADERS = new Set([
+  "name",
+  "displayname",
+  "productname",
+  "itemname",
+  "title",
+  "producttitle",
+  "product",
+]);
 
-function hasExplicitSkuHeader(headers: string[]): boolean {
-  return headers.some((header) =>
-    SKU_SYNONYMS.includes(normalizeHeader(header)),
+const DESCRIPTION_HEADERS = new Set([
+  "description",
+  "desc",
+  "productdescription",
+  "productromance",
+]);
+
+const PRICE_SYNONYMS = new Set([
+  "price",
+  "cost",
+  "unitprice",
+  "dealerprice",
+  "whse",
+  "warehouse",
+  "njwarehouse",
+  "wholesaleprice",
+  "suppliercost",
+  "amount",
+]);
+
+const CATEGORY_NAMES = new Set([
+  "category",
+  "subcategory",
+  "room",
+  "productcategory",
+  "categoryslug",
+  "cat",
+]);
+
+const COLOUR_NAMES = new Set(["color", "colour", "clr", "finish"]);
+const MATERIAL_NAMES = new Set(["material", "materials", "fabricfinish", "mat"]);
+const WIDTH_NAMES = new Set([
+  "width",
+  "itemwidth",
+  "productwidth",
+  "widthin",
+  "w",
+]);
+const DEPTH_NAMES = new Set([
+  "depth",
+  "length",
+  "itemlength",
+  "itemdepth",
+  "productdepth",
+  "depthin",
+  "d",
+]);
+const HEIGHT_NAMES = new Set([
+  "height",
+  "itemheight",
+  "productheight",
+  "heightin",
+  "h",
+]);
+const DIMENSIONS_NAMES = new Set([
+  "dimensionstext",
+  "dimensions",
+  "productdimensions",
+  "dimension",
+  "dim",
+  "dims",
+  "wdh",
+]);
+const STYLE_NAMES = new Set(["style", "designstyle"]);
+const ASSEMBLY_NAMES = new Set(["assemblyrequired", "assembly"]);
+
+const QUANTITY_HEADER_NAMES = new Set([
+  "qty",
+  "quantity",
+  "njqty",
+  "onhand",
+  "oh",
+  "avail",
+  "available",
+  "qtyavailable",
+  "qtyonhand",
+]);
+
+const IGNORED_HEADER_NAMES = new Set([
+  "msrp",
+  "retail",
+  "retailprice",
+  "originalprice",
+  "original",
+  "wt",
+  "weight",
+]);
+
+const SINGLE_VALUE_TARGETS = new Set<FlexibleTargetField>([
+  "sku",
+  "name",
+  "price",
+  "colour",
+  "material",
+  "style",
+  "width",
+  "depth",
+  "height",
+  "dimensions_text",
+  "assembly_required",
+]);
+
+function isQuantityHeaderName(normalized: string): boolean {
+  return (
+    QUANTITY_HEADER_NAMES.has(normalized) ||
+    normalized.includes("qty") ||
+    normalized.includes("quantity") ||
+    normalized.includes("onhand") ||
+    normalized.includes("avail")
   );
 }
 
 function isIgnoredHeader(normalized: string): boolean {
-  return normalized === "msrp" || normalized.includes("msrp");
+  return (
+    IGNORED_HEADER_NAMES.has(normalized) ||
+    normalized.includes("msrp") ||
+    normalized.includes("retail") ||
+    normalized.includes("originalprice") ||
+    normalized === "wt" ||
+    normalized.includes("weight")
+  );
 }
+
+function hasExplicitNameHeader(headers: string[]): boolean {
+  return headers.some((header) =>
+    EXPLICIT_NAME_HEADERS.has(normalizeHeader(header)),
+  );
+}
+
+function ignoredHeaderReason(normalized: string): string {
+  if (normalized === "wt" || normalized.includes("weight")) {
+    return "Weight is not imported";
+  }
+
+  return "Retail or original price; not imported";
+}
+
+type HeaderMatch = {
+  target: FlexibleTargetField;
+  confidence: FlexibleConfidence;
+  reason: string;
+};
 
 function synonymTarget(
   header: string,
-  hasExplicitSku: boolean,
-): { target: FlexibleTargetField; confidence: FlexibleConfidence } | null {
+  hasExplicitName: boolean,
+): HeaderMatch | null {
   const normalized = normalizeHeader(header);
 
+  if (isQuantityHeaderName(normalized)) {
+    return {
+      target: "quantity",
+      confidence: "sure",
+      reason: "Quantity column; not imported, stock is unchanged",
+    };
+  }
+
   if (isIgnoredHeader(normalized)) {
-    return { target: "ignore", confidence: "none" };
+    return {
+      target: "ignore",
+      confidence: "none",
+      reason: ignoredHeaderReason(normalized),
+    };
   }
 
-  if (normalized === "name") {
-    return hasExplicitSku
-      ? { target: "name", confidence: "sure" }
-      : { target: "sku", confidence: "sure" };
+  if (SKU_SYNONYMS.has(normalized)) {
+    return {
+      target: "sku",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
   }
 
-  for (const [names, target] of SIMPLE_SYNONYMS) {
-    if (names.includes(normalized)) {
-      return { target, confidence: "sure" };
+  if (EXPLICIT_NAME_HEADERS.has(normalized)) {
+    return {
+      target: "name",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (DESCRIPTION_HEADERS.has(normalized)) {
+    if (normalized !== "productromance" && !hasExplicitName) {
+      return {
+        target: "name",
+        confidence: "guess",
+        reason: "No name column; using Description as the product name",
+      };
     }
+
+    return {
+      target: "description",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (PRICE_SYNONYMS.has(normalized)) {
+    return {
+      target: "price",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (CATEGORY_NAMES.has(normalized)) {
+    return {
+      target: "category",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (COLOUR_NAMES.has(normalized)) {
+    return {
+      target: "colour",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (MATERIAL_NAMES.has(normalized)) {
+    return {
+      target: "material",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (WIDTH_NAMES.has(normalized)) {
+    return {
+      target: "width",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (DEPTH_NAMES.has(normalized)) {
+    return {
+      target: "depth",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (HEIGHT_NAMES.has(normalized)) {
+    return {
+      target: "height",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (DIMENSIONS_NAMES.has(normalized)) {
+    return {
+      target: "dimensions_text",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (STYLE_NAMES.has(normalized)) {
+    return {
+      target: "style",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (ASSEMBLY_NAMES.has(normalized)) {
+    return {
+      target: "assembly_required",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
   }
 
   if (/^keyfeatures?\d*$/.test(normalized) || normalized === "features") {
-    return { target: "key_feature", confidence: "sure" };
+    return {
+      target: "key_feature",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
   }
 
   if (
@@ -304,26 +529,63 @@ function synonymTarget(
       normalized,
     )
   ) {
-    return { target: "image", confidence: "sure" };
+    return {
+      target: "image",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
   }
 
-  if (normalized.includes("sku") || normalized.includes("itemnumber")) {
-    return { target: "sku", confidence: "guess" };
+  if (
+    normalized.includes("sku") ||
+    normalized.includes("itemnumber") ||
+    normalized.includes("itemno")
+  ) {
+    return {
+      target: "sku",
+      confidence: "guess",
+      reason: "Matched part of the column name",
+    };
   }
 
   if (
     (normalized.includes("price") || normalized.includes("cost")) &&
-    !normalized.includes("msrp")
+    !isIgnoredHeader(normalized)
   ) {
-    return { target: "price", confidence: "guess" };
+    return {
+      target: "price",
+      confidence: "guess",
+      reason: "Matched part of the column name",
+    };
   }
 
   if (normalized.includes("image") || normalized.includes("photo")) {
-    return { target: "image", confidence: "guess" };
+    return {
+      target: "image",
+      confidence: "guess",
+      reason: "Matched part of the column name",
+    };
   }
 
-  if (normalized.includes("category") || normalized.includes("subcategory")) {
-    return { target: "category", confidence: "guess" };
+  if (
+    normalized.includes("category") ||
+    normalized.includes("subcategory") ||
+    normalized.includes("description") ||
+    normalized.includes("desc")
+  ) {
+    if (normalized.includes("desc")) {
+      return {
+        target: hasExplicitName ? "description" : "name",
+        confidence: "guess",
+        reason: "Matched part of the column name",
+      };
+    }
+
+    return {
+      target: "category",
+      confidence: "guess",
+      reason: "Matched part of the column name",
+    };
   }
 
   return null;
@@ -388,8 +650,7 @@ function isDateOrQuantityHeader(header: string): boolean {
   return (
     normalized.includes("date") ||
     normalized.includes("timestamp") ||
-    normalized.includes("quantity") ||
-    normalized.includes("qty")
+    isQuantityHeaderName(normalized)
   );
 }
 
@@ -467,18 +728,154 @@ function looksLikeCodeValue(value: string): boolean {
   );
 }
 
+function looksLikeFormattedMoney(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  return (
+    /^\$/.test(trimmed) ||
+    /^\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?$/.test(trimmed) &&
+      /[.,]/.test(trimmed) ||
+    /^\d+\.\d{1,2}$/.test(trimmed)
+  );
+}
+
+function looksLikeNumericValue(value: string): boolean {
+  return /^-?\d+(?:\.\d+)?$/.test(value.trim());
+}
+
+function looksLikeProseValue(value: string): boolean {
+  const trimmed = value.trim();
+
+  return (
+    trimmed.length > 5 &&
+    /[A-Za-z]/.test(trimmed) &&
+    /\s/.test(trimmed) &&
+    !looksLikeUrl(trimmed) &&
+    !looksLikePrice(trimmed)
+  );
+}
+
+function evaluateValueCompatibility(
+  target: FlexibleTargetField,
+  values: string[],
+): { ok: boolean; reason?: string } {
+  const nonEmptyCount = values.filter(
+    (value) => value.trim() !== "",
+  ).length;
+
+  if (
+    nonEmptyCount === 0 ||
+    target === "ignore" ||
+    target === "key_feature" ||
+    target === "image" ||
+    target === "style" ||
+    target === "assembly_required"
+  ) {
+    return { ok: true };
+  }
+
+  const priceRatio = sampleRatio(values, looksLikePrice);
+  const formattedMoneyRatio = sampleRatio(
+    values,
+    looksLikeFormattedMoney,
+  );
+  const numericRatio = sampleRatio(values, looksLikeNumericValue);
+  const longTextRatio = sampleRatio(values, looksLikeText);
+  const dateRatio = sampleRatio(values, looksLikeDate);
+  const quantityValueRatio = sampleRatio(
+    values,
+    (value) =>
+      looksLikeQuantity(value) || looksLikeNumericValue(value),
+  );
+  const urlRatio = sampleRatio(values, looksLikeUrl);
+  const proseRatio = sampleRatio(values, looksLikeProseValue);
+  const codeRatio = sampleRatio(values, looksLikeCodeValue);
+
+  switch (target) {
+    case "quantity":
+      return quantityValueRatio >= 0.5
+        ? { ok: true }
+        : {
+            ok: false,
+            reason: "Sample values do not look like quantities.",
+          };
+    case "price":
+      return priceRatio >= 0.5
+        ? { ok: true }
+        : {
+            ok: false,
+            reason: "Sample values do not look like prices.",
+          };
+    case "sku":
+      return formattedMoneyRatio >= 0.5 ||
+        longTextRatio >= 0.5 ||
+        urlRatio >= 0.5 ||
+        (proseRatio >= 0.5 && codeRatio < 0.5)
+        ? {
+            ok: false,
+            reason:
+              "Sample values look like prices or names, not item codes.",
+          }
+        : { ok: true };
+    case "name":
+      return priceRatio >= 0.5 ||
+        numericRatio >= 0.5 ||
+        dateRatio >= 0.5 ||
+        urlRatio >= 0.5 ||
+        (codeRatio >= 0.8 && proseRatio < 0.2)
+        ? {
+            ok: false,
+            reason:
+              "Sample values look like prices, dates or item codes, not product names.",
+          }
+        : { ok: true };
+    case "width":
+    case "depth":
+    case "height":
+      return numericRatio >= 0.5
+        ? { ok: true }
+        : {
+            ok: false,
+            reason: "Sample values are not numbers.",
+          };
+    case "dimensions_text":
+      return sampleRatio(values, (value) => /\d/.test(value)) >= 0.5
+        ? { ok: true }
+        : {
+            ok: false,
+            reason: "Sample values do not look like dimensions.",
+          };
+    case "colour":
+    case "material":
+    case "category":
+    case "description":
+      return priceRatio >= 0.7 || urlRatio >= 0.7
+        ? {
+            ok: false,
+            reason: "Sample values do not match this column type.",
+          }
+        : { ok: true };
+    default:
+      return { ok: true };
+  }
+}
+
 export function detectFlexibleMapping(
   headers: string[],
   samples: string[][],
 ): FlexibleColumnSuggestion[] {
-  const hasExplicitSku = hasExplicitSkuHeader(headers);
+  const hasExplicitName = hasExplicitNameHeader(headers);
   const base: FlexibleColumnSuggestion[] = headers.map(
     (header, index) => {
       const values = samples
         .map((row) => row[index] ?? "")
         .slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS);
       const nonEmpty = values.filter((value) => value.trim() !== "");
-      const synonym = synonymTarget(header, hasExplicitSku);
+      const synonym = synonymTarget(header, hasExplicitName);
       const normalized = normalizeHeader(header);
 
       if (
@@ -492,21 +889,35 @@ export function detectFlexibleMapping(
           target: "ignore",
           confidence: "none",
           reason: "Helper or non-product column",
+          needsChoice: false,
         };
       }
 
       if (synonym) {
+        let confidence = synonym.confidence;
+        let reason = synonym.reason;
+        let needsChoice = false;
+
+        if (synonym.target !== "ignore") {
+          const compatibility = evaluateValueCompatibility(
+            synonym.target,
+            values,
+          );
+
+          if (!compatibility.ok && compatibility.reason) {
+            confidence = "guess";
+            needsChoice = true;
+            reason = `${reason}; ${compatibility.reason} Choose the correct mapping.`;
+          }
+        }
+
         return {
           header,
           index,
           target: synonym.target,
-          confidence: synonym.confidence,
-          reason:
-            synonym.target === "ignore"
-              ? "Retail or helper column; not imported"
-              : synonym.confidence === "sure"
-                ? "Matched the column name"
-                : "Matched part of the column name",
+          confidence,
+          reason,
+          needsChoice,
         };
       }
 
@@ -517,6 +928,7 @@ export function detectFlexibleMapping(
           target: "image",
           confidence: "guess",
           reason: "Most sample values are image links",
+          needsChoice: true,
         };
       }
 
@@ -536,7 +948,7 @@ export function detectFlexibleMapping(
           isIntegerMoneyValue(value),
         );
         const headerHintsPrice =
-          /price|cost|amount|msrp|retail|wholesale|dealer|warehouse/i.test(
+          /price|cost|amount|wholesale|dealer|warehouse|whse/i.test(
             normalized,
           );
 
@@ -547,6 +959,7 @@ export function detectFlexibleMapping(
             target: "price",
             confidence: "guess",
             reason: "Most sample values look like prices",
+            needsChoice: true,
           };
         }
       }
@@ -561,6 +974,7 @@ export function detectFlexibleMapping(
           target: "description",
           confidence: "guess",
           reason: "Most sample values are long text",
+          needsChoice: true,
         };
       }
 
@@ -570,6 +984,7 @@ export function detectFlexibleMapping(
         target: "ignore",
         confidence: "none",
         reason: "No clear match",
+        needsChoice: false,
       };
     },
   );
@@ -587,6 +1002,7 @@ export function detectFlexibleMapping(
     if (descriptionColumn) {
       descriptionColumn.target = "name";
       descriptionColumn.confidence = "guess";
+      descriptionColumn.needsChoice = true;
       descriptionColumn.reason =
         "No name column; using Description as the product name";
     } else {
@@ -594,6 +1010,7 @@ export function detectFlexibleMapping(
         if (
           item.target !== "ignore" ||
           isDateOrQuantityHeader(item.header) ||
+          isIgnoredHeader(normalizeHeader(item.header)) ||
           isIdLikeHeader(item.header)
         ) {
           return false;
@@ -617,6 +1034,7 @@ export function detectFlexibleMapping(
       if (candidate) {
         candidate.target = "name";
         candidate.confidence = "guess";
+        candidate.needsChoice = true;
         candidate.reason = "Short text could be the product name";
       }
     }
@@ -645,8 +1063,43 @@ export function detectFlexibleMapping(
     if (candidate) {
       candidate.target = "sku";
       candidate.confidence = "guess";
+      candidate.needsChoice = true;
       candidate.reason = "Sample values look like item codes";
     }
+  }
+
+  const byTarget = new Map<
+    FlexibleTargetField,
+    FlexibleColumnSuggestion[]
+  >();
+
+  for (const suggestion of base) {
+    if (!SINGLE_VALUE_TARGETS.has(suggestion.target)) {
+      continue;
+    }
+
+    const group = byTarget.get(suggestion.target) ?? [];
+    group.push(suggestion);
+    byTarget.set(suggestion.target, group);
+  }
+
+  for (const [target, group] of byTarget.entries()) {
+    if (group.length < 2) {
+      continue;
+    }
+
+    for (const suggestion of group) {
+      suggestion.confidence = "guess";
+      suggestion.needsChoice = true;
+      suggestion.reason = `Multiple columns could be ${FLEXIBLE_TARGET_LABELS[target]}; choose the correct one.`;
+    }
+  }
+
+  for (const suggestion of base) {
+    suggestion.needsChoice =
+      suggestion.needsChoice === true ||
+      (suggestion.confidence === "guess" &&
+        suggestion.target !== "ignore");
   }
 
   return base;
@@ -827,7 +1280,7 @@ function caseWord(word: string): string {
 }
 
 export function readableName(value: string): string {
-  const text = expandShortWith(normalizeSupplierText(value));
+  const text = normalizeSupplierText(value);
   const parts = text.split(/(\s+|\/|&|\+|,|-)/);
 
   return parts

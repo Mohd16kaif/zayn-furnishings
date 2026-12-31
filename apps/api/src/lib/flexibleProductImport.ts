@@ -1089,6 +1089,19 @@ function computePdfColumnBoundaries(
   return boundaries;
 }
 
+function looksLikePdfPriceValue(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  return (
+    /^\$?\s*-?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?$/.test(trimmed) ||
+    /^\$?\s*-?\d+(?:\.\d{1,2})?$/.test(trimmed)
+  );
+}
+
 function pdfColumnIndex(
   item: PositionedPdfItem,
   boundaries: number[],
@@ -1198,7 +1211,7 @@ async function decodeFlexiblePdf(
     if (!firstHeaderLine) {
       throw new HttpError(
         400,
-        "The PDF table could not be read reliably because no header row was found.",
+        "The PDF has no price or item table (no header row was found), so it was not imported. Upload a text-based price list with item and price columns.",
       );
     }
 
@@ -1210,7 +1223,7 @@ async function decodeFlexiblePdf(
     if (headerLabels.length < 2) {
       throw new HttpError(
         400,
-        "The PDF table could not be read reliably because the header has fewer than two columns.",
+        "The PDF has no price or item table (the header has fewer than two columns), so it was not imported. Upload a text-based price list with item and price columns.",
       );
     }
 
@@ -1339,7 +1352,7 @@ async function decodeFlexiblePdf(
 
         throw new HttpError(
           400,
-          "The PDF table could not be read reliably because no product rows matched the header columns.",
+          "The PDF has no price or item table with rows matching the header, so it was not imported. Upload a text-based price list with item and price columns.",
         );
       }
 
@@ -1416,6 +1429,43 @@ async function decodeFlexiblePdf(
 
     if (rows.length === 0) {
       throw new HttpError(400, "The PDF has no product rows.");
+    }
+
+    const sampleRows = rows
+      .slice(0, 5)
+      .map((cells) =>
+        headerLabels.map((_, columnIndex) => cells[columnIndex] ?? ""),
+      );
+    const pdfSuggestions = detectFlexibleMapping(
+      headerLabels,
+      sampleRows,
+    );
+    const itemColumn = pdfSuggestions.find(
+      (suggestion) => suggestion.target === "sku",
+    );
+    const priceColumn = pdfSuggestions.find(
+      (suggestion) => suggestion.target === "price",
+    );
+    const hasItemValues =
+      itemColumn !== undefined &&
+      rows
+        .slice(0, 20)
+        .some(
+          (cells) => (cells[itemColumn.index] ?? "").trim() !== "",
+        );
+    const hasPriceValues =
+      priceColumn !== undefined &&
+      rows
+        .slice(0, 20)
+        .some((cells) =>
+          looksLikePdfPriceValue(cells[priceColumn.index] ?? ""),
+        );
+
+    if (!itemColumn || !priceColumn || !hasItemValues || !hasPriceValues) {
+      throw new HttpError(
+        400,
+        "The PDF has no price or item table, so it was not imported. Upload a text-based price list with item and price columns.",
+      );
     }
 
     const warnings: string[] = [];

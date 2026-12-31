@@ -157,6 +157,103 @@ describe("flexible import detection", () => {
     expect(byHeader.Reference).not.toBe("sku");
   });
 
+  it("maps supplier short header forms regardless of case, spaces or punctuation", () => {
+    const cases: Array<[string, string, string]> = [
+      ["SKU", "ITEM-1", "sku"],
+      ["Item", "ITEM-1", "sku"],
+      ["Item #", "ITEM-1", "sku"],
+      ["Item No", "ITEM-1", "sku"],
+      ["Model", "ITEM-1", "sku"],
+      ["Model #", "ITEM-1", "sku"],
+      ["Code", "ITEM-1", "sku"],
+      ["Part No", "ITEM-1", "sku"],
+      ["Name", "Oak Chair", "name"],
+      ["Description", "Oak Chair", "name"],
+      ["Desc", "Oak Chair", "name"],
+      ["Product", "Oak Chair", "name"],
+      ["Price", "129.00", "price"],
+      ["Cost", "129.00", "price"],
+      ["Unit Price", "129.00", "price"],
+      ["Dealer Price", "129.00", "price"],
+      ["Whse", "129.00", "price"],
+      ["Warehouse", "129.00", "price"],
+      ["NJ Warehouse", "129.00", "price"],
+      ["MSRP", "199.00", "ignore"],
+      ["Retail", "199.00", "ignore"],
+      ["Original Price", "199.00", "ignore"],
+      ["Qty", "5", "quantity"],
+      ["QTY", "5", "quantity"],
+      ["Quantity", "5", "quantity"],
+      ["NJ Qty", "5", "quantity"],
+      ["On Hand", "5", "quantity"],
+      ["OH", "5", "quantity"],
+      ["Avail", "5", "quantity"],
+      ["Cat", "Living Room", "category"],
+      ["Color", "Blue", "colour"],
+      ["Colour", "Blue", "colour"],
+      ["Clr", "Blue", "colour"],
+      ["Mat", "Oak", "material"],
+      ["W", "20", "width"],
+      ["D", "30", "depth"],
+      ["H", "40", "height"],
+      ["Dim", "20W x 30D x 40H", "dimensions_text"],
+      ["Dims", "20W x 30D x 40H", "dimensions_text"],
+      ["Wt", "25", "ignore"],
+    ];
+
+    for (const [header, value, target] of cases) {
+      const mapping = detectFlexibleMapping([header], [[value]]);
+
+      expect(mapping[0]?.target, header).toBe(target);
+    }
+  });
+
+  it("marks competing columns for the admin to choose", () => {
+    const mapping = detectFlexibleMapping(
+      ["SKU", "Code", "Name", "Product", "Price", "Cost", "Qty", "On Hand"],
+      [
+        [
+          "ITEM-1",
+          "ITEM-2",
+          "Oak Chair",
+          "Pine Table",
+          "100.00",
+          "120.00",
+          "5",
+          "7",
+        ],
+      ],
+    );
+    const byHeader = Object.fromEntries(
+      mapping.map((item) => [item.header, item]),
+    );
+
+    expect(byHeader.SKU.target).toBe("sku");
+    expect(byHeader.Code.target).toBe("sku");
+    expect(byHeader.SKU.needsChoice).toBe(true);
+    expect(byHeader.SKU.confidence).toBe("guess");
+    expect(byHeader.SKU.reason).toMatch(/choose/i);
+    expect(byHeader.Price.needsChoice).toBe(true);
+    expect(byHeader.Price.confidence).toBe("guess");
+    expect(byHeader.Cost.needsChoice).toBe(true);
+    expect(byHeader.Name.needsChoice).toBe(true);
+    expect(byHeader.Product.needsChoice).toBe(true);
+    expect(byHeader.Qty.target).toBe("quantity");
+    expect(byHeader["On Hand"].target).toBe("quantity");
+  });
+
+  it("flags header guesses when the values do not match", () => {
+    const mapping = detectFlexibleMapping(
+      ["Item", "Name", "Price", "W"],
+      [["Oak Chair", "ITEM-1", "not a price", "wide"]],
+    );
+
+    for (const suggestion of mapping) {
+      expect(suggestion.confidence, suggestion.header).toBe("guess");
+      expect(suggestion.needsChoice, suggestion.header).toBe(true);
+    }
+  });
+
   it("keeps standard template columns mappable", () => {
     const headers = [
       "sku",
@@ -212,9 +309,9 @@ describe("flexible import detection", () => {
 });
 
 describe("flexible import conversion rules", () => {
-  it("converts ALL CAPS names to readable title case", () => {
+  it("converts ALL CAPS names to readable title case without rewriting words", () => {
     expect(readableName("CHARLIE-BLUE-CH W/LED")).toBe(
-      "Charlie-Blue-CH With LED",
+      "Charlie-Blue-CH W/LED",
     );
     expect(readableName("QUEEN BED")).toBe("Queen Bed");
     expect(readableName("KING BED WITH LED")).toBe(

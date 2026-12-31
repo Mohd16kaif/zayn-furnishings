@@ -999,7 +999,7 @@ export function FlexibleImportProductsClient() {
                       <div
                         key={header}
                         className={`min-w-0 rounded-xl border p-3 ${
-                          isNew
+                          isNew || suggestion?.needsChoice
                             ? "border-amber-300 bg-amber-50"
                             : "border-stone-200 bg-stone-50"
                         }`}
@@ -1046,6 +1046,17 @@ export function FlexibleImportProductsClient() {
                             </option>
                           ))}
                         </select>
+                        {suggestion?.needsChoice ? (
+                          <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs leading-5 text-amber-900">
+                            Needs your choice:{" "}
+                            {suggestion.reason ||
+                              "Check this column mapping."}
+                          </p>
+                        ) : suggestion?.reason ? (
+                          <p className="mt-2 text-xs leading-5 text-stone-500">
+                            {suggestion.reason}
+                          </p>
+                        ) : null}
                       </div>
                     );
                   })}

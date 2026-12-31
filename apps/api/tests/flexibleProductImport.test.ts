@@ -752,6 +752,119 @@ describe("structured supplier tables", () => {
       ],
     });
   });
+
+  it("maps supplier short forms and keeps quantity out of price and SKU", async () => {
+    const buffer = csv([
+      "Item #,Desc,Whse,Qty,On Hand,MSRP,Retail,Original Price,Clr,Mat,Cat,W,D,H,Dims,Wt",
+      "SHORT-1,Oak Chair,690.00,5,7,1380.00,999.00,1200.00,Blue,Oak,Beds,20,21,22,20x21x22,45",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const mapping = Object.fromEntries(
+      analysis.suggestions.map((item) => [item.header, item.target]),
+    );
+
+    expect(mapping["Item #"]).toBe("sku");
+    expect(mapping.Desc).toBe("name");
+    expect(mapping.Whse).toBe("price");
+    expect(mapping.Qty).toBe("quantity");
+    expect(mapping["On Hand"]).toBe("quantity");
+    expect(mapping.MSRP).toBe("ignore");
+    expect(mapping.Retail).toBe("ignore");
+    expect(mapping["Original Price"]).toBe("ignore");
+    expect(mapping.Wt).toBe("ignore");
+    expect(mapping.Clr).toBe("colour");
+    expect(mapping.Mat).toBe("material");
+    expect(mapping.Cat).toBe("category");
+    expect(mapping.W).toBe("width");
+    expect(mapping.D).toBe("depth");
+    expect(mapping.H).toBe("height");
+    expect(mapping.Dims).toBe("dimensions_text");
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.totals.create).toBe(1);
+    expect(preview.rows[0].values).toMatchObject({
+      sku: "SHORT-1",
+      name: "Oak Chair",
+      priceCents: 69000,
+      categorySlug: "beds",
+      color: "Blue",
+      material: "Oak",
+      width: 20,
+      depth: 21,
+      height: 22,
+      dimensionsText: "20x21x22",
+    });
+  });
+
+  it("does not rewrite or expand words in ALL CAPS product names", async () => {
+    const buffer = csv([
+      "SKU,Name,Price",
+      "CAP-1,CHAIR W/LED,100.00",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+
+    expect(analysis.defaultOptions.convertAllCaps).toBe(true);
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.rows[0].values?.name).toBe("Chair W/LED");
+  });
+
+  it("reads a PDF with supplier short headers", async () => {
+    const pdf = makeTextPdfTable([
+      ["Item #", "Desc", "Whse", "Qty"],
+      ["PDF-S1", "Oak Chair", "100.00", "5"],
+    ]);
+    const analysis = await analyzeFlexibleFile(
+      pdf,
+      "short.pdf",
+      CATEGORY_OPTIONS,
+    );
+    const mapping = Object.fromEntries(
+      analysis.suggestions.map((item) => [item.header, item.target]),
+    );
+
+    expect(analysis.rowCount).toBe(1);
+    expect(mapping["Item #"]).toBe("sku");
+    expect(mapping.Desc).toBe("name");
+    expect(mapping.Whse).toBe("price");
+    expect(mapping.Qty).toBe("quantity");
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      pdf,
+      analysis.defaultConfig,
+      { filename: "short.pdf" },
+    );
+
+    expect(preview.totals.create).toBe(1);
+    expect(preview.rows[0].values).toMatchObject({
+      sku: "PDF-S1",
+      name: "Oak Chair",
+      priceCents: 10000,
+    });
+  });
+
+  it("refuses a catalog PDF with no price or item table", async () => {
+    const pdf = makeTextPdfTable([
+      ["Description", "Category"],
+      ["Oak Chair", "Living Room"],
+      ["Pine Table", "Dining"],
+    ]);
+
+    await expect(
+      decodeFlexibleFile(pdf, "catalog.pdf"),
+    ).rejects.toThrow(/no price or item table/i);
+  });
 });
 
 describe("flexible import quality gates", () => {
