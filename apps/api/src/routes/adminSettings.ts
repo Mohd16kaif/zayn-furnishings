@@ -44,6 +44,11 @@ const settingsUpdateSchema = z
       .string()
       .trim()
       .max(120, "Delivery time message must be 120 characters or fewer."),
+    delivery_fee_cents: z
+      .number()
+      .int("Enter a whole number of cents.")
+      .positive("Delivery fee must be above 0.")
+      .max(100000000, "The delivery fee is too large."),
     free_delivery_threshold_cents: z
       .number()
       .int("Enter a whole number of dollars.")
@@ -118,6 +123,13 @@ adminSettingsRouter.patch(
           values.push({
             key: "lead_time_text",
             value: settings.lead_time_text,
+          });
+        }
+
+        if (settings.delivery_fee_cents !== undefined) {
+          values.push({
+            key: "delivery_fee_cents",
+            value: settings.delivery_fee_cents,
           });
         }
 

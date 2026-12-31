@@ -87,4 +87,34 @@ describe("computeDelivery", () => {
     expect(result.feeCents).toBe(4900);
     expect(result.amountToFreeCents).toBe(10000);
   });
+
+  it("uses the flat setting fee ahead of the legacy zone fee", () => {
+    const result = computeDelivery({
+      zone: { feeCents: 4900, freeOverCents: null },
+      deliveryFeeCents: 19900,
+      settingsThresholdCents: null,
+      subtotalCents: 10000,
+    });
+
+    expect(result.isFree).toBe(false);
+    expect(result.feeCents).toBe(19900);
+  });
+
+  it("charges the same flat fee for small and large order subtotals", () => {
+    const small = computeDelivery({
+      zone: { feeCents: 4900, freeOverCents: null },
+      deliveryFeeCents: 25000,
+      settingsThresholdCents: null,
+      subtotalCents: 1000,
+    });
+    const large = computeDelivery({
+      zone: { feeCents: 4900, freeOverCents: null },
+      deliveryFeeCents: 25000,
+      settingsThresholdCents: null,
+      subtotalCents: 100000,
+    });
+
+    expect(small.feeCents).toBe(25000);
+    expect(large.feeCents).toBe(25000);
+  });
 });

@@ -1,3 +1,5 @@
+export const DEFAULT_DELIVERY_FEE_CENTS = 19900;
+
 export interface DeliveryZoneInput {
   feeCents: number;
   freeOverCents: number | null;
@@ -5,6 +7,7 @@ export interface DeliveryZoneInput {
 
 export interface ComputeDeliveryInput {
   zone: DeliveryZoneInput | null;
+  deliveryFeeCents?: number | null;
   settingsThresholdCents: number | null;
   subtotalCents: number;
 }
@@ -24,12 +27,15 @@ export interface DeliveryComputation {
  * 2. settingsThresholdCents
  * 3. no free-delivery threshold
  *
- * The zone fee is charged unless the order qualifies as free (by threshold
- * or because the zone fee itself is zero). Callers decide availability
- * separately; a null zone means no delivery fee is known.
+ * The flat delivery fee (from store settings when provided) is charged once
+ * per order unless the order qualifies as free (by threshold). Legacy zone
+ * fees remain the fallback for callers that do not provide a flat fee.
+ * Callers decide availability separately; a null zone means no delivery fee
+ * is known.
  */
 export function computeDelivery({
   zone,
+  deliveryFeeCents,
   settingsThresholdCents,
   subtotalCents,
 }: ComputeDeliveryInput): DeliveryComputation {
@@ -38,7 +44,15 @@ export function computeDelivery({
     : 0;
   const threshold =
     zone?.freeOverCents ?? settingsThresholdCents ?? null;
-  const baseFee = zone?.feeCents ?? 0;
+  const feeSource =
+    zone === null
+      ? 0
+      : deliveryFeeCents !== undefined && deliveryFeeCents !== null
+        ? deliveryFeeCents
+        : zone.feeCents;
+  const baseFee = Number.isFinite(feeSource)
+    ? Math.max(0, Math.round(feeSource))
+    : 0;
   const qualifiesByThreshold =
     threshold !== null && subtotal >= threshold;
   const isFree =

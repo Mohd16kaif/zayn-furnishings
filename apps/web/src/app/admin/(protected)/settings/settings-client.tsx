@@ -102,6 +102,7 @@ export function SettingsClient() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [leadTimeText, setLeadTimeText] = useState("");
+  const [deliveryFeeDollars, setDeliveryFeeDollars] = useState("");
   const [thresholdDollars, setThresholdDollars] = useState("");
   const [noFreeDelivery, setNoFreeDelivery] = useState(false);
   const [showFinancing, setShowFinancing] = useState(false);
@@ -117,6 +118,9 @@ export function SettingsClient() {
     setPhone(data.phone);
     setEmail(data.email);
     setLeadTimeText(data.lead_time_text);
+    setDeliveryFeeDollars(
+      centsToDollarsInput(data.delivery_fee_cents),
+    );
     setThresholdDollars(
       centsToDollarsInput(data.free_delivery_threshold_cents),
     );
@@ -178,6 +182,8 @@ export function SettingsClient() {
       phone !== settings.phone ||
       email !== settings.email ||
       leadTimeText !== settings.lead_time_text ||
+      deliveryFeeDollars !==
+        centsToDollarsInput(settings.delivery_fee_cents) ||
       (noFreeDelivery
         ? settings.free_delivery_threshold_cents !== null
         : thresholdDollars !==
@@ -209,24 +215,38 @@ export function SettingsClient() {
     setSaveStatus("idle");
     setSaveMessage("");
 
+    const nextFieldErrors: Record<string, string> = {};
+    const parsedDeliveryFeeCents = dollarsToCents(deliveryFeeDollars);
+
+    if (parsedDeliveryFeeCents === null) {
+      nextFieldErrors.delivery_fee_cents = "Enter a delivery fee.";
+    } else if (parsedDeliveryFeeCents <= 0) {
+      nextFieldErrors.delivery_fee_cents =
+        "Delivery fee must be above 0.";
+    }
+
     let thresholdCents: number | null = null;
 
     if (!noFreeDelivery) {
       thresholdCents = dollarsToCents(thresholdDollars);
 
       if (thresholdCents === null) {
-        setFieldErrors({
-          free_delivery_threshold_cents:
-            "Enter a dollar amount, or choose No free delivery.",
-        });
-        setSaveStatus("error");
-        setSaveMessage("Please fix the highlighted fields.");
-        showToast("error", "Please fix the highlighted fields.");
-        inFlight.end();
-        setSaving(false);
-        return;
+        nextFieldErrors.free_delivery_threshold_cents =
+          "Enter a dollar amount, or choose No free delivery.";
       }
     }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setSaveStatus("error");
+      setSaveMessage("Please fix the highlighted fields.");
+      showToast("error", "Please fix the highlighted fields.");
+      inFlight.end();
+      setSaving(false);
+      return;
+    }
+
+    const deliveryFeeCents = parsedDeliveryFeeCents as number;
 
     try {
       const updated = await adminFetch<AdminStoreSettings>(
@@ -238,6 +258,7 @@ export function SettingsClient() {
             phone: phone.trim(),
             email: email.trim(),
             lead_time_text: leadTimeText.trim(),
+            delivery_fee_cents: deliveryFeeCents,
             free_delivery_threshold_cents: thresholdCents,
             show_financing: showFinancing,
             store_open: storeOpen,
@@ -575,6 +596,44 @@ export function SettingsClient() {
 
               <div className="mt-4 space-y-4">
                 <div>
+                  <label
+                    htmlFor="settings-delivery-fee"
+                    className={labelClass}
+                  >
+                    Delivery fee
+                  </label>
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-stone-500">
+                      $
+                    </span>
+                    <input
+                      id="settings-delivery-fee"
+                      inputMode="decimal"
+                      value={deliveryFeeDollars}
+                      onChange={(event) => {
+                        markEdited();
+                        setDeliveryFeeDollars(event.target.value);
+                      }}
+                      className={`${inputClass} mt-0 pl-7`}
+                      disabled={isStaff}
+                      placeholder="199"
+                      aria-invalid={Boolean(
+                        fieldErrors.delivery_fee_cents,
+                      )}
+                    />
+                  </div>
+                  <p className={helpClass}>
+                    Flat fee charged once per order, whatever the number of
+                    items. Enter a dollar amount above $0.
+                  </p>
+                  {fieldErrors.delivery_fee_cents ? (
+                    <p role="alert" className={errorClass}>
+                      {fieldErrors.delivery_fee_cents}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="border-t border-stone-100 pt-4">
                   <label
                     htmlFor="settings-threshold"
                     className={labelClass}

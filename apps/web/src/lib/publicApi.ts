@@ -1,4 +1,5 @@
 import {
+  DEFAULT_DELIVERY_FEE_CENTS,
   defaultStoreOpen,
   type PublicCartValidatedItem,
   type PublicCartValidateItem,
@@ -41,7 +42,7 @@ export const DEFAULT_STORE_SETTINGS: PublicStoreSettings = {
   phone: "",
   email: "",
   free_delivery_threshold_cents: null,
-  delivery_fee_cents: null,
+  delivery_fee_cents: DEFAULT_DELIVERY_FEE_CENTS,
   show_financing: false,
   store_open: defaultStoreOpen(APP_ENV),
   lead_time_text: "",

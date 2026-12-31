@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DEFAULT_DELIVERY_FEE_CENTS } from "@zayn/shared";
 import { ContentPage } from "@/components/storefront/content-page";
+import { formatDeliveryFee } from "@/lib/deliveryClient";
 import { buildPageMetadata } from "@/lib/pageMetadata";
+import { getSettings } from "@/lib/publicApi";
 
 export const instant = false;
 
@@ -12,7 +15,12 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/terms",
 });
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const { data: settings } = await getSettings();
+  const deliveryFee = formatDeliveryFee(
+    settings.delivery_fee_cents ?? DEFAULT_DELIVERY_FEE_CENTS,
+  );
+
   return (
     <ContentPage title="Terms of Service">
       <p className="zf-page__updated">Last updated: December 29, 2026</p>
@@ -51,7 +59,7 @@ export default function TermsPage() {
         <h2>5. Delivery</h2>
         <p>
           Delivery is available in Washington, D.C., Maryland and Virginia
-          only, at $199 per order, setup included. Delivery in 7 to 10 days.
+          only, at {deliveryFee} per order, setup included. Delivery in 7 to 10 days.
           See{" "}
           <Link href="/delivery" prefetch={false}>
             /delivery

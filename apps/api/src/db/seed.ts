@@ -446,6 +446,7 @@ async function seed() {
       { key: "store_name", value: API_BRAND.name },
       { key: "phone", value: "" },
       { key: "email", value: "" },
+      { key: "delivery_fee_cents", value: 19900 },
       { key: "free_delivery_threshold_cents", value: 199900 },
       { key: "show_financing", value: false },
     ])

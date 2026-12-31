@@ -1,4 +1,5 @@
 import {
+  DEFAULT_DELIVERY_FEE_CENTS,
   defaultAnnouncementBar,
   defaultStoreOpen,
   normalizeAnnouncementBar,
@@ -17,6 +18,7 @@ export type StoreSettingsValues = {
   phone: string;
   email: string;
   lead_time_text: string;
+  delivery_fee_cents: number;
   free_delivery_threshold_cents: number | null;
   show_financing: boolean;
   store_open: boolean;
@@ -32,6 +34,7 @@ export function defaultStoreSettings(
     phone: "",
     email: "",
     lead_time_text: "",
+    delivery_fee_cents: DEFAULT_DELIVERY_FEE_CENTS,
     free_delivery_threshold_cents: null,
     show_financing: false,
     store_open: defaultStoreOpen(appEnv),
@@ -50,6 +53,13 @@ export function coerceSettingValue(
     case "email":
     case "lead_time_text":
       return typeof value === "string" ? value : undefined;
+    case "delivery_fee_cents":
+      return typeof value === "number" &&
+        Number.isInteger(value) &&
+        value > 0 &&
+        value <= 100000000
+        ? value
+        : undefined;
     case "free_delivery_threshold_cents":
       if (value === null) {
         return null;
@@ -104,6 +114,9 @@ export async function readStoreSettings(
         break;
       case "lead_time_text":
         result.lead_time_text = value as string;
+        break;
+      case "delivery_fee_cents":
+        result.delivery_fee_cents = value as number;
         break;
       case "free_delivery_threshold_cents":
         result.free_delivery_threshold_cents = value as

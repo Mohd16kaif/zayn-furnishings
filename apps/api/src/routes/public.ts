@@ -36,7 +36,6 @@ import { db } from "../db/client";
 import {
   categories,
   contentBlocks,
-  deliveryZones,
   discountCodes,
   productImages,
   products,
@@ -1527,15 +1526,6 @@ publicRouter.get(
       const announcement = isAnnouncementBarActive(settings.announcement)
         ? settings.announcement
         : null;
-      const activeZones = await db!
-        .select({ feeCents: deliveryZones.feeCents })
-        .from(deliveryZones)
-        .where(eq(deliveryZones.isActive, true));
-      const activeFees = Array.from(
-        new Set(activeZones.map((zone) => zone.feeCents)),
-      );
-      const deliveryFeeCents =
-        activeFees.length === 1 ? activeFees[0] : null;
 
       res.json({
         store_name: settings.store_name,
@@ -1544,7 +1534,7 @@ publicRouter.get(
         lead_time_text: settings.lead_time_text,
         free_delivery_threshold_cents:
           settings.free_delivery_threshold_cents,
-        delivery_fee_cents: deliveryFeeCents,
+        delivery_fee_cents: settings.delivery_fee_cents,
         show_financing: settings.show_financing,
         store_open: settings.store_open,
         announcement,

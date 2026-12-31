@@ -20,6 +20,7 @@ export type AdminStoreSettings = {
   phone: string;
   email: string;
   lead_time_text: string;
+  delivery_fee_cents: number;
   free_delivery_threshold_cents: number | null;
   show_financing: boolean;
   store_open: boolean;

@@ -1,5 +1,8 @@
 import { and, eq, gte, lte } from "drizzle-orm";
-import { computeDelivery } from "@zayn/shared";
+import {
+  computeDelivery,
+  DEFAULT_DELIVERY_FEE_CENTS,
+} from "@zayn/shared";
 import { deliveryZones } from "../db/schema";
 import type { Executor } from "./adminCatalog";
 import { readStoreSettings } from "./storeSettings";
@@ -57,6 +60,8 @@ export async function computeDeliveryQuote(
       feeCents: zone.feeCents,
       freeOverCents: zone.freeOverCents,
     },
+    deliveryFeeCents:
+      settings.delivery_fee_cents ?? DEFAULT_DELIVERY_FEE_CENTS,
     settingsThresholdCents: settings.free_delivery_threshold_cents,
     subtotalCents,
   });

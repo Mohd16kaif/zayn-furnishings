@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  DEFAULT_DELIVERY_FEE_CENTS,
   DELIVERY_STATES,
   formatProductDisplayName,
   type PublicContentBlock,
@@ -262,7 +263,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const displayName = formatProductDisplayName(product.name, categoryName);
   const storeName = settingsResult.data.store_name;
   const leadTimeText = settingsResult.data.lead_time_text.trim();
-  const deliveryFeeCents = settingsResult.data.delivery_fee_cents ?? 19900;
+  const deliveryFeeCents =
+    settingsResult.data.delivery_fee_cents ??
+    DEFAULT_DELIVERY_FEE_CENTS;
   const deliveryStatesLabel = `${DELIVERY_STATES.slice(0, -1).join(", ")} and ${
     DELIVERY_STATES[DELIVERY_STATES.length - 1]
   }`;

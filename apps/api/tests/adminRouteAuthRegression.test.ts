@@ -103,6 +103,7 @@ const STORE_SETTINGS = {
   store_name: "Test Store",
   phone: "",
   email: "",
+  delivery_fee_cents: 19900,
   free_delivery_threshold_cents: null,
   show_financing: false,
   store_open: true,
@@ -276,6 +277,24 @@ describe("admin auth route mounting regression", () => {
     expect(await response.json()).toMatchObject({
       store_open: true,
     });
+  });
+
+  it("rejects a zero or negative delivery fee", async () => {
+    for (const deliveryFeeCents of [0, -100]) {
+      const response = await patch(
+        "/admin/settings",
+        { delivery_fee_cents: deliveryFeeCents },
+        { "x-admin-session": "session-token" },
+      );
+      const body = (await response.json()) as {
+        fields?: Record<string, string>;
+      };
+
+      expect(response.status).toBe(400);
+      expect(body.fields?.delivery_fee_cents).toBe(
+        "Delivery fee must be above 0.",
+      );
+    }
   });
 
   it("requires the storefront key on anonymous auth endpoints", async () => {
