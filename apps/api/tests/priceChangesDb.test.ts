@@ -971,6 +971,72 @@ describeWithDatabase("bulk price change database behavior", () => {
   );
 
   it(
+    "applies a current price multiplier in integer cents and can undo",
+    async () => {
+      const admin = await createAdmin();
+      const category = await createCategory();
+      const product = await createProduct(category.id, 1000);
+      const params: PriceChangeParamsInput = {
+        scope: {
+          type: "category",
+          category_id: category.id,
+          include_children: true,
+        },
+        statuses: ["active"],
+        mode: "multiplier",
+        value: 1.627,
+        apply_to: "regular",
+        rounding: "none",
+      };
+      const { preview, okRows, token } = await tokenFor(params);
+      const previewRow = preview.rows.find(
+        (entry) => entry.productId === product.id,
+      );
+
+      expect(previewRow).toMatchObject({
+        oldPrice: 1000,
+        newPrice: 1627,
+        status: "ok",
+      });
+      expect(okRows[0]?.newPrice).toBe(1627);
+
+      const applied = await applyPriceChange(database, {
+        adminId: admin.id,
+        params,
+        previewToken: token,
+        secret: SECRET,
+      });
+
+      expect(applied.batch.itemCount).toBe(1);
+      expect(applied.params.value).toBe(1.627);
+
+      const [afterApply] = await database
+        .select()
+        .from(products)
+        .where(eq(products.id, product.id));
+
+      expect(afterApply.priceCents).toBe(1627);
+      expect(Number.isInteger(afterApply.priceCents)).toBe(true);
+
+      const undone = await undoPriceChangeBatch(database, {
+        adminId: admin.id,
+        batchId: applied.batch.id,
+      });
+
+      expect(undone.restored_count).toBe(1);
+      expect(undone.skipped_count).toBe(0);
+
+      const [afterUndo] = await database
+        .select()
+        .from(products)
+        .where(eq(products.id, product.id));
+
+      expect(afterUndo.priceCents).toBe(1000);
+    },
+    60_000,
+  );
+
+  it(
     "calculates from supplier cost without compounding and can undo",
     async () => {
       const admin = await createAdmin();

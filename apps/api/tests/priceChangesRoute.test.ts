@@ -449,6 +449,104 @@ describe("admin price change preview and apply", () => {
     ).toBe(true);
   });
 
+  it("previews and applies a 3-decimal current price multiplier in cents", async () => {
+    const params: PriceChangeParamsInput = {
+      ...PARAMS,
+      mode: "multiplier",
+      value: 1.627,
+    };
+    const rows = [productRow("p1", 1000), productRow("p2", 999)];
+    state.selectResults.push(rows);
+
+    const previewResponse = await preview(params);
+    const previewBody = (await previewResponse.json()) as {
+      preview_token: string;
+      rows: Array<{
+        old_price_cents: number;
+        new_price_cents: number;
+        percent_change: number | null;
+      }>;
+    };
+
+    expect(previewResponse.status).toBe(200);
+    expect(previewBody.rows[0]).toMatchObject({
+      old_price_cents: 1000,
+      new_price_cents: 1627,
+      percent_change: 62.7,
+    });
+    expect(previewBody.rows[1]).toMatchObject({
+      old_price_cents: 999,
+      new_price_cents: 1625,
+    });
+
+    state.selectResults.push(rows);
+
+    const applyResponse = await apply(
+      params,
+      previewBody.preview_token,
+    );
+
+    expect(applyResponse.status).toBe(200);
+    expect(state.inserts[1].values).toEqual([
+      expect.objectContaining({
+        productId: "p1",
+        oldPriceCents: 1000,
+        newPriceCents: 1627,
+      }),
+      expect.objectContaining({
+        productId: "p2",
+        oldPriceCents: 999,
+        newPriceCents: 1625,
+      }),
+    ]);
+  });
+
+  it("rejects multipliers that are not above 0 or use more than 3 decimals", async () => {
+    for (const value of [0, -1]) {
+      const response = await preview({
+        ...PARAMS,
+        mode: "multiplier",
+        value,
+      });
+      const body = (await response.json()) as {
+        fields?: Record<string, string>;
+      };
+
+      expect(response.status).toBe(400);
+      expect(body.fields?.value).toContain("above 0");
+    }
+
+    const tooPrecise = await preview({
+      ...PARAMS,
+      mode: "multiplier",
+      value: 1.6274,
+    });
+    const tooPreciseBody = (await tooPrecise.json()) as {
+      fields?: Record<string, string>;
+    };
+
+    expect(tooPrecise.status).toBe(400);
+    expect(tooPreciseBody.fields?.value).toBe(
+      "Use at most 3 decimal places.",
+    );
+
+    state.selectResults.push([
+      productRow("p1", 999, null, { supplierCostCents: 1234 }),
+    ]);
+    const costResponse = await preview({
+      ...PARAMS,
+      mode: "cost_multiplier",
+      value: 1.627,
+      apply_to: "regular",
+    });
+    const costBody = (await costResponse.json()) as {
+      rows: Array<{ new_price_cents: number }>;
+    };
+
+    expect(costResponse.status).toBe(200);
+    expect(costBody.rows[0].new_price_cents).toBe(2008);
+  });
+
   it("returns 409 when prices changed after the preview and writes nothing", async () => {
     const token = await previewToken(PARAMS, [productRow("p1", 1000)]);
     state.writes = 0;

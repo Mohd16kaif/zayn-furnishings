@@ -148,6 +148,33 @@ describe("price change preview token", () => {
     );
   });
 
+  it("keeps 3 decimal multiplier precision in the token", () => {
+    const multiplierParams: PriceChangeParamsInput = {
+      ...PARAMS,
+      mode: "multiplier",
+      value: 1.627,
+    };
+    const token = signPriceChangePreview({
+      params: multiplierParams,
+      okRows: ROWS,
+      secret: SECRET,
+      now: NOW,
+    });
+
+    expect(canonicalPriceChangeParams(multiplierParams)).toContain(
+      "|multiplier|1627|",
+    );
+    expect(
+      verifyPriceChangePreview({
+        token,
+        params: { ...multiplierParams, value: 1.626 },
+        okRows: ROWS,
+        secret: SECRET,
+        now: NOW,
+      }),
+    ).toEqual({ ok: false, reason: "invalid" });
+  });
+
   it("rejects a token from a different supplier filter", () => {
     const supplierParams: PriceChangeParamsInput = {
       ...PARAMS,

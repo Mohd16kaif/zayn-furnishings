@@ -8,9 +8,15 @@ const TOKEN_VERSION = "v1";
 
 function normalizedValue(params: PriceChangeParamsInput): number {
   if (
+    params.mode === "multiplier" ||
+    params.mode === "cost_multiplier"
+  ) {
+    return Math.round(params.value * 1000);
+  }
+
+  if (
     params.mode === "percent_increase" ||
     params.mode === "percent_decrease" ||
-    params.mode === "cost_multiplier" ||
     params.mode === "cost_percent"
   ) {
     return Math.round(params.value * 100);

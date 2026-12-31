@@ -5,6 +5,7 @@ export type BulkPriceChangeMode =
   | "percent_decrease"
   | "amount_increase"
   | "amount_decrease"
+  | "multiplier"
   | "cost_multiplier"
   | "cost_percent";
 
@@ -31,6 +32,53 @@ export const BULK_PRICE_PERCENT_MAX = 90;
 export const BULK_PRICE_MAX_PRODUCTS = 5000;
 export const BULK_PRICE_CONFIRM_THRESHOLD = 500;
 export const BULK_PRICE_CONFIRM_WORD = "CHANGE";
+export const BULK_PRICE_MULTIPLIER_MAX = 1000;
+
+export function multiplierPercentChange(value: number): number | null {
+  if (!Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+
+  return (value - 1) * 100;
+}
+
+export function multiplierMarginPercent(value: number): number | null {
+  if (!Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+
+  return ((value - 1) / value) * 100;
+}
+
+export function formatPercentChange(value: number | null): string | null {
+  if (value === null || !Number.isFinite(value)) {
+    return null;
+  }
+
+  const rounded = Number(value.toFixed(2));
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+
+  return `${normalized > 0 ? "+" : ""}${normalized}%`;
+}
+
+export function formatMultiplierPercentChange(
+  value: number,
+): string | null {
+  return formatPercentChange(multiplierPercentChange(value));
+}
+
+export function formatMultiplierMargin(value: number): string | null {
+  const margin = multiplierMarginPercent(value);
+
+  if (margin === null) {
+    return null;
+  }
+
+  const rounded = Number(margin.toFixed(1));
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+
+  return `${normalized.toFixed(1)}% margin before fees`;
+}
 
 export type BulkPriceChangeScope =
   | { type: "all" }
@@ -169,12 +217,20 @@ function nextPrice(
     return cents + amountCents(params.value);
   }
 
+  if (params.mode === "multiplier") {
+    return applyMultiplier(cents, params.value);
+  }
+
   return cents - amountCents(params.value);
 }
 
-function multiplierBasisPoints(value: number): number {
+function multiplierThousandths(value: number): number {
   const finite = Number.isFinite(value) ? value : 0;
-  return Math.max(1, Math.round(finite * 100));
+  return Math.max(1, Math.round(finite * 1000));
+}
+
+function applyMultiplier(cents: number, value: number): number {
+  return roundedHalfUp(cents * multiplierThousandths(value), 1000);
 }
 
 function priceFromSupplierCost(
@@ -182,13 +238,10 @@ function priceFromSupplierCost(
   params: BulkPriceChangeParams,
 ): number {
   if (params.mode === "cost_multiplier") {
-    return roundedHalfUp(
-      costCents * multiplierBasisPoints(params.value),
-      100,
-    );
+    return applyMultiplier(costCents, params.value);
   }
 
-  const markupBasisPoints = multiplierBasisPoints(params.value);
+  const markupBasisPoints = percentBasisPoints(params.value);
 
   return roundedHalfUp(
     costCents * (10_000 + markupBasisPoints),
@@ -491,9 +544,15 @@ function statusWords(statuses: BulkPriceProductStatus[]): string {
 }
 
 function modeWords(params: BulkPriceChangeParams): string {
+  if (params.mode === "multiplier") {
+    return `multiply current prices by ${Number(
+      params.value.toFixed(3),
+    )}x`;
+  }
+
   if (params.mode === "cost_multiplier") {
     return `calculate from supplier cost at ${Number(
-      params.value.toFixed(2),
+      params.value.toFixed(3),
     )}x`;
   }
 

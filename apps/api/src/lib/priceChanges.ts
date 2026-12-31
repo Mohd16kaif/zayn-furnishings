@@ -44,6 +44,16 @@ import { verifyPriceChangePreview } from "./priceChangeToken";
 const hasAtMostTwoDecimals = (value: number) =>
   Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
 
+const hasAtMostThreeDecimals = (value: number) =>
+  Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-9;
+
+const multiplierValueSchema = z
+  .number()
+  .finite("Enter a valid multiplier.")
+  .gt(0, "Enter a multiplier above 0.")
+  .max(1000, "Enter 1,000 or less.")
+  .refine(hasAtMostThreeDecimals, "Use at most 3 decimal places.");
+
 const scopeSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("all") }).strict(),
   z
@@ -96,17 +106,20 @@ const amountParams = z
   })
   .strict();
 
+const multiplierParams = z
+  .object({
+    ...baseParams,
+    mode: z.literal("multiplier"),
+    value: multiplierValueSchema,
+  })
+  .strict();
+
 const costMultiplierParams = z
   .object({
     ...baseParams,
     apply_to: z.literal("regular"),
     mode: z.literal("cost_multiplier"),
-    value: z
-      .number()
-      .finite("Enter a valid multiplier.")
-      .min(0.01, "Enter at least 0.01.")
-      .max(1000, "Enter 1,000 or less.")
-      .refine(hasAtMostTwoDecimals, "Use at most 2 decimal places."),
+    value: multiplierValueSchema,
   })
   .strict();
 
@@ -127,6 +140,7 @@ const costPercentParams = z
 export const priceChangeParamsSchema = z.discriminatedUnion("mode", [
   percentParams,
   amountParams,
+  multiplierParams,
   costMultiplierParams,
   costPercentParams,
 ]);
@@ -736,6 +750,17 @@ export async function getPriceChangeBatch(
   };
 }
 
+function serializePercentChange(
+  oldCents: number,
+  newCents: number,
+): number | null {
+  if (!Number.isFinite(oldCents) || oldCents <= 0) {
+    return null;
+  }
+
+  return Math.round(((newCents - oldCents) / oldCents) * 10000) / 100;
+}
+
 export function serializePriceChangeRow(row: BulkPriceChangeRow) {
   return {
     product_id: row.productId,
@@ -746,6 +771,7 @@ export function serializePriceChangeRow(row: BulkPriceChangeRow) {
     old_sale_price_cents: row.oldSale,
     new_price_cents: row.newPrice,
     new_sale_price_cents: row.newSale,
+    percent_change: serializePercentChange(row.oldPrice, row.newPrice),
     supplier_cost_cents: row.supplierCostCents ?? null,
     status: row.status,
     reason: row.reason,

@@ -3,6 +3,8 @@ import {
   BULK_PRICE_MAX_CENTS,
   computeBulkPriceChange,
   describeBulkPriceChange,
+  formatMultiplierMargin,
+  formatMultiplierPercentChange,
   type BulkPriceChangeParams,
   type BulkPriceChangeRounding,
   type BulkPriceProduct,
@@ -130,6 +132,80 @@ describe("computeBulkPriceChange percent and amount math", () => {
   });
 });
 
+describe("computeBulkPriceChange current price multiplier", () => {
+  it("multiplies the current price in integer cents with up to 3 decimals", () => {
+    const result = computeBulkPriceChange(
+      [product("p1", 1000), product("p2", 999), product("p3", 2000)],
+      params({ mode: "multiplier", value: 1.627 }),
+    );
+
+    expect(rowFor(result, "p1").newPrice).toBe(1627);
+    expect(rowFor(result, "p2").newPrice).toBe(1625);
+    expect(rowFor(result, "p3").newPrice).toBe(3254);
+    expect(
+      result.rows.every((row) => Number.isInteger(row.newPrice)),
+    ).toBe(true);
+  });
+
+  it("lowers current prices below 1x", () => {
+    const result = computeBulkPriceChange(
+      [product("p1", 1000), product("p2", 999)],
+      params({ mode: "multiplier", value: 0.9 }),
+    );
+
+    expect(rowFor(result, "p1").newPrice).toBe(900);
+    expect(rowFor(result, "p2").newPrice).toBe(899);
+  });
+
+  it("applies a multiplier to sale prices and both prices", () => {
+    const result = computeBulkPriceChange(
+      [product("p1", 1000, 800)],
+      params({ mode: "multiplier", value: 1.25, applyTo: "both" }),
+    );
+    const row = rowFor(result, "p1");
+
+    expect(row.status).toBe("ok");
+    expect(row.newPrice).toBe(1250);
+    expect(row.newSale).toBe(1000);
+  });
+
+  it("keeps rounding behaviour and blocks results below the minimum", () => {
+    const rounded = computeBulkPriceChange(
+      [product("p1", 1000)],
+      params({
+        mode: "multiplier",
+        value: 1.627,
+        rounding: "end_99",
+      }),
+    );
+    const blocked = computeBulkPriceChange(
+      [product("p1", 100)],
+      params({ mode: "multiplier", value: 0.5 }),
+    );
+
+    expect(rowFor(rounded, "p1").newPrice).toBe(1699);
+    expect(rowFor(blocked, "p1").status).toBe("blocked");
+    expect(rowFor(blocked, "p1").reason).toContain("below $1.00");
+  });
+
+  it("formats the live percent change and margin hints", () => {
+    expect(formatMultiplierPercentChange(1.65)).toBe("+65%");
+    expect(formatMultiplierPercentChange(0.9)).toBe("-10%");
+    expect(formatMultiplierPercentChange(1.627)).toBe("+62.7%");
+    expect(formatMultiplierMargin(1.65)).toBe(
+      "39.4% margin before fees",
+    );
+  });
+
+  it("describes the current price multiplier in plain words", () => {
+    expect(
+      describeBulkPriceChange(
+        params({ mode: "multiplier", value: 1.627 }),
+      ),
+    ).toContain("multiply current prices by 1.627x");
+  });
+});
+
 describe("computeBulkPriceChange supplier cost pricing", () => {
   it("calculates from supplier cost with a multiplier or percentage markup", () => {
     const productRow = product("p1", 999, null, {
@@ -148,6 +224,17 @@ describe("computeBulkPriceChange supplier cost pricing", () => {
     expect(rowFor(markup, "p1").newPrice).toBe(2036);
     expect(Number.isInteger(rowFor(multiplier, "p1").newPrice)).toBe(true);
     expect(rowFor(multiplier, "p1").supplierCostCents).toBe(1234);
+  });
+
+  it("calculates a cost multiplier with 3 decimals in integer cents", () => {
+    const result = computeBulkPriceChange(
+      [product("p1", 999, null, { supplierCostCents: 1234 })],
+      params({ mode: "cost_multiplier", value: 1.627 }),
+    );
+    const row = rowFor(result, "p1");
+
+    expect(row.newPrice).toBe(2008);
+    expect(Number.isInteger(row.newPrice)).toBe(true);
   });
 
   it("does not compound when the same cost calculation is repeated", () => {

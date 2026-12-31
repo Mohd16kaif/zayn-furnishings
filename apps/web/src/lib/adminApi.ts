@@ -677,6 +677,7 @@ export type AdminPriceChangeMode =
   | "percent_decrease"
   | "amount_increase"
   | "amount_decrease"
+  | "multiplier"
   | "cost_multiplier"
   | "cost_percent";
 
@@ -707,6 +708,7 @@ export type AdminPriceChangeRow = {
   old_sale_price_cents: number | null;
   new_price_cents: number;
   new_sale_price_cents: number | null;
+  percent_change?: number | null;
   supplier_cost_cents?: number | null;
   status: "ok" | "unchanged" | "blocked";
   reason: string | null;

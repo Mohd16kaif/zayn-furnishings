@@ -22,6 +22,10 @@ import {
   BULK_PRICE_CONFIRM_THRESHOLD,
   BULK_PRICE_CONFIRM_WORD,
   BULK_PRICE_MAX_PRODUCTS,
+  BULK_PRICE_MULTIPLIER_MAX,
+  formatMultiplierMargin,
+  formatMultiplierPercentChange,
+  formatPercentChange,
 } from "@zayn/shared";
 import { dollarsToCents } from "@/lib/adminMoney";
 import {
@@ -49,9 +53,48 @@ type StatusChoice = "active_draft" | "active" | "draft" | "all";
 
 type Direction = "increase" | "decrease";
 
-type ValueType = "percent" | "amount";
+type ValueType = "percent" | "amount" | "multiplier";
 type PriceSource = "current" | "cost";
 type CostValueType = "multiplier" | "percent";
+
+type ParsedMultiplier =
+  | { ok: true; value: number }
+  | { ok: false; error: string };
+
+function parseMultiplierInput(raw: string): ParsedMultiplier {
+  const trimmed = raw.trim();
+
+  if (!trimmed) {
+    return { ok: false, error: "Enter a multiplier." };
+  }
+
+  const value = Number(trimmed);
+
+  if (!Number.isFinite(value) || value <= 0) {
+    return { ok: false, error: "Enter a multiplier above 0." };
+  }
+
+  if (value > BULK_PRICE_MULTIPLIER_MAX) {
+    return { ok: false, error: "Enter 1,000 or less." };
+  }
+
+  if (Math.abs(value * 1000 - Math.round(value * 1000)) > 1e-9) {
+    return { ok: false, error: "Use at most 3 decimal places." };
+  }
+
+  return { ok: true, value };
+}
+
+function percentChangeValue(
+  oldCents: number,
+  newCents: number,
+): number | null {
+  if (!Number.isFinite(oldCents) || oldCents <= 0) {
+    return null;
+  }
+
+  return ((newCents - oldCents) / oldCents) * 100;
+}
 
 const STATUS_OPTIONS: Array<{
   value: StatusChoice;
@@ -204,6 +247,7 @@ export function PriceChangePanel({
   const [costValueType, setCostValueType] =
     useState<CostValueType>("multiplier");
   const [amountInput, setAmountInput] = useState("10");
+  const [priceMultiplierInput, setPriceMultiplierInput] = useState("1.65");
   const [costInput, setCostInput] = useState("1.65");
   const [applyTo, setApplyTo] =
     useState<AdminPriceChangeParams["apply_to"]>("regular");
@@ -326,15 +370,30 @@ export function PriceChangePanel({
         };
       }
 
+      if (costValueType === "multiplier") {
+        const parsed = parseMultiplierInput(raw);
+
+        if (!parsed.ok) {
+          return { error: parsed.error };
+        }
+
+        return {
+          params: {
+            scope: parsedScope,
+            ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
+            statuses: statusesForChoice(statusChoice),
+            mode: "cost_multiplier",
+            value: parsed.value,
+            apply_to: "regular",
+            rounding,
+          },
+        };
+      }
+
       const value = Number(raw);
 
       if (!Number.isFinite(value) || value < 0.01 || value > 1000) {
-        return {
-          error:
-            costValueType === "multiplier"
-              ? "Enter a multiplier from 0.01 to 1000."
-              : "Enter a percentage from 0.01 to 1000.",
-        };
+        return { error: "Enter a percentage from 0.01 to 1000." };
       }
 
       if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-9) {
@@ -346,10 +405,7 @@ export function PriceChangePanel({
           scope: parsedScope,
           ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
           statuses: statusesForChoice(statusChoice),
-          mode:
-            costValueType === "multiplier"
-              ? "cost_multiplier"
-              : "cost_percent",
+          mode: "cost_percent",
           value,
           apply_to: "regular",
           rounding,
@@ -357,14 +413,38 @@ export function PriceChangePanel({
       };
     }
 
-    const raw = amountInput.trim();
+    const raw = (
+      valueType === "multiplier" ? priceMultiplierInput : amountInput
+    ).trim();
 
     if (!raw) {
       return {
         error:
           valueType === "percent"
             ? "Enter a percentage."
-            : "Enter an amount in dollars.",
+            : valueType === "multiplier"
+              ? "Enter a multiplier."
+              : "Enter an amount in dollars.",
+      };
+    }
+
+    if (valueType === "multiplier") {
+      const parsed = parseMultiplierInput(raw);
+
+      if (!parsed.ok) {
+        return { error: parsed.error };
+      }
+
+      return {
+        params: {
+          scope: parsedScope,
+          ...(supplierFilter ? { supplier_id: supplierFilter } : {}),
+          statuses: statusesForChoice(statusChoice),
+          mode: "multiplier",
+          value: parsed.value,
+          apply_to: applyTo,
+          rounding,
+        },
       };
     }
 
@@ -600,6 +680,24 @@ export function PriceChangePanel({
       ? preview.rows.filter((row) => row.status === "ok").slice(0, 10)
       : preview.rows
     : [];
+  const priceMultiplierPreview =
+    priceSource === "current" && valueType === "multiplier"
+      ? (() => {
+          const parsed = parseMultiplierInput(priceMultiplierInput);
+
+          return parsed.ok
+            ? formatMultiplierPercentChange(parsed.value)
+            : null;
+        })()
+      : null;
+  const costMultiplierPreview =
+    priceSource === "cost" && costValueType === "multiplier"
+      ? (() => {
+          const parsed = parseMultiplierInput(costInput);
+
+          return parsed.ok ? formatMultiplierMargin(parsed.value) : null;
+        })()
+      : null;
 
   return (
     <div className="zf-admin-dialog-overlay">
@@ -769,11 +867,12 @@ export function PriceChangePanel({
                   <p className="mt-1 text-xs leading-5 text-stone-500">
                     {priceSource === "cost"
                       ? "Sets the regular price from each product's saved supplier cost. Running it again recalculates from cost, so it does not compound."
-                      : "Changes the current regular and/or sale price by a percentage or fixed amount."}
+                      : "Changes the current regular and/or sale price by a percentage, fixed amount, or multiplier."}
                   </p>
                 </div>
 
-                {priceSource === "current" ? (
+                {priceSource === "current" &&
+                valueType !== "multiplier" ? (
                   <div>
                     <label
                       htmlFor="price-change-direction"
@@ -825,6 +924,7 @@ export function PriceChangePanel({
                       className={fieldClass}
                     >
                       <option value="percent">Percent</option>
+                      <option value="multiplier">Multiplier</option>
                       <option value="amount">Dollars</option>
                     </select>
                   )}
@@ -836,42 +936,70 @@ export function PriceChangePanel({
                       ? costValueType === "multiplier"
                         ? "Multiplier"
                         : "Markup percent"
-                      : valueType === "percent"
-                        ? "Percent"
-                        : "Amount (USD)"}
+                      : valueType === "multiplier"
+                        ? "Multiplier"
+                        : valueType === "percent"
+                          ? "Percent"
+                          : "Amount (USD)"}
                   </label>
                   <input
                     id="price-change-value"
                     type="text"
                     inputMode="decimal"
                     value={
-                      priceSource === "cost" ? costInput : amountInput
+                      priceSource === "cost"
+                        ? costInput
+                        : valueType === "multiplier"
+                          ? priceMultiplierInput
+                          : amountInput
                     }
                     onChange={(event) =>
                       priceSource === "cost"
                         ? setCostInput(event.target.value)
-                        : setAmountInput(event.target.value)
+                        : valueType === "multiplier"
+                          ? setPriceMultiplierInput(event.target.value)
+                          : setAmountInput(event.target.value)
                     }
                     placeholder={
                       priceSource === "cost"
                         ? costValueType === "multiplier"
                           ? "1.65"
                           : "65"
-                        : valueType === "percent"
-                          ? "10"
-                          : "12.50"
+                        : valueType === "multiplier"
+                          ? "1.65"
+                          : valueType === "percent"
+                            ? "10"
+                            : "12.50"
                     }
                     className={fieldClass}
                   />
                   <p className="mt-1 text-xs leading-5 text-stone-500">
                     {priceSource === "cost"
                       ? costValueType === "multiplier"
-                        ? "Enter a multiplier from 0.01 to 1000, for example 1.65. Calculated in integer cents."
+                        ? `Enter a multiplier above 0 up to ${BULK_PRICE_MULTIPLIER_MAX.toLocaleString("en-US")}, with up to 3 decimal places, for example 1.627. Calculated in integer cents.`
                         : "Enter a markup percentage from 0.01 to 1000, for example 65 for a 1.65x price. Calculated in integer cents."
-                      : valueType === "percent"
-                        ? "Enter 0.01 to 90 with up to 2 decimal places."
-                        : "Enter dollars, for example 12.50. The amount is stored in cents."}
+                      : valueType === "multiplier"
+                        ? `Enter a multiplier above 0 up to ${BULK_PRICE_MULTIPLIER_MAX.toLocaleString("en-US")}, with up to 3 decimal places, for example 1.627. Calculated in integer cents.`
+                        : valueType === "percent"
+                          ? "Enter 0.01 to 90 with up to 2 decimal places."
+                          : "Enter dollars, for example 12.50. The amount is stored in cents."}
                   </p>
+                  {costMultiplierPreview ? (
+                    <p
+                      className="mt-1 text-xs font-medium text-stone-700"
+                      role="status"
+                    >
+                      {costMultiplierPreview}
+                    </p>
+                  ) : null}
+                  {priceMultiplierPreview ? (
+                    <p
+                      className="mt-1 text-xs font-medium text-stone-700"
+                      role="status"
+                    >
+                      Price change: {priceMultiplierPreview}
+                    </p>
+                  ) : null}
                 </div>
 
                 {priceSource === "current" ? (
@@ -1062,8 +1190,8 @@ export function PriceChangePanel({
                   </h3>
                   <p className="mt-1 text-xs leading-5 text-stone-500">
                     Showing the first 10 of {preview.counts.ok} affected
-                    products with old and new prices. Skipped products are
-                    counted above.
+                    products with old price, new price, and percent change.
+                    Skipped products are counted above.
                   </p>
                 </div>
               ) : null}
@@ -1075,7 +1203,7 @@ export function PriceChangePanel({
                       <th className="w-[26%] px-3 py-3 font-medium">Product</th>
                       <th className="w-[17%] px-3 py-3 font-medium">Old price</th>
                       <th className="w-[17%] px-3 py-3 font-medium">New price</th>
-                      <th className="w-[17%] px-3 py-3 font-medium">Difference</th>
+                      <th className="w-[17%] px-3 py-3 font-medium">% change</th>
                       <th className="w-[23%] px-3 py-3 font-medium">Status</th>
                     </tr>
                   </thead>
@@ -1091,6 +1219,22 @@ export function PriceChangePanel({
                           : 0;
                       const newPrice = newPriceDisplay(row);
                       const newSalePrice = newSalePriceDisplay(row);
+                      const regularPercent = formatPercentChange(
+                        percentChangeValue(
+                          row.old_price_cents,
+                          row.new_price_cents,
+                        ),
+                      );
+                      const salePercent =
+                        row.old_sale_price_cents !== null &&
+                        row.new_sale_price_cents !== null
+                          ? formatPercentChange(
+                              percentChangeValue(
+                                row.old_sale_price_cents,
+                                row.new_sale_price_cents,
+                              ),
+                            )
+                          : null;
 
                       return (
                         <tr
@@ -1139,14 +1283,20 @@ export function PriceChangePanel({
                           </td>
                           <td
                             className="px-3 py-3 text-stone-700"
-                            data-label="Difference"
+                            data-label="% change"
                           >
                             {row.status === "ok" ? (
                               <>
-                                <p>{formatDifference(priceDifference)}</p>
+                                <p className="font-medium text-stone-900">
+                                  {regularPercent ?? "—"}
+                                </p>
+                                <p className="mt-1 text-xs text-stone-500">
+                                  {formatDifference(priceDifference)}
+                                </p>
                                 {saleDifference !== 0 ? (
                                   <p className="mt-1 text-xs">
-                                    Sale {formatDifference(saleDifference)}
+                                    Sale {salePercent ?? "—"} (
+                                    {formatDifference(saleDifference)})
                                   </p>
                                 ) : null}
                               </>
