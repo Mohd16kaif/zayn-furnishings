@@ -59,6 +59,7 @@ export function createComposeEnvValues(overrides = {}) {
     TWILIO_API_KEY_SID: "",
     TWILIO_API_KEY_SECRET: "",
     TWILIO_VERIFY_SERVICE_SID: "",
+    TWILIO_MESSAGING_SERVICE_SID: "",
     APPLE_PAY_DOMAIN_ASSOCIATION: "",
     RESTIC_REPOSITORY: "/repo",
     RESTIC_PASSWORD: randomAlphanumeric(64),

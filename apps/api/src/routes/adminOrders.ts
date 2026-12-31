@@ -1,5 +1,7 @@
 import {
   ORDER_STATUSES,
+  ORDER_TEXT_STATUSES,
+  buildOrderText,
   canTransition,
   deliveryEmailEvents,
   deliveryOrderSync,
@@ -8,7 +10,10 @@ import {
   isBackwardFulfillmentTransition,
   isDeliveryOrderBlocked,
   isManualStatusBlocked,
+  isOrderTextEvent,
   type OrderStatus,
+  type OrderTextEvent,
+  type OrderTextStatus,
 } from "@zayn/shared";
 import { randomUUID } from "node:crypto";
 import {
@@ -75,6 +80,8 @@ import {
   uploadImageObject,
 } from "../lib/imagePipeline";
 import { resolveMediaUrl } from "../lib/mediaUrls";
+import { resolveDeliveryTextRecipient } from "../lib/orderDeliveryTexts";
+import { describeSmsFailure, getSmsSender } from "../lib/smsSender";
 import {
   DELIVERY_UNSCHEDULED_ORDER_STATUSES,
   TAX_PENDING_ORDER_STATUSES,
@@ -115,6 +122,61 @@ export function escapeLikePattern(value: string): string {
 }
 
 export const STOCK_SHORTAGE_MARKER = "STOCK SHORTAGE";
+
+type OrderTextRecord = {
+  status: OrderTextStatus | null;
+  at: Date | null;
+  error: string | null;
+};
+
+function serializeOrderText(
+  order: typeof orders.$inferSelect,
+  event: OrderTextEvent,
+): OrderTextRecord {
+  const status =
+    event === "ready_for_delivery"
+      ? order.readyForDeliveryTextStatus
+      : order.outForDeliveryTextStatus;
+
+  return {
+    status: (ORDER_TEXT_STATUSES as readonly string[]).includes(
+      status ?? "",
+    )
+      ? (status as OrderTextStatus)
+      : null,
+    at:
+      event === "ready_for_delivery"
+        ? (order.readyForDeliveryTextAt ?? null)
+        : (order.outForDeliveryTextAt ?? null),
+    error:
+      event === "ready_for_delivery"
+        ? (order.readyForDeliveryTextError ?? null)
+        : (order.outForDeliveryTextError ?? null),
+  };
+}
+
+function orderTextUpdate(
+  event: OrderTextEvent,
+  status: OrderTextStatus,
+  at: Date,
+  error: string | null,
+) {
+  if (event === "ready_for_delivery") {
+    return {
+      readyForDeliveryTextStatus: status,
+      readyForDeliveryTextAt: at,
+      readyForDeliveryTextError: error,
+      updatedAt: at,
+    };
+  }
+
+  return {
+    outForDeliveryTextStatus: status,
+    outForDeliveryTextAt: at,
+    outForDeliveryTextError: error,
+    updatedAt: at,
+  };
+}
 
 export function hasStockShortage(
   notes: string | null | undefined,
@@ -918,9 +980,20 @@ adminOrdersRouter.get(
         customer: {
           name: order.shippingName ?? row.customer?.name ?? null,
           phone: order.shippingPhone ?? row.customer?.phone ?? null,
+          sms_phone: row.customer?.phone ?? null,
           receipt_email: order.email,
           sms_opt_in: row.customer?.smsOptIn ?? false,
           sms_opt_in_at: row.customer?.smsOptInAt ?? null,
+        },
+        delivery_texts: {
+          ready_for_delivery: serializeOrderText(
+            order,
+            "ready_for_delivery",
+          ),
+          out_for_delivery: serializeOrderText(
+            order,
+            "out_for_delivery",
+          ),
         },
         shipping_address: {
           name: order.shippingName,
@@ -1532,6 +1605,205 @@ adminOrdersRouter.post(
       res.json(result);
     } catch (error) {
       sendError(res, error, "Failed to add order note");
+    }
+  },
+);
+
+adminOrdersRouter.post(
+  "/orders/:orderNumber/delivery-texts/:event",
+  async (req: Request, res: Response) => {
+    const orderNumber = readOrderNumber(req, res);
+
+    if (!orderNumber) {
+      return;
+    }
+
+    const eventParam =
+      typeof req.params.event === "string" ? req.params.event : "";
+
+    if (!isOrderTextEvent(eventParam)) {
+      res.status(400).json({ error: "Choose a valid delivery text." });
+      return;
+    }
+
+    const event: OrderTextEvent = eventParam;
+
+    if (!db) {
+      res.status(500).json({ error: "Database is not configured" });
+      return;
+    }
+
+    const admin = req.admin!;
+
+    try {
+      const outcome = await db.transaction(async (tx) => {
+        const [order] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.orderNumber, orderNumber))
+          .limit(1)
+          .for("update");
+
+        if (!order) {
+          throw new HttpError(404, "Order not found.");
+        }
+
+        if (serializeOrderText(order, event).status === "sent") {
+          throw new HttpError(
+            409,
+            "This text was already sent for this order.",
+          );
+        }
+
+        if (order.status === "pending") {
+          throw new HttpError(
+            409,
+            "Delivery texts can only be sent after payment.",
+          );
+        }
+
+        if (isDeliveryOrderBlocked(order.status)) {
+          throw new HttpError(
+            409,
+            "Delivery texts cannot be sent for this order.",
+          );
+        }
+
+        let customer: (typeof customers.$inferSelect) | null = null;
+
+        if (order.customerId) {
+          const [customerRow] = await tx
+            .select({ customer: customers })
+            .from(customers)
+            .where(eq(customers.id, order.customerId))
+            .limit(1);
+
+          customer = customerRow?.customer ?? null;
+        }
+
+        async function recordOutcome(
+          status: OrderTextStatus,
+          at: Date,
+          error: string | null,
+        ) {
+          await tx
+            .update(orders)
+            .set(orderTextUpdate(event, status, at, error))
+            .where(eq(orders.id, order.id));
+
+          await writeAudit(tx, {
+            adminUserId: admin.id,
+            action:
+              status === "sent"
+                ? "order.delivery_text_sent"
+                : status === "failed"
+                  ? "order.delivery_text_failed"
+                  : "order.delivery_text_skipped",
+            entity: "order",
+            entityId: order.id,
+            details: {
+              order_number: order.orderNumber,
+              event,
+              error,
+            },
+          });
+        }
+
+        const recipient = resolveDeliveryTextRecipient(customer);
+
+        if (!recipient.ok) {
+          const at = new Date();
+
+          await recordOutcome("skipped", at, recipient.reason);
+
+          return {
+            order_number: order.orderNumber,
+            event,
+            status: "skipped" as const,
+            sent: false,
+            at,
+            error: recipient.reason,
+          };
+        }
+
+        const sender = getSmsSender();
+
+        if (!sender) {
+          const at = new Date();
+          const reason = "Text messaging is not configured.";
+
+          await recordOutcome("skipped", at, reason);
+
+          return {
+            order_number: order.orderNumber,
+            event,
+            status: "skipped" as const,
+            sent: false,
+            at,
+            error: reason,
+          };
+        }
+
+        try {
+          const sendResult = await sender.send({
+            to: recipient.phone,
+            body: buildOrderText(event, order.orderNumber),
+          });
+          const sentAt = new Date();
+
+          await tx
+            .update(orders)
+            .set(orderTextUpdate(event, "sent", sentAt, null))
+            .where(eq(orders.id, order.id));
+
+          await writeAudit(tx, {
+            adminUserId: admin.id,
+            action: "order.delivery_text_sent",
+            entity: "order",
+            entityId: order.id,
+            details: {
+              order_number: order.orderNumber,
+              event,
+              provider_message_id: sendResult.providerMessageId,
+              error: null,
+            },
+          });
+
+          return {
+            order_number: order.orderNumber,
+            event,
+            status: "sent" as const,
+            sent: true,
+            at: sentAt,
+            error: null,
+          };
+        } catch (sendError) {
+          const failure = describeSmsFailure(sendError);
+          const failedAt = new Date();
+
+          console.error(
+            "Delivery text send failed:",
+            event,
+            order.orderNumber,
+            failure.message,
+          );
+
+          await recordOutcome("failed", failedAt, failure.message);
+
+          return {
+            order_number: order.orderNumber,
+            event,
+            status: "failed" as const,
+            sent: false,
+            at: failedAt,
+            error: failure.message,
+          };
+        }
+      });
+
+      res.json(outcome);
+    } catch (error) {
+      sendError(res, error, "Failed to send the delivery text");
     }
   },
 );

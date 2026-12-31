@@ -17,6 +17,7 @@ export * from "./orderIdempotency";
 export * from "./adminDelivery";
 export * from "./adminDashboard";
 export * from "./deliveryEmails";
+export * from "./orderTexts";
 export * from "./productImport";
 export * from "./flexibleImport";
 export * from "./productDisplayName";

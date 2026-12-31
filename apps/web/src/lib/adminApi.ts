@@ -400,6 +400,27 @@ export type AdminOrderMessage = {
   error: string | null;
 };
 
+export type AdminOrderTextEvent =
+  | "ready_for_delivery"
+  | "out_for_delivery";
+
+export type AdminOrderTextStatus = "sent" | "failed" | "skipped";
+
+export type AdminOrderTextRecord = {
+  status: AdminOrderTextStatus | null;
+  at: string | null;
+  error: string | null;
+};
+
+export type AdminOrderTextSendResponse = {
+  order_number: string;
+  event: AdminOrderTextEvent;
+  status: AdminOrderTextStatus;
+  sent: boolean;
+  at: string;
+  error: string | null;
+};
+
 export type AdminOrderDetail = {
   order_number: string;
   status: AdminOrderStatus;
@@ -414,10 +435,12 @@ export type AdminOrderDetail = {
   customer: {
     name: string | null;
     phone: string | null;
+    sms_phone: string | null;
     receipt_email: string;
     sms_opt_in: boolean;
     sms_opt_in_at: string | null;
   };
+  delivery_texts: Record<AdminOrderTextEvent, AdminOrderTextRecord>;
   shipping_address: {
     name: string | null;
     line1: string | null;

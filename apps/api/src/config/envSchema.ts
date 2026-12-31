@@ -107,6 +107,7 @@ export const envSchema = z
     TWILIO_API_KEY_SID: optionalString,
     TWILIO_API_KEY_SECRET: optionalString,
     TWILIO_VERIFY_SERVICE_SID: optionalString,
+    TWILIO_MESSAGING_SERVICE_SID: optionalString,
   })
   .superRefine((value, ctx) => {
     const appEnv = resolveAppEnv(value.APP_ENV, value.NODE_ENV);

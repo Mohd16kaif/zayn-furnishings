@@ -198,6 +198,12 @@ export function orderActivityLabel(action: string): string {
       return "Refund issued";
     case "order.message_resent":
       return "Message resent";
+    case "order.delivery_text_sent":
+      return "Delivery text sent";
+    case "order.delivery_text_failed":
+      return "Delivery text failed";
+    case "order.delivery_text_skipped":
+      return "Delivery text not sent";
     case "order.stale_pending_cancelled":
       return "Unpaid order cancelled automatically";
     case "order.delivery_issue_created":
@@ -266,6 +272,30 @@ export function describeOrderActivity(activity: {
     return template
       ? `Resent: ${orderMessageTemplateLabel(template)}`
       : "Resent an email.";
+  }
+
+  if (
+    activity.action === "order.delivery_text_sent" ||
+    activity.action === "order.delivery_text_failed" ||
+    activity.action === "order.delivery_text_skipped"
+  ) {
+    const event = typeof details?.event === "string" ? details.event : null;
+    const label =
+      event === "ready_for_delivery"
+        ? "Ready for delivery"
+        : event === "out_for_delivery"
+          ? "Out for delivery"
+          : "Delivery";
+    const error =
+      typeof details?.error === "string" && details.error.trim()
+        ? details.error.trim()
+        : null;
+
+    if (activity.action === "order.delivery_text_sent") {
+      return `${label} text sent.`;
+    }
+
+    return error ? `${label} text: ${error}` : null;
   }
 
   if (activity.action === "order.stock_shortage") {

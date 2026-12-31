@@ -60,6 +60,10 @@ function rowsForTable(
     return state.orders;
   }
 
+  if (table === customers) {
+    return state.customers;
+  }
+
   if (table === payments) {
     return state.payments;
   }

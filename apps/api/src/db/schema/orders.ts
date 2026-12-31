@@ -54,6 +54,16 @@ export const orders = pgTable(
     idempotencyFingerprint: text("idempotency_fingerprint"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    readyForDeliveryTextStatus: text("ready_for_delivery_text_status"),
+    readyForDeliveryTextAt: timestamp("ready_for_delivery_text_at", {
+      withTimezone: true,
+    }),
+    readyForDeliveryTextError: text("ready_for_delivery_text_error"),
+    outForDeliveryTextStatus: text("out_for_delivery_text_status"),
+    outForDeliveryTextAt: timestamp("out_for_delivery_text_at", {
+      withTimezone: true,
+    }),
+    outForDeliveryTextError: text("out_for_delivery_text_error"),
   },
   (table) => [
     index("orders_customer_id_idx").on(table.customerId),

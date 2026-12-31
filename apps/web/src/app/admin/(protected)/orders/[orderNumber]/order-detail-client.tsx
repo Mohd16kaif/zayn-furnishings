@@ -1,6 +1,11 @@
 "use client";
 
-import { canTransition, isDeliveryOrderBlocked } from "@zayn/shared";
+import {
+  buildOrderText,
+  canTransition,
+  isDeliveryOrderBlocked,
+  orderTextLabel,
+} from "@zayn/shared";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +34,9 @@ import {
   type AdminOrderDetail,
   type AdminOrderMessage,
   type AdminOrderStatus,
+  type AdminOrderTextEvent,
+  type AdminOrderTextSendResponse,
+  type AdminOrderTextStatus,
 } from "@/lib/adminApi";
 import {
   DELIVERY_ISSUE_RESOLUTION_OPTIONS,
@@ -102,6 +110,32 @@ const RESENDABLE_TEMPLATES: ReadonlySet<string> = new Set([
   "out_for_delivery",
   "delivered",
 ]);
+
+const DELIVERY_TEXT_EVENTS: AdminOrderTextEvent[] = [
+  "ready_for_delivery",
+  "out_for_delivery",
+];
+
+function deliveryTextRecordLabel(
+  status: AdminOrderTextStatus | null | undefined,
+  at: string | null | undefined,
+): string {
+  if (!status || !at) {
+    return "Not sent yet.";
+  }
+
+  const when = formatAdminDateTime(at);
+
+  if (status === "sent") {
+    return `Sent ${when}`;
+  }
+
+  if (status === "failed") {
+    return `Failed ${when}`;
+  }
+
+  return `Not sent ${when}`;
+}
 
 function messageStatusBadge(status: AdminOrderMessage["status"]): {
   label: string;
@@ -407,6 +441,15 @@ export function OrderDetailClient({
   const [resendTarget, setResendTarget] =
     useState<AdminOrderMessage | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [textConfirmEvent, setTextConfirmEvent] =
+    useState<AdminOrderTextEvent | null>(null);
+  const [sendingTextEvent, setSendingTextEvent] =
+    useState<AdminOrderTextEvent | null>(null);
+  const [textFeedback, setTextFeedback] = useState<{
+    event: AdminOrderTextEvent;
+    tone: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
   const [issues, setIssues] = useState<AdminDeliveryIssue[]>([]);
   const [issuesStatus, setIssuesStatus] = useState<
     "loading" | "ready" | "error"
@@ -953,6 +996,69 @@ export function OrderDetailClient({
     }
   }
 
+  async function sendDeliveryText(event: AdminOrderTextEvent) {
+    setTextConfirmEvent(null);
+
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    setSendingTextEvent(event);
+    const label = orderTextLabel(event);
+
+    try {
+      const result = await adminFetch<AdminOrderTextSendResponse>(
+        `/admin/orders/${encodeURIComponent(
+          orderNumber,
+        )}/delivery-texts/${event}`,
+        { method: "POST" },
+      );
+
+      if (result.status === "sent") {
+        const message = `${label} text sent.`;
+
+        setTextFeedback({ event, tone: "success", message });
+        showToast("success", message);
+      } else {
+        const reason = result.error ?? "Nothing was sent.";
+        const message =
+          result.status === "failed"
+            ? `${label} text failed: ${reason}`
+            : `Nothing was sent: ${reason}`;
+
+        setTextFeedback({
+          event,
+          tone: result.status === "failed" ? "error" : "info",
+          message,
+        });
+        showToast(result.status === "failed" ? "error" : "info", message);
+      }
+
+      await load({ quiet: true });
+      notifyOrdersChanged();
+      router.refresh();
+    } catch (sendError) {
+      const message = friendlyApiError(
+        sendError,
+        "Unable to send the delivery text.",
+        "You do not have permission to send delivery texts.",
+      );
+
+      setTextFeedback({ event, tone: "error", message });
+      showToast("error", message);
+
+      if (
+        sendError instanceof AdminApiError &&
+        sendError.status === 409
+      ) {
+        await load({ quiet: true });
+      }
+    } finally {
+      inFlight.end();
+      setSendingTextEvent(null);
+    }
+  }
+
   async function copyPaymentId() {
     if (!order?.stripe_payment_intent_id) {
       return;
@@ -1059,6 +1165,16 @@ export function OrderDetailClient({
     order.refundable_remaining_cents > 0 &&
     REFUNDABLE_STATUSES.includes(order.status) &&
     order.payments.some((payment) => payment.status === "succeeded");
+  const textBlocked = isDeliveryOrderBlocked(order.status);
+  const smsConsentPhone = order.customer.sms_phone?.trim() || null;
+  const smsConsentMissingReason = !order.customer.sms_opt_in
+    ? "Customer did not tick delivery-text consent at checkout, so nothing will be sent."
+    : !smsConsentPhone
+      ? "No phone number is tied to this consent, so nothing will be sent."
+      : null;
+  const textConfirmMessage = textConfirmEvent
+    ? buildOrderText(textConfirmEvent, order.order_number)
+    : "";
 
   return (
     <div>
@@ -1489,6 +1605,101 @@ export function OrderDetailClient({
                 </p>
               ) : null}
             </fieldset>
+          </Section>
+
+          <Section
+            title="Delivery texts"
+            className="order-4 min-[1100px]:order-none"
+          >
+            <p className="mt-1 text-xs leading-5 text-stone-500">
+              Transactional delivery texts. STOP, START and HELP replies are
+              handled by Twilio.
+            </p>
+
+            {textBlocked ? (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-900">
+                {order.status === "pending"
+                  ? "Delivery texts can be sent after payment."
+                  : "Delivery texts cannot be sent for this order."}
+              </p>
+            ) : smsConsentMissingReason ? (
+              <p className="mt-3 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm leading-6 text-stone-700">
+                {smsConsentMissingReason}
+              </p>
+            ) : (
+              <p className="mt-3 text-sm leading-6 text-stone-600">
+                Customer ticked delivery-text consent. Texts go to{" "}
+                {smsConsentPhone}.
+              </p>
+            )}
+
+            {textFeedback ? (
+              <p
+                role="status"
+                className={`mt-3 rounded-lg border px-3 py-2 text-sm leading-6 ${
+                  textFeedback.tone === "success"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : textFeedback.tone === "error"
+                      ? "border-red-200 bg-red-50 text-red-800"
+                      : "border-amber-200 bg-amber-50 text-amber-900"
+                }`}
+              >
+                {textFeedback.message}
+              </p>
+            ) : null}
+
+            <ul className="mt-4 space-y-3">
+              {DELIVERY_TEXT_EVENTS.map((event) => {
+                const record = order.delivery_texts?.[event] ?? null;
+                const label = orderTextLabel(event);
+                const sent = record?.status === "sent";
+                const busy = sendingTextEvent !== null;
+
+                return (
+                  <li
+                    key={event}
+                    className="rounded-lg border border-stone-200 px-3 py-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-stone-900">
+                          {label}
+                        </p>
+                        <p
+                          className={`mt-0.5 text-xs leading-5 ${
+                            record?.status === "sent"
+                              ? "text-emerald-700"
+                              : record?.status === "failed"
+                                ? "text-red-700"
+                                : record?.status === "skipped"
+                                  ? "text-amber-800"
+                                  : "text-stone-500"
+                          }`}
+                        >
+                          {deliveryTextRecordLabel(
+                            record?.status,
+                            record?.at,
+                          )}
+                        </p>
+                        {record?.error ? (
+                          <p className="mt-1 break-words text-xs leading-5 text-stone-600">
+                            {record.error}
+                          </p>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTextConfirmEvent(event)}
+                        disabled={textBlocked || sent || busy}
+                        className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {sendingTextEvent === event ? "Sending..." : label}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </Section>
 
           <Section
@@ -2022,6 +2233,10 @@ export function OrderDetailClient({
               <Field label="SMS consent">
                 {order.customer.sms_opt_in
                   ? `Yes${
+                      order.customer.sms_phone
+                        ? ` · ${order.customer.sms_phone}`
+                        : ""
+                    }${
                       order.customer.sms_opt_in_at
                         ? ` · ${formatAdminDateTime(
                             order.customer.sms_opt_in_at,
@@ -2236,6 +2451,50 @@ export function OrderDetailClient({
         onConfirm={() => {
           if (deliveryConfirmStatus) {
             void saveDelivery(deliveryConfirmStatus);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={textConfirmEvent !== null}
+        title={
+          textConfirmEvent
+            ? `Send "${orderTextLabel(textConfirmEvent)}" text?`
+            : "Send delivery text?"
+        }
+        description={
+          textConfirmEvent ? (
+            <div className="space-y-2">
+              <p>
+                {order.customer.sms_opt_in && smsConsentPhone
+                  ? `This sends the ${orderTextLabel(
+                      textConfirmEvent,
+                    ).toLowerCase()} text to ${smsConsentPhone}.`
+                  : "Nothing will be sent because the customer did not tick delivery-text consent or has no phone tied to it. The attempt will be recorded."}
+              </p>
+              <p className="text-stone-500">
+                Message: {textConfirmMessage}
+              </p>
+            </div>
+          ) : (
+            ""
+          )
+        }
+        confirmLabel={
+          textConfirmEvent && !textBlocked && !smsConsentMissingReason
+            ? "Send text"
+            : "Confirm"
+        }
+        confirmTone="primary"
+        busy={sendingTextEvent !== null}
+        onCancel={() => {
+          if (sendingTextEvent === null) {
+            setTextConfirmEvent(null);
+          }
+        }}
+        onConfirm={() => {
+          if (textConfirmEvent) {
+            void sendDeliveryText(textConfirmEvent);
           }
         }}
       />
