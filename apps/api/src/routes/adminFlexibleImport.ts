@@ -11,6 +11,7 @@ import {
 } from "../db/schema";
 import {
   analyzeFlexibleFile,
+  flexibleImportBlockingReasons,
   prepareFlexibleFile,
   previewFlexibleCsv,
   remapPreviewRows,
@@ -473,6 +474,15 @@ adminFlexibleImportRouter.post(
         file.originalname,
         config,
       );
+      const blockingReasons = flexibleImportBlockingReasons(prepared);
+
+      if (blockingReasons.length > 0) {
+        throw new HttpError(
+          422,
+          `Import blocked. ${blockingReasons.join(" ")}`,
+        );
+      }
+
       const result = await applyProductImport(db, {
         adminId: req.admin!.id,
         buffer: prepared.buffer,

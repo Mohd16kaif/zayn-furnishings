@@ -101,9 +101,7 @@ function columnName(index: number): string {
   return name;
 }
 
-export function makeXlsxBuffer(
-  rows: Array<Array<string | number | null>>,
-): Buffer {
+function makeSheetXml(rows: Array<Array<string | number | null>>): string {
   const sheetRows = rows
     .map((row, rowIndex) => {
       const cells = row
@@ -128,14 +126,45 @@ export function makeXlsxBuffer(
     })
     .join("");
 
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`;
+}
+
+export function makeXlsxWorkbookBuffer(
+  sheets: Array<{
+    name: string;
+    rows: Array<Array<string | number | null>>;
+  }>,
+): Buffer {
+  const sheetEntries = sheets.map((sheet, index) => ({
+    id: index + 1,
+    name: sheet.name,
+    content: makeSheetXml(sheet.rows),
+  }));
+  const sheetOverrides = sheetEntries
+    .map(
+      (sheet) =>
+        `<Override PartName="/xl/worksheets/sheet${sheet.id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+    )
+    .join("");
+  const sheetRefs = sheetEntries
+    .map(
+      (sheet) =>
+        `<sheet name="${xmlEscape(sheet.name)}" sheetId="${sheet.id}" r:id="rId${sheet.id}"/>`,
+    )
+    .join("");
+  const sheetRels = sheetEntries
+    .map(
+      (sheet) =>
+        `<Relationship Id="rId${sheet.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sheet.id}.xml"/>`,
+    )
+    .join("");
 
   return makeZip([
     {
       name: "[Content_Types].xml",
       content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheetOverrides}</Types>`,
     },
     {
       name: "_rels/.rels",
@@ -145,15 +174,24 @@ export function makeXlsxBuffer(
     {
       name: "xl/workbook.xml",
       content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetRefs}</sheets></workbook>`,
     },
     {
       name: "xl/_rels/workbook.xml.rels",
       content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheetRels}</Relationships>`,
     },
-    { name: "xl/worksheets/sheet1.xml", content: sheet },
+    ...sheetEntries.map((sheet) => ({
+      name: `xl/worksheets/sheet${sheet.id}.xml`,
+      content: sheet.content,
+    })),
   ]);
+}
+
+export function makeXlsxBuffer(
+  rows: Array<Array<string | number | null>>,
+): Buffer {
+  return makeXlsxWorkbookBuffer([{ name: "Products", rows }]);
 }
 
 function pdfEscape(value: string): string {
@@ -163,14 +201,28 @@ function pdfEscape(value: string): string {
     .replace(/\)/g, "\\)");
 }
 
-export function makePdfBuffer(content: string): Buffer {
+export function makePdfPagesBuffer(pageContents: string[]): Buffer {
+  const pageIds = pageContents.map((_, index) => 4 + index * 2);
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    `<< /Type /Pages /Kids [${pageIds
+      .map((id) => `${id} 0 R`)
+      .join(" ")}] /Count ${pageContents.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    `<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}\nendstream`,
   ];
+
+  pageContents.forEach((content, index) => {
+    const pageId = 4 + index * 2;
+    const contentId = pageId + 1;
+
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`,
+    );
+    objects.push(
+      `<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}\nendstream`,
+    );
+  });
+
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [0];
 
@@ -192,14 +244,35 @@ export function makePdfBuffer(content: string): Buffer {
   return Buffer.from(pdf, "latin1");
 }
 
-export function makeTextPdfTable(
+export function makePdfBuffer(content: string): Buffer {
+  return makePdfPagesBuffer([content]);
+}
+
+export function makePositionedTextPdf(
+  pages: Array<Array<{ text: string; x: number; y: number }>>,
+): Buffer {
+  return makePdfPagesBuffer(
+    pages.map((items) =>
+      items
+        .map(
+          (item) =>
+            `BT /F1 10 Tf 1 0 0 1 ${item.x} ${item.y} Tm (${pdfEscape(
+              item.text,
+            )}) Tj ET`,
+        )
+        .join("\n"),
+    ),
+  );
+}
+
+function textPdfPageLines(
   rows: string[][],
   options: {
     columnX?: number[];
     topY?: number;
     rowGap?: number;
-  } = {},
-): Buffer {
+  },
+): string {
   const topY = options.topY ?? 740;
   const rowGap = options.rowGap ?? 24;
   const lines: string[] = [];
@@ -219,7 +292,31 @@ export function makeTextPdfTable(
     });
   });
 
-  return makePdfBuffer(lines.join("\n"));
+  return lines.join("\n");
+}
+
+export function makeTextPdfTable(
+  rows: string[][],
+  options: {
+    columnX?: number[];
+    topY?: number;
+    rowGap?: number;
+  } = {},
+): Buffer {
+  return makePdfBuffer(textPdfPageLines(rows, options));
+}
+
+export function makeMultiPageTextPdf(
+  pagesRows: string[][][],
+  options: {
+    columnX?: number[];
+    topY?: number;
+    rowGap?: number;
+  } = {},
+): Buffer {
+  return makePdfPagesBuffer(
+    pagesRows.map((rows) => textPdfPageLines(rows, options)),
+  );
 }
 
 export function makeScannedPdfBuffer(): Buffer {

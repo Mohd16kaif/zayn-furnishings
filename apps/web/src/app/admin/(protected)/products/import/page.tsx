@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/adminServer";
-import { ImportProductsClient } from "./import-client";
+import { FlexibleImportProductsClient } from "./flexible/flexible-client";
 
 export const instant = false;
 
@@ -40,5 +40,5 @@ export default async function AdminProductImportPage() {
     );
   }
 
-  return <ImportProductsClient />;
+  return <FlexibleImportProductsClient />;
 }

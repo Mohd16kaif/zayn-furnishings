@@ -114,6 +114,101 @@ describe("flexible import detection", () => {
       headerFingerprint(["Name", "Cost"]),
     );
   });
+
+  it("maps Item to SKU, Description to Name, NJ Warehouse to Price and MSRP to Ignore", () => {
+    const headers = [
+      "Description",
+      "Category",
+      "Item",
+      "NJ Warehouse",
+      "MSRP",
+    ];
+    const samples = [
+      ["Oak Chair", "Living Room", "ITEM-1", "690.00", "1380.00"],
+      ["Pine Table", "Dining", "ITEM-2", "99.50", "199.00"],
+    ];
+    const byHeader = Object.fromEntries(
+      detectFlexibleMapping(headers, samples).map((item) => [
+        item.header,
+        item.target,
+      ]),
+    );
+
+    expect(byHeader.Description).toBe("name");
+    expect(byHeader.Category).toBe("category");
+    expect(byHeader.Item).toBe("sku");
+    expect(byHeader["NJ Warehouse"]).toBe("price");
+    expect(byHeader.MSRP).toBe("ignore");
+  });
+
+  it("checks values for prices and never guesses money values as SKU", () => {
+    const byHeader = Object.fromEntries(
+      detectFlexibleMapping(
+        ["Description", "Dealer", "Reference"],
+        [
+          ["Oak Chair", "$690.00", "Oak Chair"],
+          ["Pine Table", "99.50", "Pine Table"],
+        ],
+      ).map((item) => [item.header, item.target]),
+    );
+
+    expect(byHeader.Dealer).toBe("price");
+    expect(byHeader.Dealer).not.toBe("sku");
+    expect(byHeader.Reference).not.toBe("sku");
+  });
+
+  it("keeps standard template columns mappable", () => {
+    const headers = [
+      "sku",
+      "name",
+      "category_slug",
+      "colour",
+      "material",
+      "width_in",
+      "depth_in",
+      "height_in",
+      "dimensions_text",
+      "description",
+      "price",
+      "key_features",
+      "style",
+      "assembly_required",
+      "image_urls",
+    ];
+    const byHeader = Object.fromEntries(
+      detectFlexibleMapping(headers, [
+        [
+          "STD-1",
+          "Oak Chair",
+          "beds",
+          "Blue",
+          "Oak",
+          "20",
+          "21",
+          "22",
+          "25W x 21D",
+          "A chair.",
+          "404.50",
+          "Solid|Hand finished",
+          "Modern",
+          "yes",
+          "https://example.test/a.jpg",
+        ],
+      ]).map((item) => [item.header, item.target]),
+    );
+
+    expect(byHeader.sku).toBe("sku");
+    expect(byHeader.name).toBe("name");
+    expect(byHeader.category_slug).toBe("category");
+    expect(byHeader.width_in).toBe("width");
+    expect(byHeader.depth_in).toBe("depth");
+    expect(byHeader.height_in).toBe("height");
+    expect(byHeader.dimensions_text).toBe("dimensions_text");
+    expect(byHeader.description).toBe("description");
+    expect(byHeader.price).toBe("price");
+    expect(byHeader.key_features).toBe("key_feature");
+    expect(byHeader.image_urls).toBe("image");
+  });
 });
 
 describe("flexible import conversion rules", () => {

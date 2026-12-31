@@ -69,6 +69,13 @@ export type FlexibleImportConfig = {
   columnMapping: Record<string, FlexibleTargetField>;
   options: FlexibleImportOptions;
   categoryMapping: Record<string, string | null>;
+  sheet?: string | null;
+};
+
+export type FlexibleSheetOption = {
+  name: string;
+  rowCount: number;
+  headers: string[];
 };
 
 export type FlexibleCategorySuggestion = {
@@ -202,8 +209,19 @@ function normalizedWords(value: string): string {
     .trim();
 }
 
+const SKU_SYNONYMS = [
+  "sku",
+  "item",
+  "itemnumber",
+  "itemcode",
+  "partnumber",
+  "productcode",
+  "model",
+  "itemid",
+];
+
 const SIMPLE_SYNONYMS: Array<[string[], FlexibleTargetField]> = [
-  [["sku", "itemnumber", "partnumber", "model", "itemid", "name"], "sku"],
+  [SKU_SYNONYMS, "sku"],
   [
     [
       "displayname",
@@ -215,22 +233,61 @@ const SIMPLE_SYNONYMS: Array<[string[], FlexibleTargetField]> = [
     "name",
   ],
   [["description", "productdescription", "productromance"], "description"],
-  [["price", "cost", "msrp", "retailprice", "wholesaleprice", "amount"], "price"],
+  [
+    [
+      "price",
+      "cost",
+      "retailprice",
+      "wholesaleprice",
+      "dealerprice",
+      "suppliercost",
+      "unitprice",
+      "amount",
+    ],
+    "price",
+  ],
   [["color", "colour", "finish"], "colour"],
   [["material", "materials", "fabricfinish"], "material"],
   [["style", "designstyle"], "style"],
-  [["itemwidth", "width", "productwidth"], "width"],
-  [["itemlength", "length", "depth", "itemdepth", "productdepth"], "depth"],
-  [["itemheight", "height", "productheight"], "height"],
+  [["itemwidth", "width", "productwidth", "widthin"], "width"],
+  [
+    ["itemlength", "length", "depth", "itemdepth", "productdepth", "depthin"],
+    "depth",
+  ],
+  [["itemheight", "height", "productheight", "heightin"], "height"],
   [["dimensionstext", "dimensions", "productdimensions"], "dimensions_text"],
-  [["category", "subcategory", "room", "productcategory"], "category"],
+  [
+    ["category", "subcategory", "room", "productcategory", "categoryslug"],
+    "category",
+  ],
   [["assemblyrequired", "assembly"], "assembly_required"],
 ];
 
+function hasExplicitSkuHeader(headers: string[]): boolean {
+  return headers.some((header) =>
+    SKU_SYNONYMS.includes(normalizeHeader(header)),
+  );
+}
+
+function isIgnoredHeader(normalized: string): boolean {
+  return normalized === "msrp" || normalized.includes("msrp");
+}
+
 function synonymTarget(
   header: string,
+  hasExplicitSku: boolean,
 ): { target: FlexibleTargetField; confidence: FlexibleConfidence } | null {
   const normalized = normalizeHeader(header);
+
+  if (isIgnoredHeader(normalized)) {
+    return { target: "ignore", confidence: "none" };
+  }
+
+  if (normalized === "name") {
+    return hasExplicitSku
+      ? { target: "name", confidence: "sure" }
+      : { target: "sku", confidence: "sure" };
+  }
 
   for (const [names, target] of SIMPLE_SYNONYMS) {
     if (names.includes(normalized)) {
@@ -238,12 +295,12 @@ function synonymTarget(
     }
   }
 
-  if (/^keyfeature\d*$/.test(normalized) || normalized === "features") {
+  if (/^keyfeatures?\d*$/.test(normalized) || normalized === "features") {
     return { target: "key_feature", confidence: "sure" };
   }
 
   if (
-    /^(mainproductimage|productimage\d*|image\d*|photo\d*|picture\d*|imageurl\d*|photourl\d*)$/.test(
+    /^(mainproductimage|productimage\d*|image\d*|imageurls?|imageurl\d*|photo\d*|picture\d*|photourl\d*)$/.test(
       normalized,
     )
   ) {
@@ -254,7 +311,10 @@ function synonymTarget(
     return { target: "sku", confidence: "guess" };
   }
 
-  if (normalized.includes("price") || normalized.includes("cost")) {
+  if (
+    (normalized.includes("price") || normalized.includes("cost")) &&
+    !normalized.includes("msrp")
+  ) {
     return { target: "price", confidence: "guess" };
   }
 
@@ -373,17 +433,59 @@ function isMostlyUpperCase(value: string): boolean {
   return letters.length > 2 && letters === letters.toUpperCase();
 }
 
+function isIdLikeHeader(header: string): boolean {
+  const normalized = normalizeHeader(header);
+
+  return (
+    /(^|_)(id|sku|code|item|reference|ref|number)($|_)/.test(header) ||
+    /id$|code$|sku$|number$/.test(normalized) ||
+    normalized === "id" ||
+    normalized === "code" ||
+    normalized === "reference"
+  );
+}
+
+function isIntegerMoneyValue(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!/^\$?\s*\d{1,3}(?:,\d{3})*$/.test(trimmed) && !/^\$?\s*\d+$/.test(trimmed)) {
+    return false;
+  }
+
+  const amount = Number(trimmed.replace(/^\$\s*/, "").replace(/,/g, ""));
+
+  return Number.isFinite(amount) && amount >= 1 && amount <= 1000000;
+}
+
+function looksLikeCodeValue(value: string): boolean {
+  const trimmed = value.trim();
+
+  return (
+    /^[A-Za-z0-9._/-]{2,100}$/.test(trimmed) &&
+    /[A-Za-z]/.test(trimmed) &&
+    !looksLikePrice(trimmed)
+  );
+}
+
 export function detectFlexibleMapping(
   headers: string[],
   samples: string[][],
 ): FlexibleColumnSuggestion[] {
+  const hasExplicitSku = hasExplicitSkuHeader(headers);
   const base: FlexibleColumnSuggestion[] = headers.map(
     (header, index) => {
-      const values = samples.map((row) => row[index] ?? "");
-      const synonym = synonymTarget(header);
+      const values = samples
+        .map((row) => row[index] ?? "")
+        .slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS);
+      const nonEmpty = values.filter((value) => value.trim() !== "");
+      const synonym = synonymTarget(header, hasExplicitSku);
       const normalized = normalizeHeader(header);
 
-      if (isMemberHeader(header) || isTypeHeader(header) || normalized === "internalid") {
+      if (
+        isMemberHeader(header) ||
+        isTypeHeader(header) ||
+        normalized === "internalid"
+      ) {
         return {
           header,
           index,
@@ -400,13 +502,15 @@ export function detectFlexibleMapping(
           target: synonym.target,
           confidence: synonym.confidence,
           reason:
-            synonym.confidence === "sure"
-              ? "Matched the column name"
-              : "Matched part of the column name",
+            synonym.target === "ignore"
+              ? "Retail or helper column; not imported"
+              : synonym.confidence === "sure"
+                ? "Matched the column name"
+                : "Matched part of the column name",
         };
       }
 
-      if (sampleRatio(values.slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS), looksLikeImageUrl) >= 0.5) {
+      if (sampleRatio(values, looksLikeImageUrl) >= 0.5) {
         return {
           header,
           index,
@@ -416,22 +520,40 @@ export function detectFlexibleMapping(
         };
       }
 
+      const priceRatio = sampleRatio(values, looksLikePrice);
+
       if (
-        sampleRatio(values.slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS), looksLikePrice) >= 0.7 &&
-        /price|cost|amount|msrp|retail|wholesale/i.test(normalized)
+        nonEmpty.length > 0 &&
+        priceRatio >= 0.7 &&
+        !isDateOrQuantityHeader(header) &&
+        !isIdLikeHeader(header) &&
+        !isIgnoredHeader(normalized)
       ) {
-        return {
-          header,
-          index,
-          target: "price",
-          confidence: "guess",
-          reason: "Most sample values look like prices",
-        };
+        const hasMoneyFormat = nonEmpty.some((value) =>
+          /[$.,]/.test(value.trim()),
+        );
+        const allIntegerMoney = nonEmpty.every((value) =>
+          isIntegerMoneyValue(value),
+        );
+        const headerHintsPrice =
+          /price|cost|amount|msrp|retail|wholesale|dealer|warehouse/i.test(
+            normalized,
+          );
+
+        if (hasMoneyFormat || allIntegerMoney || headerHintsPrice) {
+          return {
+            header,
+            index,
+            target: "price",
+            confidence: "guess",
+            reason: "Most sample values look like prices",
+          };
+        }
       }
 
       if (
-        values.filter((value) => value.trim() !== "").length > 0 &&
-        sampleRatio(values.slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS), looksLikeText) >= 0.5
+        nonEmpty.length > 0 &&
+        sampleRatio(values, looksLikeText) >= 0.5
       ) {
         return {
           header,
@@ -468,21 +590,29 @@ export function detectFlexibleMapping(
       descriptionColumn.reason =
         "No name column; using Description as the product name";
     } else {
-      const candidate = base.find(
-        (item) =>
-          item.target === "ignore" &&
-          !isDateOrQuantityHeader(item.header) &&
-          samples
-            .map((row) => row[item.index] ?? "")
-            .filter(Boolean)
-            .some(
-              (value) =>
-                value.trim().length > 2 &&
-                !looksLikePrice(value) &&
-                !looksLikeDate(value) &&
-                !looksLikeQuantity(value),
-            ),
-      );
+      const candidate = base.find((item) => {
+        if (
+          item.target !== "ignore" ||
+          isDateOrQuantityHeader(item.header) ||
+          isIdLikeHeader(item.header)
+        ) {
+          return false;
+        }
+
+        const values = samples
+          .map((row) => row[item.index] ?? "")
+          .slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS)
+          .filter((value) => value.trim() !== "");
+
+        return values.some(
+          (value) =>
+            value.trim().length > 2 &&
+            !looksLikePrice(value) &&
+            !looksLikeDate(value) &&
+            !looksLikeQuantity(value) &&
+            !looksLikeUrl(value),
+        );
+      });
 
       if (candidate) {
         candidate.target = "name";
@@ -493,14 +623,24 @@ export function detectFlexibleMapping(
   }
 
   if (!hasSku) {
-    const candidate = base.find(
-      (item) =>
-        item.target === "ignore" &&
-        sampleRatio(
-          samples.map((row) => row[item.index] ?? ""),
-          (value) => /^[A-Za-z0-9._/-]{2,100}$/.test(value.trim()),
-        ) >= 0.8,
-    );
+    const candidate = base.find((item) => {
+      if (
+        item.target !== "ignore" ||
+        isDateOrQuantityHeader(item.header) ||
+        isIgnoredHeader(normalizeHeader(item.header))
+      ) {
+        return false;
+      }
+
+      const values = samples
+        .map((row) => row[item.index] ?? "")
+        .slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS);
+
+      return (
+        sampleRatio(values, looksLikePrice) < 0.5 &&
+        sampleRatio(values, looksLikeCodeValue) >= 0.8
+      );
+    });
 
     if (candidate) {
       candidate.target = "sku";

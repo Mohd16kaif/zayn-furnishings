@@ -703,6 +703,56 @@ describeWithDatabase("admin supplier routes and product filter", () => {
     expect(created.importedAt).toBeInstanceOf(Date);
   });
 
+  it("blocks a flexible apply when most rows have duplicate SKUs", async () => {
+    const buffer = csv(
+      "SKU,Display Name,Price\n" +
+        `${PREFIX}-DUP-1,Chair One,10\n` +
+        `${PREFIX}-DUP-1,Chair Two,20\n` +
+        `${PREFIX}-DUP-1,Chair Three,30\n`,
+    );
+    const form = (fields: Record<string, string> = {}) => {
+      const body = new FormData();
+
+      body.append("file", new Blob([buffer], { type: "text/csv" }), "dup.csv");
+      Object.entries(fields).forEach(([key, value]) => {
+        body.append(key, value);
+      });
+      return body;
+    };
+    const analyzeResponse = await postForm(
+      "/admin/products/import/flexible/analyze",
+      form(),
+    );
+    const analysis = (await analyzeResponse.json()) as {
+      defaultConfig: Record<string, unknown>;
+    };
+    const previewResponse = await postForm(
+      "/admin/products/import/flexible/preview",
+      form({
+        config: JSON.stringify(analysis.defaultConfig),
+        supplier_id: supplierId,
+      }),
+    );
+    const preview = (await previewResponse.json()) as {
+      preview_token: string;
+      blockingReasons: string[];
+    };
+
+    expect(previewResponse.status).toBe(200);
+    expect(preview.blockingReasons.join(" ")).toMatch(/duplicate SKUs/i);
+
+    const applyResponse = await postForm(
+      "/admin/products/import/flexible/apply",
+      form({
+        config: JSON.stringify(analysis.defaultConfig),
+        preview_token: preview.preview_token,
+        supplier_id: supplierId,
+      }),
+    );
+
+    expect(applyResponse.status).toBe(422);
+  });
+
   it("lists suppliers and creates a new supplier name once", async () => {
     const listResponse = await fetch(`${baseUrl}/admin/suppliers`, {
       headers: headers(),

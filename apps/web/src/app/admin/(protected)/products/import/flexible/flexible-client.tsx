@@ -52,6 +52,10 @@ type FlexibleAnalysis = {
   categorySuggestions: FlexibleCategorySuggestion[];
   hasMemberItems: boolean;
   categories: Array<{ id: string; slug: string; name: string }>;
+  sheets: Array<{ name: string; rowCount: number; headers: string[] }>;
+  selectedSheets: string[];
+  canMergeSheets: boolean;
+  warnings: string[];
 };
 
 type FlexibleAnalyzeResponse = FlexibleAnalysis & {
@@ -63,8 +67,14 @@ type FlexibleAnalyzeResponse = FlexibleAnalysis & {
   } | null;
 };
 
+type FlexiblePreviewRow = AdminProductImportRow & {
+  source?: Record<string, string>;
+};
+
 type FlexiblePreview = {
-  rows: AdminProductImportRow[];
+  rows: FlexiblePreviewRow[];
+  sourceHeaders: string[];
+  blockingReasons: string[];
   totals: {
     rows: number;
     create: number;
@@ -102,6 +112,7 @@ type FlexibleApplyResult = AdminProductImportResult & {
 
 const NEW_SUPPLIER = "__new__";
 const ACCEPTED_EXTENSIONS = [".csv", ".tsv", ".xlsx", ".pdf"];
+const TABLE_PAGE_SIZE = 25;
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -128,10 +139,6 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
 function pruneConfig(
   config: FlexibleImportConfig,
   headers: string[],
@@ -150,6 +157,9 @@ function pruneConfig(
     columnMapping,
     options: { ...fallback.options, ...config.options },
     categoryMapping: { ...config.categoryMapping },
+    ...(config.sheet ?? fallback.sheet
+      ? { sheet: config.sheet ?? fallback.sheet ?? null }
+      : {}),
   };
 }
 
@@ -170,6 +180,8 @@ export function FlexibleImportProductsClient() {
   const [showMapping, setShowMapping] = useState(true);
   const [newHeaders, setNewHeaders] = useState<string[]>([]);
   const [preview, setPreview] = useState<FlexiblePreview | null>(null);
+  const [tablePage, setTablePage] = useState(1);
+  const [problemRowsOnly, setProblemRowsOnly] = useState(false);
   const [confirmImportOpen, setConfirmImportOpen] = useState(false);
   const [applyResult, setApplyResult] =
     useState<FlexibleApplyResult | null>(null);
@@ -231,16 +243,6 @@ export function FlexibleImportProductsClient() {
     };
   }, []);
 
-  const categoryBySlug = useMemo(() => {
-    const map = new Map<string, string>();
-
-    for (const category of analysis?.categories ?? []) {
-      map.set(category.slug, category.name);
-    }
-
-    return map;
-  }, [analysis]);
-
   const mapping = config?.columnMapping ?? {};
   const hasName = Object.values(mapping).includes("name");
   const hasSku = Object.values(mapping).includes("sku");
@@ -254,6 +256,8 @@ export function FlexibleImportProductsClient() {
 
   function resetOutput(): void {
     setPreview(null);
+    setTablePage(1);
+    setProblemRowsOnly(false);
     setConfirmImportOpen(false);
     setApplyResult(null);
     setError("");
@@ -337,13 +341,24 @@ export function FlexibleImportProductsClient() {
     void analyzeFile(next);
   }
 
-  async function analyzeFile(next: File): Promise<void> {
+  async function analyzeFile(
+    next: File,
+    configOverride?: Partial<FlexibleImportConfig>,
+  ): Promise<void> {
     setStatus("analyzing");
     setError("");
+    setPreview(null);
+    setTablePage(1);
+    setProblemRowsOnly(false);
 
     try {
       const form = new FormData();
       form.append("file", next);
+
+      if (configOverride) {
+        form.append("config", JSON.stringify(configOverride));
+      }
+
       const data = await adminUpload<FlexibleAnalyzeResponse>(
         "/admin/products/import/flexible/analyze",
         form,
@@ -356,7 +371,16 @@ export function FlexibleImportProductsClient() {
         data.defaultConfig,
       );
 
-      if (data.exact_profile) {
+      if (configOverride) {
+        nextConfig = pruneConfig(
+          data.defaultConfig,
+          data.headers,
+          data.defaultConfig,
+        );
+        setShowMapping(true);
+        setNewHeaders([]);
+        setProfileName("");
+      } else if (data.exact_profile) {
         nextConfig = pruneConfig(
           data.exact_profile.config,
           data.headers,
@@ -383,6 +407,10 @@ export function FlexibleImportProductsClient() {
         setConfig(nextConfig);
         setProfileName("");
       }
+
+      if (configOverride) {
+        setConfig(nextConfig);
+      }
     } catch (analyzeError) {
       setError(
         errorMessage(analyzeError, "Could not read the file."),
@@ -405,6 +433,8 @@ export function FlexibleImportProductsClient() {
     setStatus("previewing");
     setError("");
     setPreview(null);
+    setTablePage(1);
+    setProblemRowsOnly(false);
     setApplyResult(null);
 
     try {
@@ -434,14 +464,23 @@ export function FlexibleImportProductsClient() {
       return;
     }
 
-    setConfig({
+    const nextConfig = {
       ...config,
       columnMapping: {
         ...config.columnMapping,
         [header]: target,
       },
-    });
+    };
+    const wasCategory = config.columnMapping[header] === "category";
+    const isCategory = target === "category";
+
+    setConfig(nextConfig);
     setPreview(null);
+    setTablePage(1);
+
+    if (wasCategory !== isCategory) {
+      void refreshAnalysisWith(nextConfig);
+    }
   }
 
   function updateOptions(
@@ -473,8 +512,10 @@ export function FlexibleImportProductsClient() {
     setPreview(null);
   }
 
-  async function refreshCategories(): Promise<void> {
-    if (!file || !config) {
+  async function refreshAnalysisWith(
+    configToUse: FlexibleImportConfig,
+  ): Promise<void> {
+    if (!file) {
       return;
     }
 
@@ -484,17 +525,18 @@ export function FlexibleImportProductsClient() {
     try {
       const form = new FormData();
       form.append("file", file);
-      form.append("config", JSON.stringify(config));
+      form.append("config", JSON.stringify(configToUse));
       const data = await adminUpload<FlexibleAnalyzeResponse>(
         "/admin/products/import/flexible/analyze",
         form,
       );
       setAnalysis(data);
       setConfig({
-        ...config,
+        ...configToUse,
         categoryMapping: data.defaultConfig.categoryMapping,
       });
       setPreview(null);
+      setTablePage(1);
     } catch (refreshError) {
       setError(
         errorMessage(
@@ -505,6 +547,24 @@ export function FlexibleImportProductsClient() {
     } finally {
       setStatus("idle");
     }
+  }
+
+  async function refreshCategories(): Promise<void> {
+    if (!config) {
+      return;
+    }
+
+    await refreshAnalysisWith(config);
+  }
+
+  function handleSheetChange(sheet: string): void {
+    if (!file) {
+      return;
+    }
+
+    void analyzeFile(file, {
+      sheet: sheet === "__all__" ? null : sheet,
+    });
   }
 
   async function saveProfile(): Promise<void> {
@@ -647,6 +707,27 @@ export function FlexibleImportProductsClient() {
       `${lines.join("\r\n")}\r\n`,
     )}`;
   }, [problemRows]);
+  const blockingReasons = preview?.blockingReasons ?? [];
+  const sourceHeaders = preview?.sourceHeaders ?? [];
+  const filteredPreviewRows = preview
+    ? problemRowsOnly
+      ? preview.rows.filter((row) => row.status === "error")
+      : preview.rows
+    : [];
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredPreviewRows.length / TABLE_PAGE_SIZE),
+  );
+  const currentPage = Math.min(Math.max(1, tablePage), totalPages);
+  const pageStart = (currentPage - 1) * TABLE_PAGE_SIZE;
+  const pagedRows = filteredPreviewRows.slice(
+    pageStart,
+    pageStart + TABLE_PAGE_SIZE,
+  );
+  const selectedSheetValue =
+    analysis && analysis.selectedSheets.length > 1
+      ? "__all__"
+      : analysis?.selectedSheets[0] ?? "";
 
   return (
     <div>
@@ -658,19 +739,20 @@ export function FlexibleImportProductsClient() {
             Catalog
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-            Import supplier file
+            Import products
           </h1>
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            Upload any supplier file up to {formatBytes(FLEXIBLE_IMPORT_MAX_BYTES)} and
-            5,000 rows. CSV and TSV text, XLSX workbooks and text-based PDF
-            tables are read. Scanned PDFs are not supported.
+            Upload a CSV, TSV, XLSX or text-based PDF file up to{" "}
+            {formatBytes(FLEXIBLE_IMPORT_MAX_BYTES)} and 5,000 product rows.
+            The file type is detected automatically. Scanned PDFs are not
+            supported.
           </p>
         </div>
         <Link
-          href="/admin/products/import"
+          href="/admin/products"
           className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
         >
-          Use the standard template
+          Back to Products
         </Link>
       </div>
 
@@ -823,6 +905,52 @@ export function FlexibleImportProductsClient() {
                 </button>
               </div>
             </div>
+
+            {analysis.format === "xlsx" &&
+            analysis.sheets.length > 1 ? (
+              <div className="mt-4 max-w-md">
+                <label
+                  htmlFor="flexible-import-sheet"
+                  className="block text-xs font-medium uppercase tracking-wide text-stone-500"
+                >
+                  Sheet
+                </label>
+                <select
+                  id="flexible-import-sheet"
+                  value={selectedSheetValue}
+                  onChange={(event) =>
+                    handleSheetChange(event.target.value)
+                  }
+                  disabled={status !== "idle" && status !== "analyzing"}
+                  className={`${inputClass} mt-1`}
+                >
+                  {analysis.canMergeSheets ? (
+                    <option value="__all__">
+                      All {analysis.sheets.length} sheets (
+                      {analysis.sheets.reduce(
+                        (total, sheet) => total + sheet.rowCount,
+                        0,
+                      )}{" "}
+                      rows)
+                    </option>
+                  ) : null}
+                  {analysis.sheets.map((sheet) => (
+                    <option key={sheet.name} value={sheet.name}>
+                      {sheet.name} ({sheet.rowCount} rows,{" "}
+                      {sheet.headers.length} columns)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            {analysis.warnings && analysis.warnings.length > 0 ? (
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-800">
+                {analysis.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            ) : null}
 
             {analysis.exact_profile && !showMapping ? (
               <p className="mt-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">
@@ -1021,7 +1149,7 @@ export function FlexibleImportProductsClient() {
             ) : null}
           </section>
 
-          {showMapping && hasCategory ? (
+          {hasCategory && analysis.categorySuggestions.length > 0 ? (
             <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -1144,6 +1272,20 @@ export function FlexibleImportProductsClient() {
                   ))}
                 </div>
 
+                {blockingReasons.length > 0 ? (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+                  >
+                    <p className="font-medium">Import blocked</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5">
+                      {blockingReasons.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
                 {problemsHref ? (
                   <a
                     href={problemsHref}
@@ -1154,26 +1296,7 @@ export function FlexibleImportProductsClient() {
                   </a>
                 ) : null}
 
-                {problemRows.length > 0 ? (
-                  <details className="mt-3">
-                    <summary className="cursor-pointer text-sm font-medium text-stone-700">
-                      Show {problemRows.length} row problem
-                      {problemRows.length === 1 ? "" : "s"}
-                    </summary>
-                    <ul className="mt-2 space-y-2">
-                      {problemRows.slice(0, 100).map((row) => (
-                        <li
-                          key={`${row.line}-${row.sku}`}
-                          className="break-words rounded-lg border border-red-100 bg-red-50 p-2 text-sm text-red-800"
-                        >
-                          Row {row.line}: {row.reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-
-                {preview.totals.error > 0 ? (
+                {preview.totals.error > 0 && blockingReasons.length === 0 ? (
                   <p
                     role="status"
                     className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
@@ -1186,59 +1309,163 @@ export function FlexibleImportProductsClient() {
                   </p>
                 ) : null}
 
-                {preview.totals.create > 0 ? (
-                  <div className="mt-4">
-                    <h3 className="text-sm font-semibold text-stone-900">
-                      Sample products
-                    </h3>
-                    <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                      {preview.sampleProducts.map((sample) => (
-                        <div
-                          key={`${sample.line}-${sample.sku}`}
-                          className="min-w-0 rounded-xl border border-stone-200 p-3"
-                        >
-                          <p className="break-words text-sm font-medium text-stone-900">
-                            {sample.name || "(no name)"}
-                          </p>
-                          <p className="mt-1 break-words text-xs text-stone-500">
-                            {sample.sku || "(no SKU)"}
-                          </p>
-                          <p className="mt-1 text-sm text-stone-700">
-                            {formatCents(sample.priceCents)}
-                            {sample.categorySlug
-                              ? ` · ${
-                                  categoryBySlug.get(
-                                    sample.categorySlug,
-                                  ) ?? sample.categorySlug
-                                }`
-                              : " · No category"}
-                          </p>
-                          <p className="mt-1 text-xs text-stone-500">
-                            {sample.imageUrls} image
-                            {sample.imageUrls === 1 ? "" : "s"}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <label className="flex items-center gap-2 text-sm text-stone-800">
+                    <input
+                      type="checkbox"
+                      checked={problemRowsOnly}
+                      onChange={(event) => {
+                        setProblemRowsOnly(event.target.checked);
+                        setTablePage(1);
+                      }}
+                      className="h-4 w-4 rounded border-stone-300"
+                    />
+                    Problem rows only
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-stone-600">
+                    <span>
+                      Showing{" "}
+                      {filteredPreviewRows.length === 0
+                        ? 0
+                        : pageStart + 1}
+                      –
+                      {Math.min(
+                        pageStart + TABLE_PAGE_SIZE,
+                        filteredPreviewRows.length,
+                      )}{" "}
+                      of {filteredPreviewRows.length} rows
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setConfirmImportOpen(true)}
-                      disabled={
-                        status !== "idle" ||
-                        applyResult !== null ||
-                        preview.totals.create === 0
+                      onClick={() =>
+                        setTablePage((page) => Math.max(1, page - 1))
                       }
-                      className="mt-4 min-h-11 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      disabled={currentPage <= 1}
+                      className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      {status === "applying"
-                        ? "Importing..."
-                        : applyResult
-                          ? "Imported"
+                      Previous
+                    </button>
+                    <span>
+                      Page {currentPage} of {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTablePage((page) =>
+                          Math.min(totalPages, page + 1),
+                        )
+                      }
+                      disabled={currentPage >= totalPages}
+                      className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+
+                {pagedRows.length > 0 ? (
+                  <div className="mt-3 overflow-x-auto rounded-lg border border-stone-200">
+                    <table className="w-max min-w-full text-left text-sm">
+                      <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Row</th>
+                          <th className="px-3 py-2 font-medium">Status</th>
+                          <th className="px-3 py-2 font-medium">Problem</th>
+                          {sourceHeaders.map((header) => (
+                            <th
+                              key={header}
+                              className="px-3 py-2 font-medium"
+                            >
+                              {header}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedRows.map((row, index) => {
+                          const badgeClass =
+                            row.status === "create"
+                              ? "bg-green-100 text-green-800"
+                              : row.status === "error"
+                                ? "bg-red-100 text-red-800"
+                                : "bg-stone-200 text-stone-700";
+                          const statusLabel =
+                            row.status === "create"
+                              ? "New"
+                              : row.status === "error"
+                                ? "Problem"
+                                : "Existing SKU skipped";
+
+                          return (
+                            <tr
+                              key={`${pageStart + index}-${row.line}`}
+                              className="border-t border-stone-100 align-top"
+                            >
+                              <td className="px-3 py-2 text-stone-600">
+                                {row.line}
+                              </td>
+                              <td className="px-3 py-2">
+                                <span
+                                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${badgeClass}`}
+                                >
+                                  {statusLabel}
+                                </span>
+                              </td>
+                              <td className="max-w-[320px] break-words px-3 py-2 text-stone-700">
+                                {row.reason ??
+                                  (row.warnings.length > 0
+                                    ? row.warnings.join(" ")
+                                    : "—")}
+                              </td>
+                              {sourceHeaders.map((header) => {
+                                const value =
+                                  row.source?.[header]?.trim() ?? "";
+
+                                return (
+                                  <td
+                                    key={header}
+                                    className="max-w-[260px] break-words px-3 py-2 text-stone-800"
+                                  >
+                                    {value || "—"}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-stone-500">
+                    {problemRowsOnly
+                      ? "No problem rows in this file."
+                      : "No parsed rows to show."}
+                  </p>
+                )}
+
+                {preview.totals.create > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmImportOpen(true)}
+                    disabled={
+                      status !== "idle" ||
+                      applyResult !== null ||
+                      preview.totals.create === 0 ||
+                      blockingReasons.length > 0
+                    }
+                    className="mt-4 min-h-11 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {status === "applying"
+                      ? "Importing..."
+                      : applyResult
+                        ? "Imported"
+                        : blockingReasons.length > 0
+                          ? "Import blocked"
                           : `Import ${preview.totals.create} product${
                               preview.totals.create === 1 ? "" : "s"
                             }`}
-                    </button>
-                  </div>
+                  </button>
                 ) : (
                   <p className="mt-3 text-sm text-red-700">
                     No valid products can be imported from this file. Fix the

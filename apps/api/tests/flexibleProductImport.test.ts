@@ -8,9 +8,11 @@ import {
   previewFlexibleCsv,
 } from "../src/lib/flexibleProductImport";
 import {
+  makePositionedTextPdf,
   makeScannedPdfBuffer,
   makeTextPdfTable,
   makeXlsxBuffer,
+  makeXlsxWorkbookBuffer,
 } from "./helpers/flexibleFixtures";
 import {
   parseProductImportCsv,
@@ -427,6 +429,409 @@ describe("flexible TSV, XLSX and PDF files", () => {
     ).rejects.toThrow(/at most 5000/i);
   });
 
+});
+
+describe("structured supplier tables", () => {
+  it("finds the real header row and skips title and repeated header rows", async () => {
+    const buffer = csv([
+      "ACME PRICE LIST",
+      "",
+      "Description,Category,Item,NJ Warehouse,MSRP",
+      "Oak Chair,Living Room,OAK-1,690.00,1380.00",
+      "Description,Category,Item,NJ Warehouse,MSRP",
+      "Pine Table,Dining,PINE-2,99.50,199.00",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+
+    expect(analysis.headers).toEqual([
+      "Description",
+      "Category",
+      "Item",
+      "NJ Warehouse",
+      "MSRP",
+    ]);
+    expect(analysis.rowCount).toBe(2);
+    expect(analysis.warnings.join(" ")).toMatch(/title row/i);
+    expect(analysis.warnings.join(" ")).toMatch(/repeated header/i);
+    expect(
+      analysis.categorySuggestions.map((item) => item.value).sort(),
+    ).toEqual(["Dining", "Living Room"]);
+
+    const mapping = Object.fromEntries(
+      analysis.suggestions.map((item) => [item.header, item.target]),
+    );
+
+    expect(mapping.Description).toBe("name");
+    expect(mapping.Category).toBe("category");
+    expect(mapping.Item).toBe("sku");
+    expect(mapping["NJ Warehouse"]).toBe("price");
+    expect(mapping.MSRP).toBe("ignore");
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.sourceHeaders).toEqual(analysis.headers);
+    expect(preview.rows).toHaveLength(2);
+    expect(preview.rows[0].source.Item).toBe("OAK-1");
+    expect(preview.rows[0].source["MSRP"]).toBe("1380.00");
+    expect(preview.rows[0].values?.priceCents).toBe(69000);
+    expect(preview.rows[0].line).toBe(4);
+    expect(preview.blockingReasons).toEqual([]);
+  });
+
+  it("reads all compatible XLSX sheets and imports a chosen sheet", async () => {
+    const xlsx = makeXlsxWorkbookBuffer([
+      {
+        name: "North",
+        rows: [
+          ["North Price List"],
+          ["SKU", "Display Name", "Price"],
+          ["N-1", "Oak Chair", 100],
+        ],
+      },
+      {
+        name: "South",
+        rows: [
+          ["SKU", "Display Name", "Price"],
+          ["S-1", "Pine Table", 200],
+          ["SKU", "Display Name", "Price"],
+          ["S-2", "Elm Bed", 300],
+        ],
+      },
+    ]);
+    const analysis = await analyzeFlexibleFile(
+      xlsx,
+      "multi.xlsx",
+      CATEGORY_OPTIONS,
+    );
+
+    expect(analysis.sheets.map((sheet) => sheet.name)).toEqual([
+      "North",
+      "South",
+    ]);
+    expect(analysis.selectedSheets).toEqual(["North", "South"]);
+    expect(analysis.canMergeSheets).toBe(true);
+    expect(analysis.rowCount).toBe(3);
+
+    const south = await decodeFlexibleFile(xlsx, "multi.xlsx", {
+      sheet: "South",
+    });
+
+    expect(south.records).toHaveLength(2);
+    expect(south.selectedSheets).toEqual(["South"]);
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      xlsx,
+      { ...analysis.defaultConfig, sheet: "South" },
+      { filename: "multi.xlsx" },
+    );
+
+    expect(preview.totals.rows).toBe(2);
+    expect(preview.totals.create).toBe(2);
+    expect(preview.rows[0].source.SKU).toBe("S-1");
+    expect(preview.sourceHeaders).toEqual([
+      "SKU",
+      "Display Name",
+      "Price",
+    ]);
+  });
+
+  it("keeps every XLSX sheet visible when sheets have different columns", async () => {
+    const xlsx = makeXlsxWorkbookBuffer([
+      {
+        name: "Products",
+        rows: [
+          ["SKU", "Display Name", "Price"],
+          ["P-1", "Oak Chair", 10],
+        ],
+      },
+      {
+        name: "PriceList",
+        rows: [
+          ["Description", "Category", "Item", "NJ Warehouse", "MSRP"],
+          ["Pine Table", "Dining", "P-2", 99, 199],
+        ],
+      },
+    ]);
+    const analysis = await analyzeFlexibleFile(
+      xlsx,
+      "mixed.xlsx",
+      CATEGORY_OPTIONS,
+    );
+
+    expect(analysis.sheets.map((sheet) => sheet.name)).toEqual([
+      "Products",
+      "PriceList",
+    ]);
+    expect(analysis.selectedSheets).toEqual(["Products"]);
+    expect(analysis.canMergeSheets).toBe(false);
+    expect(analysis.warnings.join(" ")).toMatch(/multiple sheets/i);
+
+    const second = await analyzeFlexibleFile(
+      xlsx,
+      "mixed.xlsx",
+      CATEGORY_OPTIONS,
+      { sheet: "PriceList" },
+    );
+    const mapping = Object.fromEntries(
+      second.suggestions.map((item) => [item.header, item.target]),
+    );
+
+    expect(second.headers).toEqual([
+      "Description",
+      "Category",
+      "Item",
+      "NJ Warehouse",
+      "MSRP",
+    ]);
+    expect(second.rowCount).toBe(1);
+    expect(second.defaultConfig.sheet).toBe("PriceList");
+    expect(mapping.Description).toBe("name");
+    expect(mapping.Item).toBe("sku");
+    expect(mapping["NJ Warehouse"]).toBe("price");
+    expect(mapping.MSRP).toBe("ignore");
+  });
+
+  it("keeps extra XLSX columns instead of dropping them", async () => {
+    const xlsx = makeXlsxBuffer([
+      ["SKU", "Display Name", "Price", ""],
+      ["KEEP-1", "Oak Chair", 10, "Warehouse note"],
+    ]);
+    const decoded = await decodeFlexibleFile(xlsx, "keep.xlsx");
+
+    expect(decoded.headers).toEqual([
+      "SKU",
+      "Display Name",
+      "Price",
+      "Column 4",
+    ]);
+    expect(decoded.records[0].values["Column 4"]).toBe("Warehouse note");
+  });
+
+  it("rebuilds multi-page PDF rows and columns without merging pages", async () => {
+    const header = (y: number) => [
+      { text: "Description", x: 50, y },
+      { text: "Category", x: 220, y },
+      { text: "Item", x: 320, y },
+      { text: "NJ Warehouse", x: 410, y },
+      { text: "MSRP", x: 520, y },
+    ];
+    const pdf = makePositionedTextPdf([
+      [
+        { text: "ACME PRICELIST", x: 200, y: 755 },
+        ...header(730),
+        { text: "Oak Chair", x: 30, y: 700 },
+        { text: "Living Room", x: 200, y: 700 },
+        { text: "PDF-1", x: 320, y: 700 },
+        { text: "$690.00", x: 410, y: 700 },
+        { text: "$1,380.00", x: 530, y: 700 },
+        { text: "Pine", x: 30, y: 660 },
+        { text: "Table", x: 90, y: 660 },
+        { text: "Dining", x: 200, y: 660 },
+        { text: "PDF-2", x: 320, y: 660 },
+        { text: "$99.00", x: 410, y: 660 },
+        { text: "$198.00", x: 540, y: 660 },
+        { text: "Single", x: 200, y: 620 },
+        { text: "Wrapped Chair", x: 30, y: 610 },
+        { text: "Sleepers &", x: 200, y: 610 },
+        { text: "PDF-3", x: 320, y: 610 },
+        { text: "$120.00", x: 410, y: 610 },
+        { text: "$240.00", x: 540, y: 610 },
+        { text: "Pull Outs", x: 200, y: 600 },
+        { text: "Single", x: 200, y: 568 },
+        { text: "Second Wrapped Chair", x: 30, y: 558 },
+        { text: "Sleepers &", x: 200, y: 558 },
+        { text: "PDF-4", x: 320, y: 558 },
+        { text: "$150.00", x: 410, y: 558 },
+        { text: "$300.00", x: 540, y: 558 },
+        { text: "Pull Outs", x: 200, y: 548 },
+      ],
+      [
+        ...header(730),
+        { text: "Elm Bed", x: 30, y: 700 },
+        { text: "Bedroom", x: 200, y: 700 },
+        { text: "PDF-5", x: 320, y: 700 },
+        { text: "$300.00", x: 410, y: 700 },
+        { text: "$600.00", x: 540, y: 700 },
+      ],
+    ]);
+    const analysis = await analyzeFlexibleFile(
+      pdf,
+      "multi.pdf",
+      CATEGORY_OPTIONS,
+    );
+    const mapping = Object.fromEntries(
+      analysis.suggestions.map((item) => [item.header, item.target]),
+    );
+
+    expect(analysis.headers).toEqual([
+      "Description",
+      "Category",
+      "Item",
+      "NJ Warehouse",
+      "MSRP",
+    ]);
+    expect(analysis.rowCount).toBe(5);
+    expect(analysis.warnings.join(" ")).toMatch(/repeated page header/i);
+    expect(mapping.Description).toBe("name");
+    expect(mapping.Item).toBe("sku");
+    expect(mapping["NJ Warehouse"]).toBe("price");
+    expect(mapping.MSRP).toBe("ignore");
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      pdf,
+      analysis.defaultConfig,
+      { filename: "multi.pdf" },
+    );
+
+    expect(preview.totals.rows).toBe(5);
+    expect(preview.rows.map((row) => row.source.Description)).toEqual([
+      "Oak Chair",
+      "Pine Table",
+      "Wrapped Chair",
+      "Second Wrapped Chair",
+      "Elm Bed",
+    ]);
+    expect(preview.rows[2].source.Category).toBe(
+      "Single Sleepers & Pull Outs",
+    );
+    expect(preview.rows[3].source.Category).toBe(
+      "Single Sleepers & Pull Outs",
+    );
+    expect(preview.rows[4].source.Item).toBe("PDF-5");
+    expect(preview.blockingReasons).toEqual([]);
+  });
+
+  it("keeps standard template columns as mappable fields in the flexible flow", async () => {
+    const buffer = csv([
+      "sku,name,category_slug,colour,material,width_in,depth_in,height_in,dimensions_text,description,price,key_features,style,assembly_required,image_urls",
+      'STD-1,Oak Chair,beds,Blue,Oak,20,21,22,25W x 21D,A sturdy chair.,404.50,Solid wood|Hand finished,Modern,yes,https://example.test/a.jpg|https://example.test/b.jpg',
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const mapping = Object.fromEntries(
+      analysis.suggestions.map((item) => [item.header, item.target]),
+    );
+
+    expect(mapping.sku).toBe("sku");
+    expect(mapping.name).toBe("name");
+    expect(mapping.width_in).toBe("width");
+    expect(mapping.depth_in).toBe("depth");
+    expect(mapping.height_in).toBe("height");
+    expect(mapping.dimensions_text).toBe("dimensions_text");
+    expect(mapping.key_features).toBe("key_feature");
+    expect(mapping.image_urls).toBe("image");
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.rows[0].values).toMatchObject({
+      sku: "STD-1",
+      name: "Oak Chair",
+      categorySlug: "beds",
+      color: "Blue",
+      material: "Oak",
+      width: 20,
+      depth: 21,
+      height: 22,
+      dimensionsText: "25W x 21D",
+      priceCents: 40450,
+      keyFeatures: ["Solid wood", "Hand finished"],
+      style: "Modern",
+      assemblyRequired: true,
+      imageUrls: [
+        "https://example.test/a.jpg",
+        "https://example.test/b.jpg",
+      ],
+    });
+  });
+});
+
+describe("flexible import quality gates", () => {
+  it("blocks import when most rows have duplicate SKUs", async () => {
+    const buffer = csv([
+      "SKU,Display Name,Price",
+      "D-1,Chair One,10",
+      "D-1,Chair Two,20",
+      "D-1,Chair Three,30",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.blockingReasons.join(" ")).toMatch(
+      /duplicate SKUs/i,
+    );
+  });
+
+  it("blocks import when most rows have zero or missing prices", async () => {
+    const buffer = csv([
+      "SKU,Display Name,Price",
+      "Z-1,Chair One,0",
+      "Z-2,Chair Two,",
+      "Z-3,Chair Three,0",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.blockingReasons.join(" ")).toMatch(
+      /no price or a price of zero/i,
+    );
+  });
+
+  it("blocks import when the SKU column is missing", async () => {
+    const buffer = csv([
+      "Description,Category,NJ Warehouse",
+      "Oak Chair,Living Room,690",
+      "Pine Table,Dining,99",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(
+      analysis.suggestions.some((item) => item.target === "sku"),
+    ).toBe(false);
+    expect(preview.blockingReasons.join(" ")).toMatch(/missing a SKU/i);
+  });
+
+  it("does not block when fewer than half of the rows are duplicates", async () => {
+    const buffer = csv([
+      "SKU,Display Name,Price",
+      "OK-1,Chair One,10",
+      "OK-2,Chair Two,20",
+      "OK-3,Chair Three,30",
+      "OK-4,Chair Four,40",
+      "OK-5,Chair Five,50",
+      "OK-6,Chair Six,60",
+      "OK-1,Chair Duplicate,70",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.blockingReasons).toEqual([]);
+  });
 });
 
 describe("standard fixed-format import remains unchanged", () => {

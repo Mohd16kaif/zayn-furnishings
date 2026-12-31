@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { readSheet } from "read-excel-file/node";
+import readXlsxFile from "read-excel-file/node";
 import {
   DEFAULT_FLEXIBLE_OPTIONS,
   FLEXIBLE_IMPORT_MAX_BYTES,
@@ -25,6 +25,7 @@ import {
   type FlexibleColumnSuggestion,
   type FlexibleImportConfig,
   type FlexibleImportOptions,
+  type FlexibleSheetOption,
   type FlexibleTargetField,
 } from "@zayn/shared";
 import { HttpError } from "./adminCatalog";
@@ -72,6 +73,10 @@ export type FlexibleDecodedFile = {
   delimiter: "," | ";" | "\t";
   encoding: "utf-8" | "windows-1252";
   format: FlexibleSourceFormat;
+  sheets: FlexibleSheetOption[];
+  selectedSheets: string[];
+  canMergeSheets: boolean;
+  warnings: string[];
 };
 
 export type FlexibleAnalysis = {
@@ -88,18 +93,31 @@ export type FlexibleAnalysis = {
   categorySuggestions: FlexibleCategorySuggestion[];
   hasMemberItems: boolean;
   categories: FlexibleCategoryOption[];
+  sheets: FlexibleSheetOption[];
+  selectedSheets: string[];
+  canMergeSheets: boolean;
+  warnings: string[];
 };
 
 export type FlexibleRowMeta = {
   sourceLine: number;
+  sku: string;
+  priceCents: number;
   hasPrice: boolean;
   hasImage: boolean;
   hasCategory: boolean;
 };
 
-export type FlexiblePreview = ProductImportPreview & {
+export type FlexiblePreviewRow = ProductImportRow & {
+  source: Record<string, string>;
+};
+
+export type FlexiblePreview = Omit<ProductImportPreview, "rows"> & {
+  rows: FlexiblePreviewRow[];
   fileHash: string;
   virtualFileHash: string;
+  sourceHeaders: string[];
+  blockingReasons: string[];
   rowsWithoutPrice: number;
   rowsWithoutImage: number;
   rowsWithoutCategory: number;
@@ -139,24 +157,40 @@ function countDelimiter(line: string, delimiter: string): number {
 }
 
 function detectDelimiter(text: string): "," | ";" | "\t" {
-  const firstLine =
-    text
-      .split(/\r?\n/)
-      .find((line) => line.trim() !== "") ?? "";
+  const lines = text
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "")
+    .slice(0, 30);
   const candidates = [",", ";", "\t"] as const;
   let best: "," | ";" | "\t" = ",";
-  let bestCount = -1;
+  let bestScore = 0;
 
   for (const candidate of candidates) {
-    const count = countDelimiter(firstLine, candidate);
+    const counts = lines
+      .map((line) => countDelimiter(line, candidate))
+      .filter((count) => count > 0);
 
-    if (count > bestCount) {
+    if (counts.length === 0) {
+      continue;
+    }
+
+    const frequencies = new Map<number, number>();
+
+    for (const count of counts) {
+      frequencies.set(count, (frequencies.get(count) ?? 0) + 1);
+    }
+
+    const modeFrequency = Math.max(...frequencies.values());
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const score = modeFrequency * 1000 + total / counts.length;
+
+    if (score > bestScore) {
       best = candidate;
-      bestCount = count;
+      bestScore = score;
     }
   }
 
-  return bestCount > 0 ? best : ",";
+  return bestScore > 0 ? best : ",";
 }
 
 function decodeBuffer(
@@ -206,6 +240,42 @@ function looksBinary(text: string): boolean {
   return sample.length > 0 && controls / sample.length > CONTROL_RATIO_LIMIT;
 }
 
+function normalizeHeaderNames(
+  rawHeaders: string[],
+  dataCells: string[][],
+): string[] {
+  let width = Math.max(
+    rawHeaders.length,
+    ...dataCells.map((cells) => cells.length),
+  );
+
+  while (width > 0) {
+    const index = width - 1;
+    const headerEmpty = (rawHeaders[index] ?? "").trim() === "";
+    const dataEmpty = dataCells.every(
+      (cells) => (cells[index] ?? "").trim() === "",
+    );
+
+    if (headerEmpty && dataEmpty) {
+      width -= 1;
+    } else {
+      break;
+    }
+  }
+
+  const seen = new Map<string, number>();
+  const headers: string[] = [];
+
+  for (let index = 0; index < width; index += 1) {
+    const trimmed = (rawHeaders[index] ?? "").trim() || `Column ${index + 1}`;
+    const count = (seen.get(trimmed) ?? 0) + 1;
+    seen.set(trimmed, count);
+    headers.push(count === 1 ? trimmed : `${trimmed} (${count})`);
+  }
+
+  return headers;
+}
+
 function finalizeFlexibleDecoded(
   rawHeaders: string[],
   dataRecords: Array<{ cells: string[]; line: number }>,
@@ -214,17 +284,12 @@ function finalizeFlexibleDecoded(
     delimiter: "," | ";" | "\t";
     encoding: "utf-8" | "windows-1252";
     noRowsMessage: string;
+    sheets?: FlexibleSheetOption[];
+    selectedSheets?: string[];
+    canMergeSheets?: boolean;
+    warnings?: string[];
   },
 ): FlexibleDecodedFile {
-  const seen = new Map<string, number>();
-  const headers = rawHeaders.map((cell, index) => {
-    const trimmed = cell.trim() || `Column ${index + 1}`;
-    const count = (seen.get(trimmed) ?? 0) + 1;
-    seen.set(trimmed, count);
-
-    return count === 1 ? trimmed : `${trimmed} (${count})`;
-  });
-
   if (dataRecords.length === 0) {
     throw new HttpError(400, meta.noRowsMessage);
   }
@@ -236,18 +301,11 @@ function finalizeFlexibleDecoded(
     );
   }
 
+  const headers = normalizeHeaderNames(
+    rawHeaders,
+    dataRecords.map((record) => record.cells),
+  );
   const records = dataRecords.map((record) => {
-    if (record.cells.length > headers.length) {
-      const extra = record.cells.slice(headers.length);
-
-      if (extra.some((cell) => cell.trim() !== "")) {
-        throw new HttpError(
-          400,
-          `Row ${record.line} has more cells than the header.`,
-        );
-      }
-    }
-
     const values: Record<string, string> = {};
 
     headers.forEach((header, index) => {
@@ -269,7 +327,254 @@ function finalizeFlexibleDecoded(
     delimiter: meta.delimiter,
     encoding: meta.encoding,
     format: meta.format,
+    sheets: meta.sheets ?? [],
+    selectedSheets: meta.selectedSheets ?? [],
+    canMergeSheets: meta.canMergeSheets === true,
+    warnings: meta.warnings ?? [],
   };
+}
+
+function rowSignature(cells: string[]): string {
+  const trimmed = cells.map((cell) => cell.trim());
+
+  while (trimmed.length > 0 && trimmed[trimmed.length - 1] === "") {
+    trimmed.pop();
+  }
+
+  return trimmed.map((cell) => cell.toLowerCase()).join("\u0001");
+}
+
+function looksLikePriceCell(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  return (
+    /^\$?\s*-?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?$/.test(trimmed) ||
+    /^\$?\s*-?\d+(?:\.\d{1,2})?$/.test(trimmed)
+  );
+}
+
+function looksLikeDateCell(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  return (
+    /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T\s].*)?$/.test(trimmed) ||
+    /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(trimmed) ||
+    /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4}$/i.test(
+      trimmed,
+    )
+  );
+}
+
+function isLabelLikeCell(value: string): boolean {
+  const trimmed = value.trim();
+
+  return (
+    trimmed.length > 0 &&
+    trimmed.length <= 40 &&
+    /[A-Za-z]/.test(trimmed) &&
+    !looksLikePriceCell(trimmed) &&
+    !looksLikeDateCell(trimmed) &&
+    !/^https?:\/\//i.test(trimmed)
+  );
+}
+
+function scoreHeaderCandidate(
+  cells: string[],
+  samples: string[][],
+): number {
+  const normalizedHeaders = cells.map(
+    (cell, index) => cell.trim() || `Column ${index + 1}`,
+  );
+  const sampleMatrix = samples.map((row) =>
+    cells.map((_, index) => (row[index] ?? "").trim()),
+  );
+  const suggestions = detectFlexibleMapping(
+    normalizedHeaders,
+    sampleMatrix,
+  );
+  let recognized = 0;
+
+  for (const suggestion of suggestions) {
+    if (suggestion.target !== "ignore") {
+      recognized += suggestion.confidence === "sure" ? 3 : 1;
+    }
+  }
+
+  let labelish = 0;
+  let dataLike = 0;
+  let nonEmpty = 0;
+
+  for (const cell of cells) {
+    const trimmed = cell.trim();
+
+    if (!trimmed) {
+      continue;
+    }
+
+    nonEmpty += 1;
+
+    if (isLabelLikeCell(trimmed)) {
+      labelish += 1;
+    } else {
+      dataLike += 1;
+    }
+
+    if (
+      looksLikePriceCell(trimmed) ||
+      /^\d+(?:\.\d+)?$/.test(trimmed) ||
+      looksLikeDateCell(trimmed) ||
+      /^https?:\/\//i.test(trimmed) ||
+      trimmed.length > 60
+    ) {
+      dataLike += 1;
+    }
+  }
+
+  let score =
+    recognized +
+    labelish * 0.5 +
+    Math.min(nonEmpty, 30) * 0.15 -
+    dataLike * 2.5;
+
+  if (nonEmpty < 2) {
+    score -= 4;
+  }
+
+  return score;
+}
+
+function findHeaderRowIndex(rows: string[][]): number {
+  const nonEmptyIndices: number[] = [];
+
+  for (let index = 0; index < rows.length; index += 1) {
+    if (rows[index].some((cell) => cell.trim() !== "")) {
+      nonEmptyIndices.push(index);
+    }
+  }
+
+  if (nonEmptyIndices.length === 0) {
+    return -1;
+  }
+
+  let bestIndex = nonEmptyIndices[0];
+  let bestScore = -Infinity;
+
+  for (const index of nonEmptyIndices.slice(0, 30)) {
+    const candidateKey = rowSignature(rows[index]);
+    const followingRows = rows
+      .slice(index + 1)
+      .filter(
+        (row) =>
+          row.some((cell) => cell.trim() !== "") &&
+          rowSignature(row) !== candidateKey,
+      )
+      .slice(0, 5);
+    const score = scoreHeaderCandidate(rows[index], followingRows);
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  }
+
+  return bestIndex;
+}
+
+type EntryRecord = { cells: string[]; line: number };
+
+type AnalyzedTable = {
+  headerEntry: EntryRecord;
+  data: EntryRecord[];
+  skippedTitles: number;
+  repeatedHeaders: number;
+};
+
+function analyzeEntries(entries: EntryRecord[]): AnalyzedTable | null {
+  const nonEmpty = entries.filter((entry) =>
+    entry.cells.some((cell) => cell.trim() !== ""),
+  );
+
+  if (nonEmpty.length === 0) {
+    return null;
+  }
+
+  const headerPos = findHeaderRowIndex(nonEmpty.map((entry) => entry.cells));
+
+  if (headerPos < 0) {
+    return null;
+  }
+
+  const headerEntry = nonEmpty[headerPos];
+  const headerKey = rowSignature(headerEntry.cells);
+  const data: EntryRecord[] = [];
+  let repeatedHeaders = 0;
+
+  for (const entry of nonEmpty.slice(headerPos + 1)) {
+    if (rowSignature(entry.cells) === headerKey) {
+      repeatedHeaders += 1;
+      continue;
+    }
+
+    data.push(entry);
+  }
+
+  return {
+    headerEntry,
+    data,
+    skippedTitles: headerPos,
+    repeatedHeaders,
+  };
+}
+
+function decodeEntriesToFlexible(
+  entries: EntryRecord[],
+  meta: {
+    format: FlexibleSourceFormat;
+    delimiter: "," | ";" | "\t";
+    encoding: "utf-8" | "windows-1252";
+    emptyMessage: string;
+    noRowsMessage: string;
+  },
+): FlexibleDecodedFile {
+  const table = analyzeEntries(entries);
+
+  if (!table) {
+    throw new HttpError(400, meta.emptyMessage);
+  }
+
+  const warnings: string[] = [];
+
+  if (table.skippedTitles > 0) {
+    warnings.push(
+      `Skipped ${table.skippedTitles} title row${
+        table.skippedTitles === 1 ? "" : "s"
+      } before the header.`,
+    );
+  }
+
+  if (table.repeatedHeaders > 0) {
+    warnings.push(
+      `Skipped ${table.repeatedHeaders} repeated header row${
+        table.repeatedHeaders === 1 ? "" : "s"
+      }.`,
+    );
+  }
+
+  return finalizeFlexibleDecoded(table.headerEntry.cells, table.data, {
+    format: meta.format,
+    delimiter: meta.delimiter,
+    encoding: meta.encoding,
+    noRowsMessage: meta.noRowsMessage,
+    warnings,
+  });
 }
 
 export function decodeFlexibleCsv(buffer: Buffer): FlexibleDecodedFile {
@@ -289,28 +594,18 @@ export function decodeFlexibleCsv(buffer: Buffer): FlexibleDecodedFile {
   const text = decoded.replace(/^\uFEFF/, "");
   const delimiter = detectDelimiter(text);
   const parsed = parseCsvRecords(text, delimiter);
-  const headerIndex = parsed.findIndex((record) =>
-    record.cells.some((cell) => cell.trim() !== ""),
-  );
+  const entries = parsed.map((record) => ({
+    cells: record.cells,
+    line: record.line,
+  }));
 
-  if (headerIndex === -1) {
-    throw new HttpError(400, "The file is empty.");
-  }
-
-  return finalizeFlexibleDecoded(
-    parsed[headerIndex].cells,
-    parsed
-      .slice(headerIndex + 1)
-      .filter((record) =>
-        record.cells.some((cell) => cell.trim() !== ""),
-      ),
-    {
-      format: delimiter === "\t" ? "tsv" : "csv",
-      delimiter,
-      encoding,
-      noRowsMessage: "The file has no product rows.",
-    },
-  );
+  return decodeEntriesToFlexible(entries, {
+    format: delimiter === "\t" ? "tsv" : "csv",
+    delimiter,
+    encoding,
+    emptyMessage: "The file is empty.",
+    noRowsMessage: "The file has no product rows.",
+  });
 }
 
 function excelCellText(value: unknown): string {
@@ -336,6 +631,7 @@ function excelCellText(value: unknown): string {
 async function decodeFlexibleXlsx(
   buffer: Buffer,
   hasZipMagic: boolean,
+  requestedSheet?: string,
 ): Promise<FlexibleDecodedFile> {
   if (!hasZipMagic) {
     throw new HttpError(
@@ -344,10 +640,10 @@ async function decodeFlexibleXlsx(
     );
   }
 
-  let rawRows: Array<Array<unknown>>;
+  let rawSheets: unknown;
 
   try {
-    rawRows = (await readSheet(buffer, 1)) as Array<Array<unknown>>;
+    rawSheets = await readXlsxFile(buffer);
   } catch {
     throw new HttpError(
       400,
@@ -355,33 +651,150 @@ async function decodeFlexibleXlsx(
     );
   }
 
-  const rows = rawRows.map((row) => row.map(excelCellText));
-  const headerIndex = rows.findIndex((row) =>
-    row.some((cell) => cell.trim() !== ""),
-  );
-
-  if (headerIndex === -1) {
-    throw new HttpError(400, "The Excel file is empty.");
+  if (!Array.isArray(rawSheets)) {
+    throw new HttpError(
+      400,
+      "The Excel file could not be read. Upload a valid .xlsx file, or save it as CSV.",
+    );
   }
 
-  return finalizeFlexibleDecoded(
-    rows[headerIndex],
-    rows
-      .slice(headerIndex + 1)
-      .map((cells, index) => ({
-        cells,
-        line: headerIndex + index + 2,
-      }))
-      .filter((record) =>
-        record.cells.some((cell) => cell.trim() !== ""),
-      ),
-    {
-      format: "xlsx",
-      delimiter: ",",
-      encoding: "utf-8",
-      noRowsMessage: "The Excel file has no product rows.",
-    },
+  const parsedSheets = (
+    rawSheets as Array<{ sheet?: unknown; data?: unknown }>
+  ).map((raw, index) => {
+    const name =
+      typeof raw.sheet === "string" && raw.sheet.trim()
+        ? raw.sheet.trim()
+        : `Sheet ${index + 1}`;
+    const rows = Array.isArray(raw.data)
+      ? (raw.data as Array<Array<unknown>>)
+      : [];
+    const entries: EntryRecord[] = rows.map((row, rowIndex) => ({
+      cells: (Array.isArray(row) ? row : []).map(excelCellText),
+      line: rowIndex + 1,
+    }));
+    const table = analyzeEntries(entries);
+
+    return { name, entries, table };
+  });
+  const sheetOptions: FlexibleSheetOption[] = parsedSheets.map((sheet) => ({
+    name: sheet.name,
+    rowCount: sheet.table ? sheet.table.data.length : 0,
+    headers: sheet.table
+      ? normalizeHeaderNames(
+          sheet.table.headerEntry.cells,
+          sheet.table.data.map((record) => record.cells),
+        )
+      : [],
+  }));
+  const dataSheets = parsedSheets.filter(
+    (sheet) => sheet.table && sheet.table.data.length > 0,
   );
+
+  if (dataSheets.length === 0) {
+    throw new HttpError(400, "The Excel file has no product rows.");
+  }
+
+  let compatible = true;
+  const signatures = dataSheets.map((sheet) => {
+    const table = sheet.table!;
+    const headers = normalizeHeaderNames(
+      table.headerEntry.cells,
+      table.data.map((record) => record.cells),
+    );
+
+    return headers.map((header) => header.trim().toLowerCase()).join("\u0001");
+  });
+
+  if (new Set(signatures).size > 1) {
+    compatible = false;
+  }
+
+  let selected: typeof parsedSheets;
+
+  if (requestedSheet) {
+    const match = parsedSheets.find(
+      (sheet) => sheet.name.toLowerCase() === requestedSheet.toLowerCase(),
+    );
+
+    if (!match) {
+      throw new HttpError(
+        400,
+        `The workbook does not have a sheet named "${requestedSheet}".`,
+      );
+    }
+
+    if (!match.table || match.table.data.length === 0) {
+      throw new HttpError(
+        400,
+        `Sheet "${match.name}" has no product rows.`,
+      );
+    }
+
+    selected = [match];
+  } else if (dataSheets.length === 1) {
+    selected = [dataSheets[0]];
+  } else if (compatible) {
+    selected = dataSheets;
+  } else {
+    selected = [dataSheets[0]];
+  }
+
+  const warnings: string[] = [];
+
+  if (dataSheets.length > 1 && !compatible && !requestedSheet) {
+    warnings.push(
+      `The workbook has multiple sheets with different columns. Showing "${selected[0].name}". Choose the sheet to import.`,
+    );
+  }
+
+  for (const sheet of selected) {
+    const table = sheet.table!;
+    const prefix = selected.length > 1 ? `${sheet.name}: ` : "";
+
+    if (table.skippedTitles > 0) {
+      warnings.push(
+        `${prefix}Skipped ${table.skippedTitles} title row${
+          table.skippedTitles === 1 ? "" : "s"
+        } before the header.`,
+      );
+    }
+
+    if (table.repeatedHeaders > 0) {
+      warnings.push(
+        `${prefix}Skipped ${table.repeatedHeaders} repeated header row${
+          table.repeatedHeaders === 1 ? "" : "s"
+        }.`,
+      );
+    }
+  }
+
+  const headerCells = selected[0].table!.headerEntry.cells;
+  const dataRecords: EntryRecord[] = [];
+  let recordsSoFar = 0;
+
+  for (const sheet of selected) {
+    const table = sheet.table!;
+
+    for (const record of table.data) {
+      dataRecords.push({
+        cells: record.cells,
+        line: selected.length === 1 ? record.line : recordsSoFar + record.line,
+      });
+    }
+
+    recordsSoFar += table.data.length;
+  }
+
+  return finalizeFlexibleDecoded(headerCells, dataRecords, {
+    format: "xlsx",
+    delimiter: ",",
+    encoding: "utf-8",
+    noRowsMessage: "The Excel file has no product rows.",
+    sheets: sheetOptions,
+    selectedSheets: selected.map((sheet) => sheet.name),
+    canMergeSheets: dataSheets.length > 1 && compatible,
+    warnings,
+  });
 }
 
 type PdfJsDocument = {
@@ -476,14 +889,36 @@ function extractPositionedPdfItems(
   return positioned;
 }
 
-function pdfRowsFromItems(
+type PdfLine = {
+  y: number;
+  height: number;
+  items: PositionedPdfItem[];
+};
+
+function dedupePositionedPdfItems(
   items: PositionedPdfItem[],
-): string[][] {
-  const lines: Array<{
-    y: number;
-    height: number;
-    items: PositionedPdfItem[];
-  }> = [];
+): PositionedPdfItem[] {
+  const seen = new Set<string>();
+  const result: PositionedPdfItem[] = [];
+
+  for (const item of items) {
+    const key = `${item.text.trim()}|${item.x.toFixed(1)}|${item.y.toFixed(
+      1,
+    )}`;
+
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    result.push(item);
+  }
+
+  return result;
+}
+
+function groupPdfItemsIntoLines(items: PositionedPdfItem[]): PdfLine[] {
+  const lines: PdfLine[] = [];
   const sorted = items
     .slice()
     .sort((left, right) => right.y - left.y || left.x - right.x);
@@ -492,10 +927,7 @@ function pdfRowsFromItems(
     const existing = lines.find(
       (line) =>
         Math.abs(line.y - item.y) <=
-        Math.max(
-          2,
-          Math.min(line.height, item.height) * 0.5,
-        ),
+        Math.max(2, Math.min(line.height, item.height) * 0.5),
     );
 
     if (existing) {
@@ -507,71 +939,176 @@ function pdfRowsFromItems(
   }
 
   lines.sort((left, right) => right.y - left.y);
-  const rows: string[][] = [];
 
   for (const line of lines) {
-    const lineItems = line.items
-      .slice()
-      .sort((left, right) => left.x - right.x);
-    const height =
-      lineItems.reduce((total, item) => total + item.height, 0) /
-      Math.max(lineItems.length, 1);
-    const gapThreshold = Math.max(2, height * 0.6);
-    const cells: string[] = [];
-    let current = lineItems[0].text;
-    let lastEnd = lineItems[0].endX;
+    line.items.sort((left, right) => left.x - right.x);
+  }
 
-    for (let index = 1; index < lineItems.length; index += 1) {
-      const item = lineItems[index];
-      const gap = item.x - lastEnd;
+  return lines;
+}
 
-      if (gap <= gapThreshold) {
-        const needsSpace =
-          gap > height * 0.15 &&
-          !/\s$/.test(current) &&
-          !/^\s/.test(item.text);
-        current += `${needsSpace ? " " : ""}${item.text}`;
-        lastEnd = Math.max(lastEnd, item.endX);
-      } else {
-        cells.push(current.trim());
-        current = item.text;
-        lastEnd = item.endX;
+function joinPdfFragments(items: PositionedPdfItem[]): string {
+  const sorted = items.slice().sort((left, right) => left.x - right.x);
+  let text = "";
+  let lastEnd: number | null = null;
+  let lastHeight = 10;
+
+  for (const item of sorted) {
+    const fragment = item.text.replace(/\s+/g, " ").trim();
+
+    if (!fragment) {
+      continue;
+    }
+
+    if (!text) {
+      text = fragment;
+    } else {
+      const gap = item.x - (lastEnd ?? item.x);
+      const needsSpace =
+        gap > Math.max(lastHeight, item.height) * 0.15;
+
+      text += `${needsSpace ? " " : ""}${fragment}`;
+    }
+
+    lastEnd = Math.max(lastEnd ?? item.endX, item.endX);
+    lastHeight = item.height;
+  }
+
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function pdfHeaderLabels(
+  headerLine: PdfLine,
+): string[] {
+  return headerLine.items
+    .slice()
+    .sort((left, right) => left.x - right.x)
+    .map((item) => item.text.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
+function isPdfHeaderLine(
+  line: PdfLine,
+  headerLabels: string[],
+): boolean {
+  if (headerLabels.length < 2) {
+    return false;
+  }
+
+  const normalizedLabels = headerLabels.map((label) =>
+    label.toLowerCase(),
+  );
+  const itemTexts = line.items.map((item) =>
+    item.text.replace(/\s+/g, " ").trim().toLowerCase(),
+  );
+  const present = normalizedLabels.filter((label) =>
+    itemTexts.includes(label),
+  ).length;
+
+  return present >= Math.max(2, Math.ceil(normalizedLabels.length * 0.6));
+}
+
+function isPdfPageFooter(line: PdfLine): boolean {
+  const text = line.items
+    .map((item) => item.text.replace(/\s+/g, " ").trim())
+    .join(" ")
+    .trim();
+
+  return (
+    /^page\s+\d+(?:\s+of\s+\d+)?$/i.test(text) ||
+    /^\d+\s*\/\s*\d+$/.test(text)
+  );
+}
+
+function computePdfColumnBoundaries(
+  headerItems: PositionedPdfItem[],
+  dataItems: PositionedPdfItem[],
+): number[] {
+  const sortedHeaders = headerItems
+    .slice()
+    .sort((left, right) => left.x - right.x);
+  const centers = sortedHeaders.map(
+    (item) => (item.x + item.endX) / 2,
+  );
+  const boundaries: number[] = [];
+
+  for (let index = 0; index < centers.length - 1; index += 1) {
+    const left = centers[index];
+    const right = centers[index + 1];
+    const intervals: Array<[number, number]> = [];
+
+    for (const item of dataItems) {
+      const start = Math.max(item.x, left);
+      const end = Math.min(item.endX, right);
+
+      if (end > start) {
+        intervals.push([start, end]);
       }
     }
 
-    cells.push(current.trim());
+    intervals.sort(
+      (first, second) =>
+        first[0] - second[0] || first[1] - second[1],
+    );
 
-    while (cells.length > 0 && cells[cells.length - 1] === "") {
-      cells.pop();
+    let coveredTo = left;
+    let bestGapStart = left;
+    let bestGapLength = 0;
+
+    for (const [start, end] of intervals) {
+      if (start > coveredTo) {
+        const gapLength = start - coveredTo;
+
+        if (gapLength > bestGapLength) {
+          bestGapLength = gapLength;
+          bestGapStart = coveredTo;
+        }
+      }
+
+      if (end > coveredTo) {
+        coveredTo = end;
+      }
     }
 
-    if (cells.some((cell) => cell !== "")) {
-      rows.push(cells);
+    if (right > coveredTo) {
+      const gapLength = right - coveredTo;
+
+      if (gapLength > bestGapLength) {
+        bestGapLength = gapLength;
+        bestGapStart = coveredTo;
+      }
     }
+
+    boundaries.push(
+      bestGapLength >= 0.5
+        ? bestGapStart + bestGapLength / 2
+        : (left + right) / 2,
+    );
   }
 
-  return rows;
+  return boundaries;
 }
 
-function dedupePdfHeaderRows(rows: string[][]): string[][] {
-  if (rows.length < 3) {
-    return rows;
+function pdfColumnIndex(
+  item: PositionedPdfItem,
+  boundaries: number[],
+): number {
+  const center = (item.x + item.endX) / 2;
+  let index = 0;
+
+  while (index < boundaries.length && center > boundaries[index]) {
+    index += 1;
   }
 
-  const headerKey = rows[0]
-    .map((cell) => cell.trim().toLowerCase())
-    .join("\u0001");
-
-  return [
-    rows[0],
-    ...rows.slice(1).filter(
-      (row) =>
-        row
-          .map((cell) => cell.trim().toLowerCase())
-          .join("\u0001") !== headerKey,
-    ),
-  ];
+  return index;
 }
+
+type PdfDataLine = {
+  page: number;
+  y: number;
+  height: number;
+  cols: Map<number, PositionedPdfItem[]>;
+};
 
 async function decodeFlexiblePdf(
   buffer: Buffer,
@@ -609,7 +1146,10 @@ async function decodeFlexiblePdf(
       )}${path.sep}`,
     });
     document = await loadingTask.promise;
-    const positioned: PositionedPdfItem[] = [];
+    const rawPages: Array<{
+      page: number;
+      lines: PdfLine[];
+    }> = [];
 
     for (
       let pageNumber = 1;
@@ -620,24 +1160,285 @@ async function decodeFlexiblePdf(
 
       try {
         const content = await page.getTextContent();
-        positioned.push(...extractPositionedPdfItems(content.items));
+        const items = dedupePositionedPdfItems(
+          extractPositionedPdfItems(content.items),
+        );
+
+        if (items.length === 0) {
+          throw new HttpError(
+            400,
+            `Page ${pageNumber} has no readable text. Scanned or image-only PDFs are not supported; upload a text-based PDF, XLSX, CSV or TSV file.`,
+          );
+        }
+
+        rawPages.push({
+          page: pageNumber,
+          lines: groupPdfItemsIntoLines(items),
+        });
       } finally {
         page.cleanup();
       }
     }
 
-    const rows = dedupePdfHeaderRows(pdfRowsFromItems(positioned));
-
-    if (rows.length === 0) {
+    if (rawPages.length === 0) {
       throw new HttpError(
         400,
         "The PDF has no readable text. Scanned or image-only PDFs are not supported; upload a text-based PDF, XLSX, CSV or TSV file.",
       );
     }
 
+    const firstPageLines = rawPages[0].lines;
+    const headerLineIndex = findHeaderRowIndex(
+      firstPageLines.map((line) =>
+        line.items.map((item) => item.text.trim()),
+      ),
+    );
+    const firstHeaderLine = firstPageLines[headerLineIndex];
+
+    if (!firstHeaderLine) {
+      throw new HttpError(
+        400,
+        "The PDF table could not be read reliably because no header row was found.",
+      );
+    }
+
+    const headerItems = firstHeaderLine.items
+      .slice()
+      .sort((left, right) => left.x - right.x);
+    const headerLabels = pdfHeaderLabels(firstHeaderLine);
+
+    if (headerLabels.length < 2) {
+      throw new HttpError(
+        400,
+        "The PDF table could not be read reliably because the header has fewer than two columns.",
+      );
+    }
+
+    const rawDataLines: Array<{
+      page: number;
+      y: number;
+      height: number;
+      items: PositionedPdfItem[];
+    }> = [];
+    let repeatedPageHeaders = 0;
+    let skippedTitleRows = 0;
+
+    for (const rawPage of rawPages) {
+      const isFirstPage = rawPage.page === 1;
+      const pageHeaderLine = isFirstPage
+        ? firstHeaderLine
+        : rawPage.lines.find((line) =>
+            isPdfHeaderLine(line, headerLabels),
+          );
+
+      if (!isFirstPage && pageHeaderLine) {
+        repeatedPageHeaders += 1;
+      }
+
+      for (const line of rawPage.lines) {
+        if (pageHeaderLine && line === pageHeaderLine) {
+          continue;
+        }
+
+        if (pageHeaderLine && line.y > pageHeaderLine.y + 0.5) {
+          if (isFirstPage) {
+            skippedTitleRows += 1;
+          }
+          continue;
+        }
+
+        if (isPdfHeaderLine(line, headerLabels)) {
+          repeatedPageHeaders += 1;
+          continue;
+        }
+
+        if (isPdfPageFooter(line)) {
+          continue;
+        }
+
+        const height =
+          line.items.reduce((total, item) => total + item.height, 0) /
+          Math.max(line.items.length, 1);
+
+        rawDataLines.push({
+          page: rawPage.page,
+          y: line.y,
+          height,
+          items: line.items,
+        });
+      }
+    }
+
+    const boundaries = computePdfColumnBoundaries(
+      headerItems,
+      rawDataLines.flatMap((line) => line.items),
+    );
+    const dataLines: PdfDataLine[] = rawDataLines.map((line) => {
+      const cols = new Map<number, PositionedPdfItem[]>();
+
+      for (const item of line.items) {
+        const columnIndex = pdfColumnIndex(item, boundaries);
+        const existing = cols.get(columnIndex) ?? [];
+        existing.push(item);
+        cols.set(columnIndex, existing);
+      }
+
+      return {
+        page: line.page,
+        y: line.y,
+        height: line.height,
+        cols,
+      };
+    });
+    const wrappedColumns = new Set<number>();
+
+    for (const line of dataLines) {
+      if (line.cols.size === 1) {
+        wrappedColumns.add([...line.cols.keys()][0]);
+      }
+    }
+
+    let anchorColumns = headerLabels
+      .map((_, index) => index)
+      .filter((index) => !wrappedColumns.has(index));
+
+    if (anchorColumns.length === 0) {
+      anchorColumns = headerLabels.map((_, index) => index);
+    }
+
+    const isAnchorLine = (line: PdfDataLine): boolean => {
+      if (wrappedColumns.size === headerLabels.length) {
+        return line.cols.size >= 2;
+      }
+
+      return anchorColumns.some((column) => line.cols.has(column));
+    };
+    const lineHeights = dataLines
+      .map((line) => line.height)
+      .filter((height) => Number.isFinite(height) && height > 0);
+    const averageLineHeight =
+      lineHeights.length > 0
+        ? lineHeights.reduce((sum, height) => sum + height, 0) /
+          lineHeights.length
+        : 10;
+    const attachThreshold = Math.max(12, averageLineHeight * 1.8);
+    const rowGroups: PdfDataLine[][] = [];
+    const pages = [...new Set(dataLines.map((line) => line.page))];
+
+    for (const pageNumber of pages) {
+      const pageLines = dataLines.filter(
+        (line) => line.page === pageNumber,
+      );
+      const anchors = pageLines.filter(isAnchorLine);
+      const nonAnchors = pageLines.filter((line) => !isAnchorLine(line));
+
+      if (anchors.length === 0) {
+        if (pageLines.length === 0) {
+          continue;
+        }
+
+        throw new HttpError(
+          400,
+          "The PDF table could not be read reliably because no product rows matched the header columns.",
+        );
+      }
+
+      const firstAnchorY = anchors[0].y;
+      const rowIndexes = new Map<PdfDataLine, number>();
+      const previousRowIndex = rowGroups.length - 1;
+
+      for (const anchor of anchors) {
+        rowIndexes.set(anchor, rowGroups.length);
+        rowGroups.push([anchor]);
+      }
+
+      for (const line of nonAnchors) {
+        let nearestIndex = -1;
+        let nearestDistance = Infinity;
+
+        for (const anchor of anchors) {
+          const distance = Math.abs(anchor.y - line.y);
+
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearestIndex = rowIndexes.get(anchor) ?? -1;
+          }
+        }
+
+        if (nearestIndex >= 0 && nearestDistance <= attachThreshold) {
+          rowGroups[nearestIndex].push(line);
+          continue;
+        }
+
+        if (previousRowIndex >= 0 && line.y > firstAnchorY) {
+          rowGroups[previousRowIndex].push(line);
+          continue;
+        }
+
+        throw new HttpError(
+          400,
+          "The PDF table could not be read reliably because a text cell could not be matched to a product row.",
+        );
+      }
+    }
+
+    const rows: string[][] = rowGroups.map((group) => {
+      const sortedGroup = group
+        .slice()
+        .sort(
+          (left, right) =>
+            left.page - right.page || right.y - left.y,
+        );
+      const row: string[] = [];
+
+      for (let column = 0; column < headerLabels.length; column += 1) {
+        const parts: string[] = [];
+
+        for (const line of sortedGroup) {
+          const items = line.cols.get(column);
+
+          if (!items || items.length === 0) {
+            continue;
+          }
+
+          const text = joinPdfFragments(items);
+
+          if (text) {
+            parts.push(text);
+          }
+        }
+
+        row.push(parts.join(" ").replace(/\s+/g, " ").trim());
+      }
+
+      return row;
+    }).filter((row) => row.some((cell) => cell !== ""));
+
+    if (rows.length === 0) {
+      throw new HttpError(400, "The PDF has no product rows.");
+    }
+
+    const warnings: string[] = [];
+
+    if (skippedTitleRows > 0) {
+      warnings.push(
+        `Skipped ${skippedTitleRows} title row${
+          skippedTitleRows === 1 ? "" : "s"
+        } before the header.`,
+      );
+    }
+
+    if (repeatedPageHeaders > 0) {
+      warnings.push(
+        `Skipped ${repeatedPageHeaders} repeated page header${
+          repeatedPageHeaders === 1 ? "" : "s"
+        }.`,
+      );
+    }
+
     return finalizeFlexibleDecoded(
-      rows[0],
-      rows.slice(1).map((cells, index) => ({
+      headerLabels,
+      rows.map((cells, index) => ({
         cells,
         line: index + 2,
       })),
@@ -646,6 +1447,7 @@ async function decodeFlexiblePdf(
         delimiter: ",",
         encoding: "utf-8",
         noRowsMessage: "The PDF has no product rows.",
+        warnings,
       },
     );
   } catch (error) {
@@ -682,6 +1484,7 @@ async function decodeFlexiblePdf(
 export async function decodeFlexibleFile(
   buffer: Buffer,
   filename?: string,
+  options: { sheet?: string } = {},
 ): Promise<FlexibleDecodedFile> {
   if (buffer.length > FLEXIBLE_IMPORT_MAX_BYTES) {
     throw new HttpError(413, "The file must be 20 MB or smaller.");
@@ -706,7 +1509,7 @@ export async function decodeFlexibleFile(
   }
 
   if (hasZipMagic || /\.(xlsx|xlsm)$/i.test(lowerName)) {
-    return decodeFlexibleXlsx(buffer, hasZipMagic);
+    return decodeFlexibleXlsx(buffer, hasZipMagic, options.sheet);
   }
 
   if (lowerName.endsWith(".xls")) {
@@ -716,11 +1519,7 @@ export async function decodeFlexibleFile(
     );
   }
 
-  const decoded = decodeFlexibleCsv(buffer);
-
-  return lowerName.endsWith(".tsv")
-    ? { ...decoded, format: "tsv" }
-    : decoded;
+  return decodeFlexibleCsv(buffer);
 }
 
 export function normalizeFlexibleConfig(
@@ -780,7 +1579,26 @@ export function normalizeFlexibleConfig(
     }
   }
 
-  return { columnMapping, options, categoryMapping };
+  const sheetValue =
+    typeof object.sheet === "string" && object.sheet.trim()
+      ? object.sheet.trim().slice(0, 200)
+      : null;
+
+  return sheetValue
+    ? { columnMapping, options, categoryMapping, sheet: sheetValue }
+    : { columnMapping, options, categoryMapping };
+}
+
+function requestedSheetFromConfig(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
+
+  const sheet = (raw as { sheet?: unknown }).sheet;
+
+  return typeof sheet === "string" && sheet.trim()
+    ? sheet.trim().slice(0, 200)
+    : undefined;
 }
 
 export function categoryValueForRow(
@@ -841,6 +1659,10 @@ function analyzeDecodedFlexibleFile(
     autoMapping[suggestion.header] = suggestion.target;
   }
 
+  const defaultSheet =
+    decoded.sheets.length > 1 && decoded.selectedSheets.length === 1
+      ? decoded.selectedSheets[0]
+      : null;
   const baseConfig = normalizeFlexibleConfig(decoded.headers, {
     columnMapping: autoMapping,
     options: {
@@ -855,21 +1677,50 @@ function analyzeDecodedFlexibleFile(
       useNameAsSku: false,
     },
     categoryMapping: {},
+    sheet: defaultSheet,
   });
-  const config =
+  const providedConfig =
     configInput === undefined
-      ? baseConfig
+      ? null
       : normalizeFlexibleConfig(decoded.headers, configInput);
+  const rawConfigObject =
+    configInput && typeof configInput === "object"
+      ? (configInput as Record<string, unknown>)
+      : null;
+  const rawMapping = rawConfigObject?.columnMapping;
+  const hasProvidedMapping =
+    rawMapping &&
+    typeof rawMapping === "object" &&
+    Object.keys(rawMapping as Record<string, unknown>).length > 0;
+  const config = !providedConfig
+    ? baseConfig
+    : hasProvidedMapping
+      ? providedConfig
+      : {
+          ...baseConfig,
+          ...(providedConfig.sheet ? { sheet: providedConfig.sheet } : {}),
+        };
+
+  if (!config.sheet && defaultSheet) {
+    config.sheet = defaultSheet;
+  }
+
   const categorySuggestions = computeCategorySuggestions(
     decoded,
     config,
     categories,
   );
+  const providedCategoryMapping = config.categoryMapping;
 
   config.categoryMapping = Object.fromEntries(
     categorySuggestions.map((item) => [
       item.value,
-      item.suggestedSlug,
+      Object.prototype.hasOwnProperty.call(
+        providedCategoryMapping,
+        item.value,
+      )
+        ? providedCategoryMapping[item.value]
+        : item.suggestedSlug,
     ]),
   );
 
@@ -889,6 +1740,10 @@ function analyzeDecodedFlexibleFile(
     categorySuggestions,
     hasMemberItems: hasMemberItemColumns(decoded.headers),
     categories,
+    sheets: decoded.sheets,
+    selectedSheets: decoded.selectedSheets,
+    canMergeSheets: decoded.canMergeSheets,
+    warnings: decoded.warnings,
   };
 }
 
@@ -911,7 +1766,9 @@ export async function analyzeFlexibleFile(
   configInput?: unknown,
 ): Promise<FlexibleAnalysis> {
   return analyzeDecodedFlexibleFile(
-    await decodeFlexibleFile(buffer, filename),
+    await decodeFlexibleFile(buffer, filename, {
+      sheet: requestedSheetFromConfig(configInput),
+    }),
     categories,
     configInput,
   );
@@ -988,6 +1845,8 @@ export type PreparedFlexibleImport = {
   sourceHash: string;
   virtualHash: string;
   meta: FlexibleRowMeta[];
+  headers: string[];
+  records: Array<{ line: number; values: Record<string, string> }>;
 };
 
 function prepareDecodedFlexibleImport(
@@ -1139,8 +1998,9 @@ function prepareDecodedFlexibleImport(
       "key_feature",
       config,
     )
-      .map((item) =>
-        truncateWordwise(item.value.replace(/\|/g, "/"), 200),
+      .flatMap((item) => item.value.split("|"))
+      .map((value) =>
+        truncateWordwise(value.trim().replace(/\|/g, "/"), 200),
       )
       .filter(Boolean)
       .slice(0, 8);
@@ -1189,6 +2049,8 @@ function prepareDecodedFlexibleImport(
     ]);
     meta.push({
       sourceLine: record.line,
+      sku,
+      priceCents,
       hasPrice: Boolean(priceValue?.value),
       hasImage: images.length > 0,
       hasCategory: Boolean(categorySlug),
@@ -1212,6 +2074,8 @@ function prepareDecodedFlexibleImport(
     sourceHash,
     virtualHash,
     meta,
+    headers: decoded.headers,
+    records: decoded.records,
   };
 }
 
@@ -1233,9 +2097,90 @@ export async function prepareFlexibleFile(
 ): Promise<PreparedFlexibleImport> {
   return prepareDecodedFlexibleImport(
     sourceBuffer,
-    await decodeFlexibleFile(sourceBuffer, filename),
+    await decodeFlexibleFile(sourceBuffer, filename, {
+      sheet: requestedSheetFromConfig(rawConfig),
+    }),
     rawConfig,
   );
+}
+
+function looksLikeMoneySku(value: string): boolean {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  if (/^\$\s*-?\d/.test(trimmed)) {
+    return true;
+  }
+
+  return (
+    /^\d{1,3}(?:,\d{3})*\.\d{1,2}$/.test(trimmed) ||
+    /^\d+\.\d{2}$/.test(trimmed)
+  );
+}
+
+export function flexibleImportBlockingReasons(
+  prepared: Pick<PreparedFlexibleImport, "meta">,
+): string[] {
+  const total = prepared.meta.length;
+
+  if (total === 0) {
+    return ["The file has no product rows."];
+  }
+
+  const reasons: string[] = [];
+  const skuCounts = new Map<string, number>();
+
+  for (const meta of prepared.meta) {
+    const normalized = meta.sku.trim().toLowerCase();
+
+    if (normalized) {
+      skuCounts.set(normalized, (skuCounts.get(normalized) ?? 0) + 1);
+    }
+  }
+
+  const duplicateSkuRows = prepared.meta.filter((meta) => {
+    const normalized = meta.sku.trim().toLowerCase();
+
+    return normalized !== "" && (skuCounts.get(normalized) ?? 0) > 1;
+  }).length;
+  const missingSkuRows = prepared.meta.filter(
+    (meta) => meta.sku.trim() === "",
+  ).length;
+  const moneySkuRows = prepared.meta.filter((meta) =>
+    looksLikeMoneySku(meta.sku),
+  ).length;
+  const zeroPriceRows = prepared.meta.filter(
+    (meta) => !Number.isFinite(meta.priceCents) || meta.priceCents <= 0,
+  ).length;
+
+  if (duplicateSkuRows / total > 0.5) {
+    reasons.push(
+      `Most rows have duplicate SKUs (${duplicateSkuRows} of ${total}). Check the SKU column mapping before importing.`,
+    );
+  }
+
+  if (missingSkuRows / total > 0.5) {
+    reasons.push(
+      `Most rows are missing a SKU (${missingSkuRows} of ${total}). Check the SKU column mapping before importing.`,
+    );
+  }
+
+  if (moneySkuRows / total > 0.5) {
+    reasons.push(
+      `Most SKU values look like prices (${moneySkuRows} of ${total}). Choose the SKU column, not a price column, before importing.`,
+    );
+  }
+
+  if (zeroPriceRows / total > 0.5) {
+    reasons.push(
+      `Most rows have no price or a price of zero (${zeroPriceRows} of ${total}). Check the price column mapping before importing.`,
+    );
+  }
+
+  return reasons;
 }
 
 export function remapPreviewRows(
@@ -1254,7 +2199,13 @@ export function buildFlexiblePreview(
   preview: ProductImportPreview,
   prepared: PreparedFlexibleImport,
 ): FlexiblePreview {
-  const rows = remapPreviewRows(preview, prepared.meta);
+  const rows: FlexiblePreviewRow[] = remapPreviewRows(
+    preview,
+    prepared.meta,
+  ).map((row, index) => ({
+    ...row,
+    source: prepared.records[index]?.values ?? {},
+  }));
   const sampleProducts = rows
     .filter((row) => row.status === "create" && row.values)
     .slice(0, 10)
@@ -1273,6 +2224,8 @@ export function buildFlexiblePreview(
     rows,
     fileHash: prepared.sourceHash,
     virtualFileHash: prepared.virtualHash,
+    sourceHeaders: prepared.headers,
+    blockingReasons: flexibleImportBlockingReasons(prepared),
     rowsWithoutPrice: rows.filter(
       (row, index) =>
         row.status !== "error" && !prepared.meta[index]?.hasPrice,
