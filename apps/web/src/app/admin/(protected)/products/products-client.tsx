@@ -4,14 +4,28 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  BULK_PUBLISH_CONFIRM_THRESHOLD,
+  BULK_PUBLISH_CONFIRM_WORD,
+} from "@zayn/shared";
+import {
   adminFetch,
   AdminApiError,
   type AdminCategory,
+  type AdminFilterDeleteResult,
+  type AdminFilterPublishResult,
   type AdminMe,
   type AdminProduct,
+  type AdminProductFilterSummary,
   type AdminSupplier,
   type ProductListResponse,
 } from "@/lib/adminApi";
+import {
+  buildProductFilterPayload,
+  describeProductFilter,
+  formatDeleteResultSummary,
+  formatPublishResultSummary,
+  productFilterToSearchParams,
+} from "@/lib/productFilterSummary";
 import { resolveMediaImageSrc } from "@/lib/mediaImageSrc";
 import { formatCents } from "@/lib/money";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
@@ -33,6 +47,7 @@ import { PublishAllDialog } from "./publish-all-dialog";
 import { PhotosPanel } from "./photos-panel";
 import { SupplierDeleteDialog } from "./supplier-delete-dialog";
 import { BulkCategoryDialog } from "./bulk-category-dialog";
+import { DeleteDraftsDialog } from "./delete-drafts-dialog";
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -61,6 +76,17 @@ function statusLabel(status: AdminProduct["status"]) {
   }
 
   return "Draft";
+}
+
+function SummaryStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+      <p className="break-words text-xs font-medium uppercase tracking-wide text-stone-500">
+        {label}
+      </p>
+      <p className="mt-1 text-2xl font-semibold text-stone-900">{value}</p>
+    </div>
+  );
 }
 
 export function ProductsClient() {
@@ -94,6 +120,13 @@ export function ProductsClient() {
   const [publishPanelOpen, setPublishPanelOpen] = useState(false);
   const [supplierDeleteOpen, setSupplierDeleteOpen] = useState(false);
   const [bulkCategoryOpen, setBulkCategoryOpen] = useState(false);
+  const [filterSummary, setFilterSummary] =
+    useState<AdminProductFilterSummary | null>(null);
+  const [summaryError, setSummaryError] = useState("");
+  const [actionResult, setActionResult] = useState("");
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [deleteDraftsOpen, setDeleteDraftsOpen] = useState(false);
   const inFlight = useInFlightGuard();
   const { toasts, showToast, dismissToast } = useAdminToast();
 
@@ -131,6 +164,7 @@ export function ProductsClient() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setSelectedIds(new Set());
+      setActionResult("");
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -231,6 +265,50 @@ export function ProductsClient() {
     };
   }, []);
 
+  const filterPayload = useMemo(
+    () =>
+      buildProductFilterPayload({
+        search,
+        categoryId,
+        supplierId,
+        status,
+        lowStock,
+        priceNeeded,
+        noPhoto,
+        photoFailed,
+      }),
+    [
+      search,
+      categoryId,
+      supplierId,
+      status,
+      lowStock,
+      priceNeeded,
+      noPhoto,
+      photoFailed,
+    ],
+  );
+
+  const loadSummary = useCallback(async () => {
+    try {
+      const params = productFilterToSearchParams(filterPayload);
+      const query = params.toString();
+      const data = await adminFetch<AdminProductFilterSummary>(
+        query
+          ? `/admin/products/filter-summary?${query}`
+          : "/admin/products/filter-summary",
+      );
+      setFilterSummary(data);
+      setSummaryError("");
+    } catch (loadFailure) {
+      setSummaryError(
+        loadFailure instanceof Error
+          ? loadFailure.message
+          : "Unable to load product counts.",
+      );
+    }
+  }, [filterPayload]);
+
   const loadProducts = useCallback(async () => {
     setLoadStatus("loading");
     setError("");
@@ -292,6 +370,11 @@ export function ProductsClient() {
     photoFailed,
   ]);
 
+  const refreshAll = useCallback(() => {
+    void loadProducts();
+    void loadSummary();
+  }, [loadProducts, loadSummary]);
+
   useEffect(() => {
     if (!urlReady) {
       return;
@@ -312,6 +395,27 @@ export function ProductsClient() {
       cancelled = true;
     };
   }, [loadProducts, urlReady]);
+
+  useEffect(() => {
+    if (!urlReady) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadInitialSummary() {
+      await Promise.resolve();
+      if (!cancelled) {
+        await loadSummary();
+      }
+    }
+
+    void loadInitialSummary();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadSummary, urlReady]);
 
   const categoryOptions = useMemo(() => {
     const topLevel = categories
@@ -336,6 +440,76 @@ export function ProductsClient() {
     return options;
   }, [categories]);
 
+  const filterDescription = useMemo(
+    () =>
+      describeProductFilter(filterPayload, {
+        categoryName:
+          categoryOptions.find((category) => category.id === categoryId)
+            ?.name ?? null,
+        supplierName:
+          suppliers.find((supplier) => supplier.id === supplierId)?.name ??
+          null,
+      }),
+    [filterPayload, categoryOptions, categoryId, suppliers, supplierId],
+  );
+  const liveCounts = filterSummary?.live_on_website ?? null;
+  const currentCounts = filterSummary?.current_filter ?? null;
+  const readyCount = currentCounts?.ready_to_publish ?? 0;
+  const deletableDraftCount = currentCounts?.deletable_drafts ?? 0;
+
+  async function publishReadyProducts() {
+    if (!inFlight.begin()) {
+      return;
+    }
+
+    setPublishConfirmOpen(false);
+    setPublishBusy(true);
+    setActionResult("");
+
+    try {
+      const result = await adminFetch<AdminFilterPublishResult>(
+        "/admin/products/filter-publish",
+        {
+          method: "POST",
+          json: {
+            filter: filterPayload,
+            ...(readyCount > BULK_PUBLISH_CONFIRM_THRESHOLD
+              ? { confirmation: BULK_PUBLISH_CONFIRM_WORD }
+              : {}),
+          },
+        },
+      );
+      const message = formatPublishResultSummary(result);
+
+      setActionResult(message);
+      showToast("success", message);
+      await revalidateStorefront().catch(() => undefined);
+      await Promise.all([loadProducts(), loadSummary()]);
+    } catch (publishError) {
+      showToast(
+        "error",
+        `Could not publish products: ${
+          publishError instanceof Error
+            ? publishError.message
+            : "please try again."
+        }`,
+      );
+      await loadSummary();
+    } finally {
+      inFlight.end();
+      setPublishBusy(false);
+    }
+  }
+
+  function handleDraftsDeleted(result: AdminFilterDeleteResult) {
+    const message = formatDeleteResultSummary(result);
+
+    setDeleteDraftsOpen(false);
+    setActionResult(message);
+    showToast("success", message);
+    refreshAll();
+  }
+
   async function duplicateProduct(product: AdminProduct) {
     if (!inFlight.begin()) {
       return;
@@ -347,7 +521,7 @@ export function ProductsClient() {
       await adminFetch(`/admin/products/${product.id}/duplicate`, {
         method: "POST",
       });
-      await loadProducts();
+      await Promise.all([loadProducts(), loadSummary()]);
       showToast(
         "success",
         `Created a draft copy of "${product.name}".`,
@@ -379,7 +553,7 @@ export function ProductsClient() {
       await adminFetch(`/admin/products/${product.id}`, {
         method: "DELETE",
       });
-      await loadProducts();
+      await Promise.all([loadProducts(), loadSummary()]);
       showToast("success", "Product deleted.");
     } catch (deleteError) {
       showToast(
@@ -423,6 +597,7 @@ export function ProductsClient() {
       setItems((previousItems) =>
         applyItemPatch(previousItems, product.id, updated),
       );
+      void loadSummary();
       await revalidateStorefront().catch(() => undefined);
       showToast(
         "success",
@@ -620,7 +795,9 @@ export function ProductsClient() {
         </div>
       </div>
 
-      {role === "owner" ? <PhotosPanel onChanged={loadProducts} /> : null}
+      {role === "owner" ? (
+        <PhotosPanel onChanged={refreshAll} liveCounts={liveCounts} />
+      ) : null}
 
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="space-y-4">
@@ -798,6 +975,99 @@ export function ProductsClient() {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-stone-900">
+              Your current filter
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-stone-600">
+              Counts every product that matches the current search, category,
+              supplier, status, and chips.
+            </p>
+          </div>
+          {role === "owner" ? (
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setPublishConfirmOpen(true)}
+                disabled={readyCount === 0 || publishBusy}
+                className="min-h-11 flex-1 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+              >
+                {publishBusy
+                  ? "Publishing..."
+                  : `Publish ready (${readyCount})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteDraftsOpen(true)}
+                disabled={deletableDraftCount === 0}
+                className="min-h-11 flex-1 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+              >
+                {`Delete drafts (${deletableDraftCount})`}
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {summaryError ? (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {summaryError}
+          </p>
+        ) : null}
+
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+          <SummaryStat label="Total" value={currentCounts?.total ?? 0} />
+          <SummaryStat label="Live" value={currentCounts?.live ?? 0} />
+          <SummaryStat label="Drafts" value={currentCounts?.drafts ?? 0} />
+          <SummaryStat
+            label="With photos"
+            value={currentCounts?.with_photos ?? 0}
+          />
+          <SummaryStat label="No photo" value={currentCounts?.no_photo ?? 0} />
+          <SummaryStat
+            label="Ready to publish"
+            value={currentCounts?.ready_to_publish ?? 0}
+          />
+          <SummaryStat
+            label="Not ready"
+            value={currentCounts?.not_ready ?? 0}
+          />
+        </div>
+
+        {currentCounts ? (
+          <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700">
+            <p className="font-medium text-stone-900">
+              Not ready reasons (drafts)
+            </p>
+            <p className="mt-1 break-words">
+              Missing price: {currentCounts.missing_price} · Price not above
+              cost: {currentCounts.price_not_above_cost} · No photo:{" "}
+              {currentCounts.missing_image} · No category:{" "}
+              {currentCounts.missing_category} · Missing name or SKU:{" "}
+              {currentCounts.missing_name_sku}
+            </p>
+          </div>
+        ) : null}
+
+        {currentCounts && currentCounts.drafts_in_orders > 0 ? (
+          <p className="mt-2 text-xs leading-5 text-stone-500">
+            {currentCounts.drafts_in_orders} matching draft
+            {currentCounts.drafts_in_orders === 1 ? "" : "s"} appear in orders
+            and would be kept if drafts are deleted.
+          </p>
+        ) : null}
+
+        {actionResult ? (
+          <p
+            role="status"
+            className="mt-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900"
+          >
+            {actionResult}
+          </p>
+        ) : null}
       </div>
 
       {loadStatus === "ready" && selectedIds.size > 0 ? (
@@ -1135,15 +1405,50 @@ export function ProductsClient() {
         }}
       />
 
+      <ConfirmDialog
+        open={publishConfirmOpen}
+        title={`Publish ${readyCount} ready product${
+          readyCount === 1 ? "" : "s"
+        }?`}
+        description={`Filter: ${filterDescription}. This publishes only drafts matching the current filter that have a price of at least $1.00, a price above supplier cost, a category, a name and SKU, and at least one photo. Products already live on the website are untouched.`}
+        confirmLabel="Publish ready products"
+        confirmTone="primary"
+        busy={publishBusy}
+        typedConfirmation={
+          readyCount > BULK_PUBLISH_CONFIRM_THRESHOLD
+            ? {
+                word: BULK_PUBLISH_CONFIRM_WORD,
+                label: `Type ${BULK_PUBLISH_CONFIRM_WORD} to confirm`,
+                hint: `This batch publishes ${readyCount} products.`,
+              }
+            : undefined
+        }
+        onCancel={() => setPublishConfirmOpen(false)}
+        onConfirm={() => void publishReadyProducts()}
+      />
+
+      {deleteDraftsOpen ? (
+        <DeleteDraftsDialog
+          open
+          filter={filterPayload}
+          filterDescription={filterDescription}
+          counts={{
+            matchedDrafts: currentCounts?.drafts ?? 0,
+            deletableDrafts: deletableDraftCount,
+            draftsInOrders: currentCounts?.drafts_in_orders ?? 0,
+          }}
+          onClose={() => setDeleteDraftsOpen(false)}
+          onDeleted={handleDraftsDeleted}
+        />
+      ) : null}
+
       {pricePanelOpen ? (
         <PriceChangePanel
           open
           categories={categories}
           suppliers={suppliers}
           onClose={() => setPricePanelOpen(false)}
-          onChanged={() => {
-            void loadProducts();
-          }}
+          onChanged={refreshAll}
         />
       ) : null}
 
@@ -1152,9 +1457,7 @@ export function ProductsClient() {
           open
           suppliers={suppliers}
           onClose={() => setPublishPanelOpen(false)}
-          onChanged={() => {
-            void loadProducts();
-          }}
+          onChanged={refreshAll}
         />
       ) : null}
 
@@ -1163,9 +1466,7 @@ export function ProductsClient() {
           open
           suppliers={suppliers}
           onClose={() => setSupplierDeleteOpen(false)}
-          onChanged={() => {
-            void loadProducts();
-          }}
+          onChanged={refreshAll}
         />
       ) : null}
 
@@ -1184,7 +1485,7 @@ export function ProductsClient() {
             setBulkCategoryOpen(false);
             setSelectedIds(new Set());
             showToast("success", message);
-            void loadProducts();
+            refreshAll();
           }}
         />
       ) : null}

@@ -1,6 +1,5 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
-  adminUsers,
   orderItems,
   productImages,
   products,
@@ -12,13 +11,13 @@ import {
   type Database,
   type Executor,
 } from "./adminCatalog";
+import { verifyDangerTotp } from "./dangerTotp";
 import { deleteImageObjects } from "./imagePipeline";
 import {
   normalizeImportFileFilter,
   UNKNOWN_IMPORT_FILE_VALUE,
   UNKNOWN_IMPORT_FILE_LABEL,
 } from "./missingPhotos";
-import { base32Decode, decryptAdminSecret, verifyTotpCode } from "./totp";
 
 export type SupplierDeleteMode = "file" | "all";
 
@@ -219,76 +218,13 @@ export async function deleteSupplierProducts(
       );
     }
 
-    const [admin] = await tx
-      .select()
-      .from(adminUsers)
-      .where(eq(adminUsers.id, options.adminId))
-      .for("update");
-
-    if (!admin || admin.role !== "owner" || !admin.isActive) {
-      throw new HttpError(
-        403,
-        "Only an active owner can delete supplier products.",
-      );
-    }
-
-    if (!admin.totpEnabledAt || !admin.totpSecretEncrypted) {
-      throw new HttpError(
-        400,
-        "Set up an authenticator app before deleting supplier products.",
-      );
-    }
-
-    const secretText = decryptAdminSecret(
-      admin.totpSecretEncrypted,
-      options.authSecret,
-    );
-
-    if (!secretText) {
-      throw new HttpError(
-        400,
-        "The authenticator secret could not be read.",
-      );
-    }
-
-    let secret: Buffer;
-
-    try {
-      secret = base32Decode(secretText);
-    } catch {
-      throw new HttpError(
-        400,
-        "The authenticator secret could not be read.",
-      );
-    }
-
-    const verified = verifyTotpCode({
-      secret,
+    const adminId = await verifyDangerTotp(tx, {
+      adminId: options.adminId,
       code: options.code,
+      authSecret: options.authSecret,
       now,
-      lastUsedStep: admin.dangerTotpLastStep ?? null,
+      subject: "supplier products",
     });
-
-    if (!verified.ok) {
-      if (verified.reason === "replayed") {
-        throw new HttpError(
-          409,
-          "This authenticator code was already used. Wait for the next code and try again.",
-        );
-      }
-
-      throw new HttpError(
-        400,
-        verified.reason === "invalid_format"
-          ? "Enter the current 6-digit authenticator code."
-          : "The authenticator code is incorrect.",
-      );
-    }
-
-    await tx
-      .update(adminUsers)
-      .set({ dangerTotpLastStep: verified.step })
-      .where(eq(adminUsers.id, admin.id));
 
     const storedImages = await tx
       .select({
@@ -350,7 +286,7 @@ export async function deleteSupplierProducts(
     }
 
     await writeAudit(tx, {
-      adminUserId: admin.id,
+      adminUserId: adminId,
       action: "product.supplier_delete",
       entity: "supplier",
       entityId: supplier.id,

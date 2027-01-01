@@ -29,19 +29,19 @@ import {
 
 const STATUS_WRITE_CHUNK_SIZE = 400;
 
-const hasImage = sql<boolean>`exists (
+export const hasImage = sql<boolean>`exists (
   select 1
   from ${productImages}
   where ${productImages.productId} = ${products.id}
 )`;
 
-const hasCategory = sql<boolean>`${products.categoryId} is not null`;
+export const hasCategory = sql<boolean>`${products.categoryId} is not null`;
 
-const hasPublishNameAndSku = sql<boolean>`btrim(${products.name}) <> ''
+export const hasPublishNameAndSku = sql<boolean>`btrim(${products.name}) <> ''
   and ${products.sku} is not null
   and btrim(${products.sku}) <> ''`;
 
-const priceAboveSupplierCost = sql<boolean>`(
+export const priceAboveSupplierCost = sql<boolean>`(
   ${products.supplierCostCents} is null
   or ${products.priceCents} > ${products.supplierCostCents}
 )`;
@@ -135,7 +135,7 @@ async function loadCounts(
       )`,
       missingImage: sql`count(*) filter (where not ${hasImage})`,
       missingCategory: sql`count(*) filter (where not ${hasCategory})`,
-      missingNameSku: sql`count(*) filter (where not ${hasPublishNameAndSku})`,
+      missingNameSku: sql`count(*) filter (where not (${hasPublishNameAndSku}))`,
     })
     .from(products)
     .where(draftWhere);
@@ -225,7 +225,7 @@ async function writeStatus(
   return updated;
 }
 
-function requireConfirmation(
+export function requireConfirmation(
   countToChange: number,
   confirmation: string | undefined,
   word = BULK_PUBLISH_CONFIRM_WORD,

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adminFetch,
+  type AdminLiveWebsiteCounts,
   type AdminPhotoFailure,
   type AdminPhotoFailureList,
   type AdminPhotoFailureReason,
@@ -27,25 +28,16 @@ function reasonLabel(reason: string | null): string {
   return "Other";
 }
 
-function totalFailures(status: AdminPhotoStatus | null): number {
-  if (!status) {
-    return 0;
-  }
-
-  return Object.values(status.failures_by_reason).reduce(
-    (total, value) => total + (value ?? 0),
-    0,
-  );
-}
-
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
 export function PhotosPanel({
   onChanged,
+  liveCounts,
 }: {
   onChanged: () => void;
+  liveCounts: AdminLiveWebsiteCounts | null;
 }) {
   const [status, setStatus] = useState<AdminPhotoStatus | null>(null);
   const [error, setError] = useState("");
@@ -177,7 +169,6 @@ export function PhotosPanel({
 
   const job = status?.job ?? null;
   const running = job?.running ?? false;
-  const failedCount = totalFailures(status);
   const waiting = status?.products_waiting ?? 0;
   const retriable = status?.failed_retriable ?? 0;
   const progressTotal = job?.total_products ?? 0;
@@ -191,9 +182,11 @@ export function PhotosPanel({
     <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-stone-900">Photos</h2>
+          <h2 className="text-lg font-semibold text-stone-900">
+            Live on website
+          </h2>
           <p className="mt-1 text-sm leading-6 text-stone-600">
-            Supplier photos download in the background after an import.
+            Counts published products only (Active status).
           </p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -224,13 +217,13 @@ export function PhotosPanel({
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="With photos" value={status?.products_with_photos ?? 0} />
-        <Stat label="Waiting" value={waiting} />
+        <Stat label="Total" value={liveCounts?.total ?? 0} />
+        <Stat label="With photos" value={liveCounts?.with_photos ?? 0} />
         <Stat
-          label="No image link"
-          value={status?.products_without_image_link ?? 0}
+          label="Without photos"
+          value={liveCounts?.without_photos ?? 0}
         />
-        <Stat label="Failed" value={failedCount} />
+        <Stat label="Failed photos" value={liveCounts?.failed_photos ?? 0} />
       </div>
 
       {running ? (

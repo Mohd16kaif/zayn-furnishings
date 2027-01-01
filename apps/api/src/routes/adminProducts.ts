@@ -4,12 +4,7 @@ import {
   count,
   desc,
   eq,
-  ilike,
   inArray,
-  isNotNull,
-  or,
-  sql,
-  type SQL,
 } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -52,6 +47,11 @@ import {
   MAX_IMAGES_PER_PRODUCT,
 } from "../lib/productImageAttach";
 import { primaryImagesByProduct } from "../lib/productImages";
+import {
+  buildProductFilterConditions,
+  normalizeProductFilter,
+  productFilterQuerySchema,
+} from "../lib/productFilters";
 import { requireAdmin } from "../middleware/requireAdmin";
 
 const MAX_FILES_PER_UPLOAD = 5;
@@ -140,51 +140,7 @@ const stockSchema = z.object({
   note: z.string().trim().max(1000).nullable().optional(),
 });
 
-const productQuerySchema = z.object({
-  search: z.string().trim().max(200).optional(),
-  category_id: z.string().uuid().optional(),
-  supplier_id: z.string().uuid().optional(),
-  status: statusSchema.optional(),
-  low_stock: z
-    .preprocess((value) => {
-      if (value === "true" || value === true) {
-        return true;
-      }
-      if (value === "false" || value === false) {
-        return false;
-      }
-      return undefined;
-    }, z.boolean().optional()),
-  price_needed: z
-    .preprocess((value) => {
-      if (value === "true" || value === true) {
-        return true;
-      }
-      if (value === "false" || value === false) {
-        return false;
-      }
-      return undefined;
-    }, z.boolean().optional()),
-  no_photo: z
-    .preprocess((value) => {
-      if (value === "true" || value === true) {
-        return true;
-      }
-      if (value === "false" || value === false) {
-        return false;
-      }
-      return undefined;
-    }, z.boolean().optional()),
-  photo_failed: z
-    .preprocess((value) => {
-      if (value === "true" || value === true) {
-        return true;
-      }
-      if (value === "false" || value === false) {
-        return false;
-      }
-      return undefined;
-    }, z.boolean().optional()),
+const productQuerySchema = productFilterQuerySchema.extend({
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -278,76 +234,12 @@ adminProductsRouter.get(
       return;
     }
 
-    const {
-      search,
-      category_id,
-      supplier_id,
-      status,
-      low_stock,
-      price_needed,
-      no_photo,
-      photo_failed,
-      page,
-      page_size,
-    } = parsed.data;
+    const { page, page_size } = parsed.data;
 
     try {
-      const conditions: SQL[] = [];
-
-      if (search) {
-        const term = `%${search}%`;
-        const searchCondition = or(
-          ilike(products.name, term),
-          ilike(products.sku, term),
-        );
-        if (searchCondition) {
-          conditions.push(searchCondition);
-        }
-      }
-
-      if (category_id) {
-        conditions.push(eq(products.categoryId, category_id));
-      }
-
-      if (supplier_id) {
-        conditions.push(eq(products.supplierId, supplier_id));
-      }
-
-      if (status) {
-        conditions.push(eq(products.status, status));
-      }
-
-      if (low_stock) {
-        conditions.push(
-          and(
-            eq(products.madeToOrder, false),
-            sql`${products.stockQty} <= ${products.lowStockThreshold}`,
-          )!,
-        );
-      }
-
-      if (price_needed) {
-        conditions.push(
-          and(
-            eq(products.status, "draft"),
-            eq(products.priceCents, 0),
-          )!,
-        );
-      }
-
-      if (no_photo) {
-        conditions.push(
-          sql`not exists (
-            select 1 from ${productImages}
-            where ${productImages.productId} = ${products.id}
-          )`,
-        );
-      }
-
-      if (photo_failed) {
-        conditions.push(isNotNull(products.imageDownloadFailureCode));
-      }
-
+      const conditions = buildProductFilterConditions(
+        normalizeProductFilter(parsed.data),
+      );
       const where = conditions.length > 0 ? and(...conditions) : undefined;
 
       const [totalRow] = await db

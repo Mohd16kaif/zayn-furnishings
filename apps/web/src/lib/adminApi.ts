@@ -908,3 +908,71 @@ export type AdminBulkPublishUndoResult = {
   batch_id: string;
   restored_count: number;
 };
+
+export type AdminProductFilterPayload = {
+  search?: string;
+  category_id?: string;
+  supplier_id?: string;
+  status?: "draft" | "active" | "archived";
+  low_stock?: boolean;
+  price_needed?: boolean;
+  no_photo?: boolean;
+  photo_failed?: boolean;
+};
+
+export type AdminLiveWebsiteCounts = {
+  total: number;
+  with_photos: number;
+  without_photos: number;
+  failed_photos: number;
+};
+
+export type AdminProductFilterCounts = {
+  total: number;
+  live: number;
+  drafts: number;
+  with_photos: number;
+  no_photo: number;
+  ready_to_publish: number;
+  not_ready: number;
+  missing_price: number;
+  price_not_above_cost: number;
+  missing_image: number;
+  missing_category: number;
+  missing_name_sku: number;
+  drafts_in_orders: number;
+  deletable_drafts: number;
+};
+
+export type AdminProductFilterSummary = {
+  live_on_website: AdminLiveWebsiteCounts;
+  current_filter: AdminProductFilterCounts;
+};
+
+export type AdminFilterPublishResult = {
+  published_count: number;
+  matched_drafts: number;
+  skipped_not_ready: number;
+  reasons: {
+    missing_price: number;
+    price_not_above_cost: number;
+    missing_image: number;
+    missing_category: number;
+    missing_name_sku: number;
+  };
+};
+
+export type AdminFilterDeleteResult = {
+  ok: true;
+  filter: Record<string, unknown>;
+  matched_drafts: number;
+  deleted_count: number;
+  kept_in_orders_count: number;
+  counts: {
+    matched: number;
+    deleted: number;
+    kept_in_orders: number;
+    removed_photo_rows: number;
+    removed_files: number;
+  };
+};
