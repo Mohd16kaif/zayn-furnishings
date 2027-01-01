@@ -375,6 +375,32 @@ export type AdminPhotoFailureList = {
   items: AdminPhotoFailure[];
 };
 
+export type AdminSupplierPhotoFetchJob = {
+  id: string;
+  provider: string;
+  status: string;
+  fill_description: boolean;
+  cancel_requested: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  last_error: string | null;
+  total_items: number;
+  processed_items: number;
+  done_items: number;
+  skipped_items: number;
+  failed_items: number;
+  images_added: number;
+  descriptions_filled: number;
+};
+
+export type AdminSupplierPhotoFetchFailedItem = {
+  sku: string;
+  product_page_url: string | null;
+  reason: string | null;
+  processed_at: string | null;
+};
+
 export type AdminOrderStatus = OrderStatus;
 
 export type AdminOrderListItem = {

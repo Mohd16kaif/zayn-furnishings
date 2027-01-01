@@ -18,6 +18,7 @@ export const FLEXIBLE_TARGET_FIELDS = [
   "dimensions_text",
   "key_feature",
   "image",
+  "product_page_url",
   "assembly_required",
   "quantity",
   "ignore",
@@ -44,6 +45,7 @@ export const FLEXIBLE_TARGET_LABELS: Record<
   dimensions_text: "Dimensions text",
   key_feature: "Key feature",
   image: "Image",
+  product_page_url: "Product page URL",
   assembly_required: "Assembly required",
   quantity: "Quantity (not imported)",
   ignore: "Ignore",
@@ -304,6 +306,12 @@ const DIMENSIONS_NAMES = new Set([
 ]);
 const STYLE_NAMES = new Set(["style", "designstyle"]);
 const ASSEMBLY_NAMES = new Set(["assemblyrequired", "assembly"]);
+const PRODUCT_PAGE_URL_NAMES = new Set([
+  "productpageurl",
+  "productpage",
+  "producturl",
+  "pageurl",
+]);
 
 const QUANTITY_HEADER_NAMES = new Set([
   "qty",
@@ -339,6 +347,7 @@ const SINGLE_VALUE_TARGETS = new Set<FlexibleTargetField>([
   "height",
   "dimensions_text",
   "assembly_required",
+  "product_page_url",
 ]);
 
 function isQuantityHeaderName(normalized: string): boolean {
@@ -511,6 +520,14 @@ function synonymTarget(
   if (ASSEMBLY_NAMES.has(normalized)) {
     return {
       target: "assembly_required",
+      confidence: "sure",
+      reason: "Matched the column name",
+    };
+  }
+
+  if (PRODUCT_PAGE_URL_NAMES.has(normalized)) {
+    return {
+      target: "product_page_url",
       confidence: "sure",
       reason: "Matched the column name",
     };
@@ -859,6 +876,13 @@ function evaluateValueCompatibility(
             reason: "Sample values do not match this column type.",
           }
         : { ok: true };
+    case "product_page_url":
+      return urlRatio >= 0.5
+        ? { ok: true }
+        : {
+            ok: false,
+            reason: "Sample values do not look like web links.",
+          };
     default:
       return { ok: true };
   }
@@ -928,6 +952,17 @@ export function detectFlexibleMapping(
           target: "image",
           confidence: "guess",
           reason: "Most sample values are image links",
+          needsChoice: true,
+        };
+      }
+
+      if (sampleRatio(values, looksLikeUrl) >= 0.5) {
+        return {
+          header,
+          index,
+          target: "product_page_url",
+          confidence: "guess",
+          reason: "Most sample values are web links",
           needsChoice: true,
         };
       }

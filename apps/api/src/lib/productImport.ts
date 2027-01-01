@@ -49,6 +49,7 @@ export type ProductImportValues = {
   style: string | null;
   assemblyRequired: boolean | null;
   imageUrls: string[];
+  productPageUrl: string | null;
 };
 
 export type ProductImportRow = {
@@ -99,6 +100,7 @@ const MAX_STYLE_LENGTH = 200;
 const MAX_DIMENSIONS_TEXT_LENGTH = 500;
 const MAX_IMAGE_URLS = 4;
 const MAX_IMAGE_URL_LENGTH = 2000;
+const MAX_PRODUCT_PAGE_URL_LENGTH = 2000;
 const MAX_PRICE_DOLLARS = 100000;
 
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -472,6 +474,41 @@ function parseImageUrls(
   return { ok: true, urls };
 }
 
+function parseProductPageUrl(
+  value: string,
+): { ok: true; value: string | null } | { ok: false; reason: string } {
+  const trimmed = sanitizeText(value);
+
+  if (!trimmed) {
+    return { ok: true, value: null };
+  }
+
+  if (trimmed.length > MAX_PRODUCT_PAGE_URL_LENGTH) {
+    return {
+      ok: false,
+      reason: `Product page URL must be ${MAX_PRODUCT_PAGE_URL_LENGTH} characters or fewer.`,
+    };
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+
+    if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) {
+      return {
+        ok: false,
+        reason: "Product page URL must be a valid http or https URL.",
+      };
+    }
+
+    return { ok: true, value: parsed.href };
+  } catch {
+    return {
+      ok: false,
+      reason: "Product page URL must be a valid http or https URL.",
+    };
+  }
+}
+
 function parseAssemblyRequired(
   value: string,
 ): { ok: true; value: boolean | null } | { ok: false; reason: string } {
@@ -679,6 +716,14 @@ export async function previewProductImport(
       errors.push(imageUrls.reason);
     }
 
+    const productPageUrl = parseProductPageUrl(
+      values.product_page_url ?? "",
+    );
+
+    if (!productPageUrl.ok) {
+      errors.push(productPageUrl.reason);
+    }
+
     if (normalizedSku) {
       const previousLine = seenSkus.get(normalizedSku);
 
@@ -732,6 +777,9 @@ export async function previewProductImport(
                 ? assemblyRequired.value
                 : null,
               imageUrls: imageUrls.ok ? imageUrls.urls : [],
+              productPageUrl: productPageUrl.ok
+                ? productPageUrl.value
+                : null,
             },
     });
   }
@@ -888,6 +936,7 @@ export async function applyProductImport(
           isFeatured: false,
           pendingImageUrls:
             values.imageUrls.length > 0 ? values.imageUrls : null,
+          productPageUrl: values.productPageUrl,
         })
         .returning({
           id: products.id,
@@ -927,6 +976,7 @@ export async function applyProductImport(
             "style",
             "assembly_required",
             "pending_image_urls",
+            "product_page_url",
             "status",
             "category_id",
           ],

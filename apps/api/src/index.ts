@@ -25,7 +25,9 @@ import { adminProductImportRouter } from "./routes/adminProductImport";
 import { adminProductsRouter } from "./routes/adminProducts";
 import { adminSettingsRouter } from "./routes/adminSettings";
 import { adminSupplierDeleteRouter } from "./routes/adminSupplierDelete";
+import { adminSupplierPhotoFetchRouter } from "./routes/adminSupplierPhotoFetch";
 import { adminSuppliersRouter } from "./routes/adminSuppliers";
+import { supplierPhotoFetchJob } from "./lib/supplierPhotoJob";
 import { activePhoneVerifierName } from "./lib/phoneVerifier";
 import { testStripeKeyInProductionWarning } from "./lib/stripeKeyGuard";
 import { authRouter } from "./routes/auth";
@@ -83,6 +85,7 @@ app.use("/admin", adminDashboardRouter);
 app.use("/admin", adminSuppliersRouter);
 app.use("/admin", adminProductImportRouter);
 app.use("/admin", adminFlexibleImportRouter);
+app.use("/admin", adminSupplierPhotoFetchRouter);
 app.use("/admin", adminPhotosRouter);
 app.use("/admin", adminMissingPhotosRouter);
 app.use("/admin", adminSupplierDeleteRouter);
@@ -119,4 +122,5 @@ console.log(
 
 app.listen(env.PORT, () => {
   console.log(`API listening on http://localhost:${env.PORT}`);
+  void supplierPhotoFetchJob.resumeOnStartup();
 });

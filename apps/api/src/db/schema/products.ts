@@ -50,6 +50,7 @@ export const products = pgTable(
     seoTitle: text("seo_title"),
     seoDescription: text("seo_description"),
     pendingImageUrls: text("pending_image_urls").array(),
+    productPageUrl: text("product_page_url"),
     imageDownloadFailureCode: text("image_download_failure_code"),
     imageDownloadFailureMessage: text("image_download_failure_message"),
     imageDownloadFailedAt: timestamp("image_download_failed_at", {

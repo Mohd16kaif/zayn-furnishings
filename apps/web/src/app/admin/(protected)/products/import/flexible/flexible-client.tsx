@@ -21,6 +21,8 @@ import {
   type AdminProductImportResult,
   type AdminProductImportRow,
   type AdminSupplier,
+  type AdminSupplierPhotoFetchFailedItem,
+  type AdminSupplierPhotoFetchJob,
 } from "@/lib/adminApi";
 import { AdminDialog } from "@/components/admin/admin-dialog";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
@@ -147,6 +149,31 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function csvCell(value: unknown): string {
+  const text = value === null || value === undefined ? "" : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function photoFetchStatusLabel(job: AdminSupplierPhotoFetchJob): string {
+  switch (job.status) {
+    case "pending":
+    case "running":
+      return "Fetching supplier photos...";
+    case "completed":
+      return "Photo fetch finished.";
+    case "cancelled":
+      return "Photo fetch cancelled.";
+    case "failed":
+      return "Photo fetch failed.";
+    default:
+      return `Photo fetch ${job.status}.`;
+  }
+}
+
+function plural(count: number, singular: string): string {
+  return `${count} ${singular}${count === 1 ? "" : "s"}`;
+}
+
 function pruneConfig(
   config: FlexibleImportConfig,
   headers: string[],
@@ -194,6 +221,15 @@ export function FlexibleImportProductsClient() {
   const [confirmImportOpen, setConfirmImportOpen] = useState(false);
   const [applyResult, setApplyResult] =
     useState<FlexibleApplyResult | null>(null);
+  const [photoFetchJob, setPhotoFetchJob] =
+    useState<AdminSupplierPhotoFetchJob | null>(null);
+  const [photoFetchFillDescription, setPhotoFetchFillDescription] =
+    useState(false);
+  const [photoFetchStarting, setPhotoFetchStarting] = useState(false);
+  const [photoFetchCancelling, setPhotoFetchCancelling] = useState(false);
+  const [photoFetchDownloading, setPhotoFetchDownloading] = useState(false);
+  const [photoFetchPollTick, setPhotoFetchPollTick] = useState(0);
+  const [photoFetchError, setPhotoFetchError] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"idle" | "analyzing" | "previewing" | "applying">(
     "idle",
@@ -252,6 +288,69 @@ export function FlexibleImportProductsClient() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadLatestJob() {
+      try {
+        const data = await adminFetch<{
+          job: AdminSupplierPhotoFetchJob | null;
+        }>("/admin/products/import/photo-fetch/latest");
+
+        if (!cancelled && data.job) {
+          setPhotoFetchJob(data.job);
+        }
+      } catch {
+        // The photo fetch panel still works after the next start.
+      }
+    }
+
+    void loadLatestJob();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      !photoFetchJob ||
+      (photoFetchJob.status !== "running" &&
+        photoFetchJob.status !== "pending")
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const jobId = photoFetchJob.id;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const data = await adminFetch<{
+            job: AdminSupplierPhotoFetchJob;
+          }>(`/admin/products/import/photo-fetch/${jobId}`);
+
+          if (!cancelled) {
+            setPhotoFetchJob(data.job);
+          }
+        } catch {
+          if (!cancelled) {
+            setPhotoFetchPollTick((value) => value + 1);
+          }
+        }
+      })();
+    }, 2000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [photoFetchJob, photoFetchPollTick]);
+
+  const photoFetchRunning =
+    photoFetchJob?.status === "running" ||
+    photoFetchJob?.status === "pending";
+
   const mapping = config?.columnMapping ?? {};
   const hasName = Object.values(mapping).includes("name");
   const hasSku = Object.values(mapping).includes("sku");
@@ -269,6 +368,8 @@ export function FlexibleImportProductsClient() {
     setRowFilter(null);
     setConfirmImportOpen(false);
     setApplyResult(null);
+    setPhotoFetchFillDescription(false);
+    setPhotoFetchError("");
     setError("");
   }
 
@@ -691,6 +792,118 @@ export function FlexibleImportProductsClient() {
     }
   }
 
+  async function startPhotoFetch(): Promise<void> {
+    if (
+      !file ||
+      !config ||
+      !preview ||
+      photoFetchStarting ||
+      photoFetchRunning
+    ) {
+      return;
+    }
+
+    setPhotoFetchStarting(true);
+    setPhotoFetchError("");
+
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("config", JSON.stringify(config));
+      form.append(
+        "fill_description",
+        photoFetchFillDescription ? "true" : "false",
+      );
+      const data = await adminUpload<{
+        job: AdminSupplierPhotoFetchJob;
+      }>("/admin/products/import/photo-fetch/start", form);
+      setPhotoFetchJob(data.job);
+      showToast("success", "Supplier photo fetch started.");
+    } catch (fetchError) {
+      setPhotoFetchError(
+        errorMessage(fetchError, "Could not start the photo fetch."),
+      );
+    } finally {
+      setPhotoFetchStarting(false);
+    }
+  }
+
+  async function cancelPhotoFetch(): Promise<void> {
+    if (!photoFetchJob || photoFetchCancelling) {
+      return;
+    }
+
+    setPhotoFetchCancelling(true);
+    setPhotoFetchError("");
+
+    try {
+      const data = await adminFetch<{
+        job: AdminSupplierPhotoFetchJob;
+      }>(
+        `/admin/products/import/photo-fetch/${photoFetchJob.id}/cancel`,
+        { method: "POST" },
+      );
+      setPhotoFetchJob(data.job);
+      showToast("success", "Photo fetch cancellation requested.");
+    } catch (cancelError) {
+      setPhotoFetchError(
+        errorMessage(cancelError, "Could not cancel the photo fetch."),
+      );
+    } finally {
+      setPhotoFetchCancelling(false);
+    }
+  }
+
+  async function downloadPhotoFetchFailed(): Promise<void> {
+    if (!photoFetchJob || photoFetchDownloading) {
+      return;
+    }
+
+    setPhotoFetchDownloading(true);
+    setPhotoFetchError("");
+
+    try {
+      const data = await adminFetch<{
+        items: AdminSupplierPhotoFetchFailedItem[];
+      }>(
+        `/admin/products/import/photo-fetch/${photoFetchJob.id}/failed`,
+      );
+      const lines = [
+        "sku,product_page_url,reason",
+        ...data.items.map((item) =>
+          [
+            item.sku,
+            item.product_page_url ?? "",
+            item.reason ?? "",
+          ]
+            .map(csvCell)
+            .join(","),
+        ),
+      ];
+      const blob = new Blob([`${lines.join("\r\n")}\r\n`], {
+        type: "text/csv;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "photo-fetch-failed.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (downloadError) {
+      setPhotoFetchError(
+        errorMessage(
+          downloadError,
+          "Could not download the failed photo list.",
+        ),
+      );
+    } finally {
+      setPhotoFetchDownloading(false);
+    }
+  }
+
   const problemRows = useMemo(
     () =>
       preview?.rows.filter((row) => row.status === "error") ?? [],
@@ -735,6 +948,27 @@ export function FlexibleImportProductsClient() {
     analysis && analysis.selectedSheets.length > 1
       ? "__all__"
       : analysis?.selectedSheets[0] ?? "";
+  const photoFetchTotal = photoFetchJob?.total_items ?? 0;
+  const photoFetchProcessed = photoFetchJob?.processed_items ?? 0;
+  const photoFetchPercent =
+    photoFetchTotal > 0
+      ? Math.min(
+          100,
+          Math.round((photoFetchProcessed / photoFetchTotal) * 100),
+        )
+      : 0;
+  const photoFetchNeedsImport = Boolean(
+    preview && preview.totals.create > 0 && applyResult === null,
+  );
+  const photoFetchCanStart = Boolean(
+    file &&
+      config &&
+      preview &&
+      status === "idle" &&
+      !photoFetchStarting &&
+      !photoFetchRunning &&
+      !photoFetchNeedsImport,
+  );
 
   return (
     <div>
@@ -1557,6 +1791,160 @@ export function FlexibleImportProductsClient() {
                     >
                       View products
                     </Link>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {preview || photoFetchJob ? (
+              <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
+                <div className="max-w-2xl">
+                  <h3 className="text-base font-semibold text-stone-900">
+                    Fetch supplier photos
+                  </h3>
+                  <p className="mt-1 text-sm leading-6 text-stone-600">
+                    Reads the product pages listed in this file, one page at a
+                    time with a short pause between pages. Products are
+                    matched by exact SKU. Photos are added only when the page
+                    model matches the SKU and the product has no photos yet.
+                  </p>
+                </div>
+
+                {preview ? (
+                  <>
+                    <label className="mt-3 flex items-start gap-2 text-sm text-stone-800">
+                      <input
+                        type="checkbox"
+                        checked={photoFetchFillDescription}
+                        onChange={(event) =>
+                          setPhotoFetchFillDescription(
+                            event.target.checked,
+                          )
+                        }
+                        disabled={
+                          photoFetchStarting || photoFetchRunning
+                        }
+                        className="mt-0.5 h-4 w-4 rounded border-stone-300"
+                      />
+                      <span>
+                        Fill empty descriptions from the product page
+                      </span>
+                    </label>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => void startPhotoFetch()}
+                        disabled={!photoFetchCanStart}
+                        className="min-h-11 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {photoFetchStarting
+                          ? "Starting..."
+                          : "Fetch photos"}
+                      </button>
+                      {photoFetchNeedsImport ? (
+                        <p className="text-sm text-stone-600">
+                          Import the new products first so they can receive
+                          supplier photos.
+                        </p>
+                      ) : null}
+                    </div>
+                  </>
+                ) : null}
+
+                {photoFetchError ? (
+                  <p
+                    role="alert"
+                    className="mt-3 text-sm text-red-700"
+                  >
+                    {photoFetchError}
+                  </p>
+                ) : null}
+
+                {photoFetchJob ? (
+                  <div
+                    className="mt-4 rounded-lg border border-stone-200 bg-white p-3"
+                    aria-live="polite"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-stone-900">
+                          {photoFetchStatusLabel(photoFetchJob)}
+                        </p>
+                        <p className="mt-1 break-words text-sm text-stone-600">
+                          {photoFetchProcessed} of {photoFetchTotal} pages
+                          checked ·{" "}
+                          {plural(
+                            photoFetchJob.images_added,
+                            "photo",
+                          )}{" "}
+                          added ·{" "}
+                          {plural(
+                            photoFetchJob.done_items,
+                            "product",
+                          )}{" "}
+                          updated · {photoFetchJob.skipped_items} skipped ·{" "}
+                          {photoFetchJob.failed_items} failed
+                        </p>
+                        {photoFetchJob.fill_description ? (
+                          <p className="mt-1 text-sm text-stone-600">
+                            {plural(
+                              photoFetchJob.descriptions_filled,
+                              "empty description",
+                            )}{" "}
+                            filled.
+                          </p>
+                        ) : null}
+                        {photoFetchJob.last_error ? (
+                          <p
+                            role="alert"
+                            className="mt-1 break-words text-sm text-red-700"
+                          >
+                            {photoFetchJob.last_error}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {photoFetchRunning ? (
+                          <button
+                            type="button"
+                            onClick={() => void cancelPhotoFetch()}
+                            disabled={photoFetchCancelling}
+                            className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {photoFetchCancelling
+                              ? "Cancelling..."
+                              : "Cancel"}
+                          </button>
+                        ) : null}
+                        {photoFetchJob.failed_items > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void downloadPhotoFetchFailed()
+                            }
+                            disabled={photoFetchDownloading}
+                            className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {photoFetchDownloading
+                              ? "Preparing..."
+                              : "Download failed list (CSV)"}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div
+                      className="mt-3 h-2 overflow-hidden rounded-full bg-stone-200"
+                      role="progressbar"
+                      aria-label="Photo fetch progress"
+                      aria-valuemin={0}
+                      aria-valuemax={photoFetchTotal}
+                      aria-valuenow={photoFetchProcessed}
+                    >
+                      <div
+                        className="h-full bg-stone-900 transition-[width] duration-300 motion-reduce:transition-none"
+                        style={{ width: `${photoFetchPercent}%` }}
+                      />
+                    </div>
                   </div>
                 ) : null}
               </div>

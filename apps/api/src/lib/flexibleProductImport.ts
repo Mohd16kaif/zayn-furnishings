@@ -35,6 +35,7 @@ import {
   type ProductImportPreview,
   type ProductImportRow,
 } from "./productImport";
+import { extractXlsxHyperlinks } from "./xlsxHyperlinks";
 
 const STANDARD_HEADERS = [
   "sku",
@@ -52,6 +53,7 @@ const STANDARD_HEADERS = [
   "style",
   "assembly_required",
   "image_urls",
+  "product_page_url",
 ];
 
 const STANDARD_HEADER_LINE = `${STANDARD_HEADERS.join(",")}\r\n`;
@@ -68,7 +70,11 @@ export type FlexibleSourceFormat = "csv" | "tsv" | "xlsx" | "pdf";
 
 export type FlexibleDecodedFile = {
   headers: string[];
-  records: Array<{ line: number; values: Record<string, string> }>;
+  records: Array<{
+    line: number;
+    values: Record<string, string>;
+    links?: Record<number, string>;
+  }>;
   samples: string[][];
   delimiter: "," | ";" | "\t";
   encoding: "utf-8" | "windows-1252";
@@ -106,6 +112,7 @@ export type FlexibleRowMeta = {
   hasPrice: boolean;
   hasImage: boolean;
   hasCategory: boolean;
+  productPageUrl: string;
 };
 
 export type FlexiblePreviewRow = ProductImportRow & {
@@ -281,7 +288,11 @@ function normalizeHeaderNames(
 
 function finalizeFlexibleDecoded(
   rawHeaders: string[],
-  dataRecords: Array<{ cells: string[]; line: number }>,
+  dataRecords: Array<{
+    cells: string[];
+    line: number;
+    links?: Record<number, string>;
+  }>,
   meta: {
     format: FlexibleSourceFormat;
     delimiter: "," | ";" | "\t";
@@ -315,7 +326,9 @@ function finalizeFlexibleDecoded(
       values[header] = record.cells[index] ?? "";
     });
 
-    return { line: record.line, values };
+    return record.links && Object.keys(record.links).length > 0
+      ? { line: record.line, values, links: record.links }
+      : { line: record.line, values };
   });
   const samples = records
     .slice(0, FLEXIBLE_IMPORT_SAMPLE_ROWS)
@@ -491,7 +504,11 @@ function findHeaderRowIndex(rows: string[][]): number {
   return bestIndex;
 }
 
-type EntryRecord = { cells: string[]; line: number };
+type EntryRecord = {
+  cells: string[];
+  line: number;
+  cellLinks?: Record<number, string>;
+};
 
 type AnalyzedTable = {
   headerEntry: EntryRecord;
@@ -661,6 +678,14 @@ async function decodeFlexibleXlsx(
     );
   }
 
+  let hyperlinks = new Map();
+
+  try {
+    hyperlinks = extractXlsxHyperlinks(buffer);
+  } catch {
+    hyperlinks = new Map();
+  }
+
   const parsedSheets = (
     rawSheets as Array<{ sheet?: unknown; data?: unknown }>
   ).map((raw, index) => {
@@ -671,10 +696,23 @@ async function decodeFlexibleXlsx(
     const rows = Array.isArray(raw.data)
       ? (raw.data as Array<Array<unknown>>)
       : [];
-    const entries: EntryRecord[] = rows.map((row, rowIndex) => ({
-      cells: (Array.isArray(row) ? row : []).map(excelCellText),
-      line: rowIndex + 1,
-    }));
+    const sheetLinks =
+      hyperlinks.get(name) ??
+      [...hyperlinks.entries()].find(
+        ([sheetName]) =>
+          sheetName.toLowerCase() === name.toLowerCase(),
+      )?.[1];
+    const entries: EntryRecord[] = rows.map((row, rowIndex) => {
+      const links = sheetLinks?.get(rowIndex + 1);
+
+      return {
+        cells: (Array.isArray(row) ? row : []).map(excelCellText),
+        line: rowIndex + 1,
+        ...(links && Object.keys(links).length > 0
+          ? { cellLinks: links }
+          : {}),
+      };
+    });
     const table = analyzeEntries(entries);
 
     return { name, entries, table };
@@ -782,6 +820,7 @@ async function decodeFlexibleXlsx(
       dataRecords.push({
         cells: record.cells,
         line: selected.length === 1 ? record.line : recordsSoFar + record.line,
+        ...(record.cellLinks ? { links: record.cellLinks } : {}),
       });
     }
 
@@ -2082,6 +2121,41 @@ function prepareDecodedFlexibleImport(
       config.categoryMapping,
       name,
     );
+    const pageUrlHeaders = decoded.headers.filter(
+      (header) => config.columnMapping[header] === "product_page_url",
+    );
+    let productPageUrl = "";
+
+    for (const header of pageUrlHeaders) {
+      const index = decoded.headers.indexOf(header);
+      const linked = record.links?.[index]?.trim() ?? "";
+      const mapped = normalizeSupplierText(values[header] ?? "").trim();
+
+      if (linked || mapped) {
+        productPageUrl = linked || mapped;
+        break;
+      }
+    }
+
+    if (!productPageUrl) {
+      const skuIndex = skuHeader
+        ? decoded.headers.indexOf(skuHeader)
+        : -1;
+      const skuLink =
+        skuIndex >= 0 ? record.links?.[skuIndex]?.trim() ?? "" : "";
+
+      if (skuLink) {
+        productPageUrl = skuLink;
+      } else if (record.links) {
+        const rowLinks = Object.values(record.links)
+          .map((value) => value.trim())
+          .filter(Boolean);
+
+        if (rowLinks.length === 1) {
+          productPageUrl = rowLinks[0];
+        }
+      }
+    }
 
     rows.push([
       sku,
@@ -2099,6 +2173,7 @@ function prepareDecodedFlexibleImport(
       style,
       assembly,
       images.join("|"),
+      productPageUrl,
     ]);
     meta.push({
       sourceLine: record.line,
@@ -2107,6 +2182,7 @@ function prepareDecodedFlexibleImport(
       hasPrice: Boolean(priceValue?.value),
       hasImage: images.length > 0,
       hasCategory: Boolean(categorySlug),
+      productPageUrl,
     });
   }
 

@@ -20,6 +20,7 @@ export const PRODUCT_IMPORT_COLUMN_DEFINITION: readonly ProductImportColumnDefin
     { name: "style", required: false },
     { name: "assembly_required", required: false },
     { name: "image_urls", required: false },
+    { name: "product_page_url", required: false },
   ];
 
 export const PRODUCT_IMPORT_COLUMNS: readonly string[] =

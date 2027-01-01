@@ -101,7 +101,15 @@ function columnName(index: number): string {
   return name;
 }
 
-function makeSheetXml(rows: Array<Array<string | number | null>>): string {
+type XlsxHyperlinkFixture = {
+  cellRef: string;
+  url: string;
+};
+
+function makeSheetXml(
+  rows: Array<Array<string | number | null>>,
+  hyperlinks: XlsxHyperlinkFixture[] = [],
+): string {
   const sheetRows = rows
     .map((row, rowIndex) => {
       const cells = row
@@ -125,21 +133,34 @@ function makeSheetXml(rows: Array<Array<string | number | null>>): string {
       return `<row r="${rowIndex + 1}">${cells}</row>`;
     })
     .join("");
+  const hyperlinkXml =
+    hyperlinks.length > 0
+      ? `<hyperlinks>${hyperlinks
+          .map(
+            (hyperlink, index) =>
+              `<hyperlink ref="${xmlEscape(
+                hyperlink.cellRef,
+              )}" r:id="rIdExt${index + 1}"/>`,
+          )
+          .join("")}</hyperlinks>`
+      : "";
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData>${sheetRows}</sheetData>${hyperlinkXml}</worksheet>`;
 }
 
 export function makeXlsxWorkbookBuffer(
   sheets: Array<{
     name: string;
     rows: Array<Array<string | number | null>>;
+    hyperlinks?: XlsxHyperlinkFixture[];
   }>,
 ): Buffer {
   const sheetEntries = sheets.map((sheet, index) => ({
     id: index + 1,
     name: sheet.name,
-    content: makeSheetXml(sheet.rows),
+    content: makeSheetXml(sheet.rows, sheet.hyperlinks ?? []),
+    hyperlinks: sheet.hyperlinks ?? [],
   }));
   const sheetOverrides = sheetEntries
     .map(
@@ -185,6 +206,22 @@ export function makeXlsxWorkbookBuffer(
       name: `xl/worksheets/sheet${sheet.id}.xml`,
       content: sheet.content,
     })),
+    ...sheetEntries
+      .filter((sheet) => sheet.hyperlinks.length > 0)
+      .map((sheet) => ({
+        name: `xl/worksheets/_rels/sheet${sheet.id}.xml.rels`,
+        content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheet.hyperlinks
+          .map(
+            (hyperlink, index) =>
+              `<Relationship Id="rIdExt${
+                index + 1
+              }" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xmlEscape(
+                hyperlink.url,
+              )}" TargetMode="External"/>`,
+          )
+          .join("")}</Relationships>`,
+      })),
   ]);
 }
 

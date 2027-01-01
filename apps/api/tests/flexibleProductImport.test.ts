@@ -405,6 +405,57 @@ describe("flexible TSV, XLSX and PDF files", () => {
     expect(preview.sampleProducts[0]).not.toHaveProperty("multiplier");
   });
 
+  it("keeps the SKU hyperlink from an XLSX workbook as the product page URL", async () => {
+    const url =
+      "https://nj.homelegance.com/seat_accentchairs/swivel-chair/1014lg-1/";
+    const xlsx = makeXlsxWorkbookBuffer([
+      {
+        name: "Products",
+        rows: [
+          ["SKU", "Display Name", "Price"],
+          ["1014LG-1", "Swivel Chair", 100],
+        ],
+        hyperlinks: [{ cellRef: "A2", url }],
+      },
+    ]);
+    const analysis = await analyzeFlexibleFile(
+      xlsx,
+      "homelegance.xlsx",
+      CATEGORY_OPTIONS,
+    );
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      xlsx,
+      analysis.defaultConfig,
+      { filename: "homelegance.xlsx" },
+    );
+
+    expect(preview.rows[0].values?.productPageUrl).toBe(url);
+  });
+
+  it("accepts a mapped Product page URL column", async () => {
+    const url = "https://nj.homelegance.com/item/TA-1/";
+    const buffer = csv([
+      "SKU,Display Name,Price,Product page URL",
+      `TA-1,Oak Chair,10,${url}`,
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+
+    expect(
+      analysis.suggestions.find(
+        (item) => item.header === "Product page URL",
+      )?.target,
+    ).toBe("product_page_url");
+
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.rows[0].values?.productPageUrl).toBe(url);
+  });
+
   it("reads a small text-based PDF table fixture", async () => {
     const pdf = makeTextPdfTable([
       ["SKU", "Display Name", "Price", "Category"],
