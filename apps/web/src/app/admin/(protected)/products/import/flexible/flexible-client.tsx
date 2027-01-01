@@ -1500,7 +1500,7 @@ export function FlexibleImportProductsClient() {
 
             {preview ? (
               <div className="mt-4">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+                <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
                   {(
                     [
                       ["rows", "Rows read", preview.totals.rows],
@@ -1546,16 +1546,16 @@ export function FlexibleImportProductsClient() {
                           );
                           setTablePage(1);
                         }}
-                        className={`min-h-11 rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
+                        className={`zf-count-card min-h-11 rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
                           active
                             ? "border-stone-900 bg-white ring-1 ring-stone-900"
                             : "border-stone-200 bg-stone-50 hover:border-stone-400"
                         }`}
                       >
-                        <p className="break-words text-xs font-medium uppercase tracking-wide text-stone-500">
+                        <p className="w-full break-words text-xs font-medium uppercase tracking-wide text-stone-500">
                           {label}
                         </p>
-                        <p className="mt-1 text-xl font-semibold text-stone-900">
+                        <p className="mt-1 text-2xl font-semibold text-stone-900">
                           {value}
                         </p>
                       </button>
