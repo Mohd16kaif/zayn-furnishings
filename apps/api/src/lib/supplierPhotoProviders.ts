@@ -16,6 +16,7 @@ export type ParsedSupplierPage = {
   title: string;
   titleLines: string[];
   breadcrumbLines: string[];
+  breadcrumbTrail: string[];
   description: string | null;
   galleryImageCandidates: string[][];
   blockedReason: string | null;
@@ -695,26 +696,20 @@ function titleAreaLines(root: HtmlElementNode): string[] {
   return lines;
 }
 
-function lastBreadcrumbSegment(text: string): string | null {
+function splitBreadcrumbText(text: string): string[] {
   const cleaned = cleanText(text);
 
   if (!cleaned) {
-    return null;
+    return [];
   }
 
-  const parts = cleaned
+  return cleaned
     .split(/\s*[>›»→]\s*|\s+\/\s+/)
     .map((part) => cleanText(part))
     .filter((part) => MODEL_TOKEN_HAS_ALNUM_RE.test(part));
-
-  if (parts.length > 0) {
-    return parts[parts.length - 1];
-  }
-
-  return MODEL_TOKEN_HAS_ALNUM_RE.test(cleaned) ? cleaned : null;
 }
 
-function breadcrumbLines(root: HtmlElementNode): string[] {
+function breadcrumbEntries(root: HtmlElementNode): string[][] {
   const matchingContainers = findElements(root, (element) => {
     if (isHiddenElement(element)) {
       return false;
@@ -736,7 +731,7 @@ function breadcrumbLines(root: HtmlElementNode): string[] {
           other !== container && closestElement(container.parent ?? container, (ancestor) => ancestor === other) !== null,
       ),
   );
-  const lines: string[] = [];
+  const entries: string[][] = [];
 
   for (const container of containers) {
     const containerText = cleanText(textContent(container));
@@ -758,36 +753,58 @@ function breadcrumbLines(root: HtmlElementNode): string[] {
     }
 
     if (hasBreadcrumbSeparator) {
-      const segment = lastBreadcrumbSegment(containerText);
+      const segments = splitBreadcrumbText(containerText);
 
-      if (segment) {
-        lines.push(segment);
+      if (segments.length > 0) {
+        entries.push(segments);
         continue;
       }
     }
 
     if (items.length > 0) {
-      for (let index = items.length - 1; index >= 0; index -= 1) {
-        const segment = lastBreadcrumbSegment(
-          textContent(items[index]),
-        );
+      const segments: string[] = [];
 
-        if (segment) {
-          lines.push(segment);
-          break;
-        }
+      for (const item of items) {
+        segments.push(...splitBreadcrumbText(textContent(item)));
+      }
+
+      if (segments.length > 0) {
+        entries.push(segments);
       }
       continue;
     }
 
-    const fallback = lastBreadcrumbSegment(containerText);
+    const fallback = splitBreadcrumbText(containerText);
 
-    if (fallback) {
-      lines.push(fallback);
+    if (fallback.length > 0) {
+      entries.push(fallback);
     }
   }
 
-  return lines;
+  return entries;
+}
+
+function breadcrumbData(root: HtmlElementNode): {
+  lines: string[];
+  trail: string[];
+} {
+  const entries = breadcrumbEntries(root);
+  const lines: string[] = [];
+  let trail: string[] = [];
+
+  for (const segments of entries) {
+    const last = segments[segments.length - 1];
+
+    if (last) {
+      lines.push(last);
+    }
+
+    if (segments.length > trail.length) {
+      trail = segments;
+    }
+  }
+
+  return { lines, trail };
 }
 
 function extractDescription(root: HtmlElementNode): string | null {
@@ -901,14 +918,15 @@ function parseHomeleganceProductPage(
     ),
   );
   const titleLines = titleAreaLines(root);
-  const breadcrumbs = breadcrumbLines(root);
+  const breadcrumbs = breadcrumbData(root);
   const blockedReason = detectBlockedReason(root, pageUrl, title);
 
   return {
     url: pageUrl,
     title,
     titleLines,
-    breadcrumbLines: breadcrumbs,
+    breadcrumbLines: breadcrumbs.lines,
+    breadcrumbTrail: breadcrumbs.trail,
     description: extractDescription(root),
     galleryImageCandidates: collectGalleryImageCandidates(root, pageUrl),
     blockedReason,

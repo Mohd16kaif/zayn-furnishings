@@ -25,9 +25,11 @@ import { adminProductFilterActionsRouter } from "./routes/adminProductFilterActi
 import { adminProductImportRouter } from "./routes/adminProductImport";
 import { adminProductsRouter } from "./routes/adminProducts";
 import { adminSettingsRouter } from "./routes/adminSettings";
+import { adminSupplierCategoryFetchRouter } from "./routes/adminSupplierCategoryFetch";
 import { adminSupplierDeleteRouter } from "./routes/adminSupplierDelete";
 import { adminSupplierPhotoFetchRouter } from "./routes/adminSupplierPhotoFetch";
 import { adminSuppliersRouter } from "./routes/adminSuppliers";
+import { supplierCategoryFetchJob } from "./lib/supplierCategoryJob";
 import { supplierPhotoFetchJob } from "./lib/supplierPhotoJob";
 import { activePhoneVerifierName } from "./lib/phoneVerifier";
 import { testStripeKeyInProductionWarning } from "./lib/stripeKeyGuard";
@@ -87,6 +89,7 @@ app.use("/admin", adminSuppliersRouter);
 app.use("/admin", adminProductImportRouter);
 app.use("/admin", adminFlexibleImportRouter);
 app.use("/admin", adminSupplierPhotoFetchRouter);
+app.use("/admin", adminSupplierCategoryFetchRouter);
 app.use("/admin", adminPhotosRouter);
 app.use("/admin", adminMissingPhotosRouter);
 app.use("/admin", adminSupplierDeleteRouter);
@@ -125,4 +128,5 @@ console.log(
 app.listen(env.PORT, () => {
   console.log(`API listening on http://localhost:${env.PORT}`);
   void supplierPhotoFetchJob.resumeOnStartup();
+  void supplierCategoryFetchJob.resumeOnStartup();
 });

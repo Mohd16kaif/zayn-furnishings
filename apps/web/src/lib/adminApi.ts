@@ -401,6 +401,79 @@ export type AdminSupplierPhotoFetchFailedItem = {
   processed_at: string | null;
 };
 
+export type AdminSupplierCategoryFetchJob = {
+  id: string;
+  provider: string;
+  status: string;
+  cancel_requested: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  last_error: string | null;
+  total_items: number;
+  processed_items: number;
+  done_items: number;
+  manual_items: number;
+  skipped_items: number;
+  failed_items: number;
+};
+
+export type AdminSupplierCategoryFetchCategory = {
+  supplier_category: string;
+  count: number;
+};
+
+export type AdminSupplierCategoryFetchManualItem = {
+  product_id: string | null;
+  sku: string;
+  name: string | null;
+  reason: string | null;
+};
+
+export type AdminSupplierCategoryFetchFailedItem = {
+  product_id: string | null;
+  sku: string;
+  product_page_url: string | null;
+  reason: string | null;
+};
+
+export type AdminSupplierCategoryFetchResults = {
+  job: AdminSupplierCategoryFetchJob;
+  categories: AdminSupplierCategoryFetchCategory[];
+  manual_items: AdminSupplierCategoryFetchManualItem[];
+  failed_items: AdminSupplierCategoryFetchFailedItem[];
+};
+
+export type AdminSupplierCategoryMapping = Record<string, string | null>;
+
+export type AdminSupplierCategoryApplyPreview = {
+  job_id: string;
+  updates: Array<{
+    supplier_category: string;
+    category_id: string;
+    category_name: string;
+    count: number;
+  }>;
+  total_products: number;
+  skipped_ineligible_items: number;
+  manual_count: number;
+  unmapped_products: number;
+};
+
+export type AdminSupplierCategoryApplyResult = {
+  job_id: string;
+  updated_count: number;
+  skipped_ineligible_items: number;
+  manual_count: number;
+  unmapped_products: number;
+  updates: Array<{
+    supplier_category: string;
+    category_id: string;
+    category_name: string;
+    updated_count: number;
+  }>;
+};
+
 export type AdminOrderStatus = OrderStatus;
 
 export type AdminOrderListItem = {

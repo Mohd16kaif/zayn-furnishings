@@ -296,9 +296,9 @@ async function processPhotoFetchItem(
   };
 }
 
-async function waitDuringPause(
+export async function waitDuringPause(
   ms: number,
-  deps: PhotoFetchRunnerDeps,
+  sleep: (ms: number) => Promise<void>,
   isCancelled: () => Promise<boolean>,
 ): Promise<boolean> {
   let remaining = Math.max(0, Math.round(ms));
@@ -306,7 +306,7 @@ async function waitDuringPause(
   while (remaining > 0) {
     const step = Math.min(250, remaining);
 
-    await deps.sleep(step);
+    await sleep(step);
     remaining -= step;
 
     if (await isCancelled()) {
@@ -417,7 +417,7 @@ export async function runSupplierPhotoFetchJob(
           );
         const cancelled = await waitDuringPause(
           pauseMs,
-          deps,
+          deps.sleep,
           () => deps.repository.isCancelRequested(jobId),
         );
 
