@@ -162,6 +162,27 @@ export function normalizeModel(value: string): string {
     .replace(/\s+/g, "");
 }
 
+const MODEL_TOKEN_RE = /^[\x21-\x7E]+$/;
+const MODEL_TOKEN_HAS_ALNUM_RE = /[A-Za-z0-9]/;
+
+function stripModelLabel(value: string): string {
+  return value
+    .replace(
+      /^(?:(?:model(?:\s*(?:no\.?|number|#))?|sku|item(?:\s*(?:#|number))?))(?![A-Za-z0-9])(?:\s*[:#：-]\s*|\s+)/i,
+      "",
+    )
+    .trim();
+}
+
+function isModelToken(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= 120 &&
+    MODEL_TOKEN_RE.test(value) &&
+    MODEL_TOKEN_HAS_ALNUM_RE.test(value)
+  );
+}
+
 function modelCandidateFromLine(line: string): string | null {
   const cleaned = cleanText(line).replace(/^#+/, "").trim();
 
@@ -169,22 +190,45 @@ function modelCandidateFromLine(line: string): string | null {
     return null;
   }
 
-  const stripped = cleaned
-    .replace(
-      /^(?:(?:model(?:\s*(?:no\.?|number|#))?|sku|item(?:\s*(?:#|number))?))(?![A-Za-z0-9])(?:\s*[:#：-]\s*|\s+)/i,
-      "",
-    )
-    .trim();
+  const stripped = stripModelLabel(cleaned);
   const value = stripped || cleaned;
 
-  if (
-    !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value) ||
-    value.length > 120
-  ) {
-    return null;
+  return isModelToken(value) ? value : null;
+}
+
+function fallbackCandidatesFromLine(
+  line: string,
+  target: string,
+): string[] {
+  const cleaned = cleanText(line).replace(/^#+/, "").trim();
+
+  if (!cleaned || cleaned.length > 240) {
+    return [];
   }
 
-  return value;
+  const stripped = stripModelLabel(cleaned);
+  const value = stripped || cleaned;
+  const tokens = value
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter(isModelToken);
+  const exact = tokens.filter((token) => normalizeModel(token) === target);
+  const mixed = tokens.filter(
+    (token) => /[A-Za-z]/.test(token) && /\d/.test(token),
+  );
+  const numeric = tokens.filter(
+    (token) => /\d/.test(token) && token.length >= 2,
+  );
+
+  if (exact.length > 0) {
+    return exact;
+  }
+
+  if (mixed.length > 0) {
+    return mixed;
+  }
+
+  return numeric;
 }
 
 export function checkSupplierPageModel(
@@ -192,12 +236,13 @@ export function checkSupplierPageModel(
   sku: string,
 ): SupplierPageModelCheck {
   const target = normalizeModel(sku);
-  const candidates: string[] = [];
-
-  for (const line of [
+  const lines = [
     ...(page.titleLines ?? []),
     ...(page.breadcrumbLines ?? []),
-  ]) {
+  ];
+  const candidates: string[] = [];
+
+  for (const line of lines) {
     const value = modelCandidateFromLine(line);
 
     if (
@@ -205,6 +250,19 @@ export function checkSupplierPageModel(
       (/\d/.test(value) || normalizeModel(value) === target)
     ) {
       candidates.push(value);
+    }
+  }
+
+  if (candidates.length === 0) {
+    for (const line of lines) {
+      for (const value of fallbackCandidatesFromLine(line, target)) {
+        if (
+          /\d/.test(value) ||
+          normalizeModel(value) === target
+        ) {
+          candidates.push(value);
+        }
+      }
     }
   }
 
@@ -637,6 +695,25 @@ function titleAreaLines(root: HtmlElementNode): string[] {
   return lines;
 }
 
+function lastBreadcrumbSegment(text: string): string | null {
+  const cleaned = cleanText(text);
+
+  if (!cleaned) {
+    return null;
+  }
+
+  const parts = cleaned
+    .split(/\s*[>›»→]\s*|\s+\/\s+/)
+    .map((part) => cleanText(part))
+    .filter((part) => MODEL_TOKEN_HAS_ALNUM_RE.test(part));
+
+  if (parts.length > 0) {
+    return parts[parts.length - 1];
+  }
+
+  return MODEL_TOKEN_HAS_ALNUM_RE.test(cleaned) ? cleaned : null;
+}
+
 function breadcrumbLines(root: HtmlElementNode): string[] {
   const matchingContainers = findElements(root, (element) => {
     if (isHiddenElement(element)) {
@@ -662,6 +739,10 @@ function breadcrumbLines(root: HtmlElementNode): string[] {
   const lines: string[] = [];
 
   for (const container of containers) {
+    const containerText = cleanText(textContent(container));
+    const hasBreadcrumbSeparator = /[>›»→]|\s\/\s/.test(
+      containerText,
+    );
     let items = findElements(
       container,
       (element) => element.tag === "li" && !isHiddenElement(element),
@@ -676,13 +757,33 @@ function breadcrumbLines(root: HtmlElementNode): string[] {
       );
     }
 
-    for (let index = items.length - 1; index >= 0; index -= 1) {
-      const text = cleanText(textContent(items[index]));
+    if (hasBreadcrumbSeparator) {
+      const segment = lastBreadcrumbSegment(containerText);
 
-      if (text) {
-        lines.push(text);
-        break;
+      if (segment) {
+        lines.push(segment);
+        continue;
       }
+    }
+
+    if (items.length > 0) {
+      for (let index = items.length - 1; index >= 0; index -= 1) {
+        const segment = lastBreadcrumbSegment(
+          textContent(items[index]),
+        );
+
+        if (segment) {
+          lines.push(segment);
+          break;
+        }
+      }
+      continue;
+    }
+
+    const fallback = lastBreadcrumbSegment(containerText);
+
+    if (fallback) {
+      lines.push(fallback);
     }
   }
 

@@ -42,9 +42,13 @@ function fixtureHtml(input: {
     )
     .join("");
   const description = input.description ?? "A soft chair for the living room.";
+  const modelHtml = input.model
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 
   return `<!doctype html><html><head>
-    <title>${input.model} -- Swivel Chair</title>
+    <title>${modelHtml} -- Swivel Chair</title>
     <meta name="description" content="${description}">
     <script>var ignored = "<img src='/u/HMLG/script-logo.jpg'>";</script>
   </head><body>
@@ -52,7 +56,7 @@ function fixtureHtml(input: {
     <nav aria-label="breadcrumb"><ol class="breadcrumb">
       <li><a href="/">Home</a></li>
       <li><a href="/seat/">Seating</a></li>
-      <li>${input.model}</li>
+      <li>${modelHtml}</li>
     </ol></nav>
     <main class="product-detail">
       <div id="picture_show_div" class="zoom-section">
@@ -174,6 +178,122 @@ describe("supplier photo providers", () => {
       ok: true,
     });
     expect(checkSupplierPageModel(parsed, "XYZ-9")).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("does not match SKU"),
+    });
+  });
+
+  it("reads asterisks, trailing digits and other SKU symbols in full", () => {
+    const provider = homeleganceProvider();
+
+    for (const model of [
+      "1326K-1EK*",
+      "1337-1*9",
+      "AB#12",
+      "AB+12",
+      "AB&12",
+      "AB(12)",
+      "AB/12",
+      "AB_12",
+      "AB.12",
+      "AB@12",
+    ]) {
+      const parsed = provider.parseProductPage(
+        fixtureHtml({ model }),
+        PAGE_URL,
+      );
+
+      expect(parsed.titleLines).toContain(model);
+      expect(parsed.breadcrumbLines).toContain(model);
+      expect(checkSupplierPageModel(parsed, model), model).toEqual({
+        ok: true,
+      });
+    }
+  });
+
+  it("keeps exact full-string matching for asterisk SKUs and trailing digits", () => {
+    const provider = homeleganceProvider();
+    const starOnly = provider.parseProductPage(
+      fixtureHtml({ model: "1337-1*" }),
+      PAGE_URL,
+    );
+    const withNine = provider.parseProductPage(
+      fixtureHtml({ model: "1337-1*9" }),
+      PAGE_URL,
+    );
+    const withFour = provider.parseProductPage(
+      fixtureHtml({ model: "1337-1*4" }),
+      PAGE_URL,
+    );
+
+    expect(checkSupplierPageModel(starOnly, "1337-1*")).toEqual({
+      ok: true,
+    });
+    expect(checkSupplierPageModel(withNine, "1337-1*9")).toEqual({
+      ok: true,
+    });
+    expect(checkSupplierPageModel(withFour, "1337-1*4")).toEqual({
+      ok: true,
+    });
+    expect(checkSupplierPageModel(withNine, "1337-1*")).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("does not match SKU"),
+    });
+    expect(checkSupplierPageModel(withFour, "1337-1*")).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("does not match SKU"),
+    });
+    expect(checkSupplierPageModel(starOnly, "1337-1*9")).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("does not match SKU"),
+    });
+  });
+
+  it("reads the last SKU from short Home > SKU breadcrumbs", () => {
+    const provider = homeleganceProvider();
+
+    for (const model of ["1326K-1EK*", "1337-1*9"]) {
+      const plainHtml = `<!doctype html><html><head><title>${model}</title></head><body>
+        <nav aria-label="breadcrumb">Home &gt; ${model}</nav>
+        <main class="product-detail"><h1>${model}</h1></main>
+      </body></html>`;
+      const listHtml = `<!doctype html><html><head><title>${model}</title></head><body>
+        <nav aria-label="breadcrumb"><ol class="breadcrumb">
+          <li><a href="/">Home</a></li>
+          <li>${model}</li>
+        </ol></nav>
+        <main class="product-detail"><h1>${model}</h1></main>
+      </body></html>`;
+      const mixedHtml = `<!doctype html><html><head><title>${model}</title></head><body>
+        <nav aria-label="breadcrumb"><a href="/">Home</a> &gt; ${model}</nav>
+        <main class="product-detail"><h1>${model}</h1></main>
+      </body></html>`;
+
+      for (const html of [plainHtml, listHtml, mixedHtml]) {
+        const parsed = provider.parseProductPage(html, PAGE_URL);
+
+        expect(parsed.breadcrumbLines).toEqual([model]);
+        expect(checkSupplierPageModel(parsed, model)).toEqual({
+          ok: true,
+        });
+      }
+    }
+  });
+
+  it("reads a SKU from a title that also contains the product name", () => {
+    const provider = homeleganceProvider();
+    const html = `<!doctype html><html><head>
+      <title>1337-1*9 Accent Chair</title>
+    </head><body>
+      <nav aria-label="breadcrumb">Home</nav>
+      <main class="product-detail"><h1>1337-1*9 Accent Chair</h1></main>
+    </body></html>`;
+    const parsed = provider.parseProductPage(html, PAGE_URL);
+
+    expect(checkSupplierPageModel(parsed, "1337-1*9")).toEqual({
+      ok: true,
+    });
+    expect(checkSupplierPageModel(parsed, "1337-1*")).toMatchObject({
       ok: false,
       reason: expect.stringContaining("does not match SKU"),
     });
