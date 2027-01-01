@@ -7,7 +7,6 @@ import {
   ilike,
   inArray,
   isNotNull,
-  max,
   or,
   sql,
   type SQL,
@@ -43,18 +42,18 @@ import {
   createImageUploadLimiter,
   createImageUploadMiddleware,
   deleteImageObjects,
-  detectImageType,
-  processImage,
-  uploadImageObject,
 } from "../lib/imagePipeline";
 import {
   focalPointFields,
   sendFocalPointValidationError,
 } from "../lib/focalPoints";
+import {
+  attachProductImages,
+  MAX_IMAGES_PER_PRODUCT,
+} from "../lib/productImageAttach";
 import { primaryImagesByProduct } from "../lib/productImages";
 import { requireAdmin } from "../middleware/requireAdmin";
 
-const MAX_IMAGES_PER_PRODUCT = 10;
 const MAX_FILES_PER_UPLOAD = 5;
 
 const imageUploadLimiter = createImageUploadLimiter(
@@ -1050,142 +1049,16 @@ adminProductsRouter.post(
     }
 
     try {
-      const [product] = await db
-        .select({ id: products.id, name: products.name })
-        .from(products)
-        .where(eq(products.id, id.data))
-        .limit(1);
+      const inserted = await attachProductImages(db, {
+        adminId: req.admin!.id,
+        productId: id.data,
+        files: files.map((file) => ({
+          buffer: file.buffer,
+          originalname: file.originalname,
+        })),
+      });
 
-      if (!product) {
-        res.status(404).json({ error: "Product not found." });
-        return;
-      }
-
-      const [existingCount] = await db
-        .select({ value: count() })
-        .from(productImages)
-        .where(eq(productImages.productId, product.id));
-
-      const currentCount = Number(existingCount?.value ?? 0);
-
-      if (currentCount + files.length > MAX_IMAGES_PER_PRODUCT) {
-        const remaining = Math.max(
-          0,
-          MAX_IMAGES_PER_PRODUCT - currentCount,
-        );
-        res.status(409).json({
-          error: `This product can have up to ${MAX_IMAGES_PER_PRODUCT} photos. It already has ${currentCount}, so you can add ${remaining} more.`,
-        });
-        return;
-      }
-
-      for (const file of files) {
-        if (!detectImageType(file.buffer)) {
-          res.status(400).json({
-            error: `"${file.originalname}" is not a JPG, PNG, or WebP image.`,
-          });
-          return;
-        }
-      }
-
-      const uploaded: Array<{ path: string; url: string }> = [];
-
-      try {
-        for (const file of files) {
-          let processed: Buffer;
-
-          try {
-            processed = await processImage(file.buffer);
-          } catch {
-            throw new HttpError(
-              400,
-              `"${file.originalname}" could not be processed as an image. Please try a different file.`,
-            );
-          }
-
-          uploaded.push(
-            await uploadImageObject({
-              folder: "products",
-              ownerId: product.id,
-              buffer: processed,
-              errorMessage:
-                "We could not save one of the photos. Please try again.",
-            }),
-          );
-        }
-
-        const inserted = await db.transaction(async (tx) => {
-          const [locked] = await tx
-            .select({ id: products.id })
-            .from(products)
-            .where(eq(products.id, product.id))
-            .for("update");
-
-          if (!locked) {
-            throw new HttpError(404, "Product not found.");
-          }
-
-          const [countRow] = await tx
-            .select({ value: count() })
-            .from(productImages)
-            .where(eq(productImages.productId, product.id));
-
-          const total = Number(countRow?.value ?? 0);
-
-          if (total + uploaded.length > MAX_IMAGES_PER_PRODUCT) {
-            const remaining = Math.max(
-              0,
-              MAX_IMAGES_PER_PRODUCT - total,
-            );
-            throw new HttpError(
-              409,
-              `This product can have up to ${MAX_IMAGES_PER_PRODUCT} photos. It already has ${total}, so you can add ${remaining} more.`,
-            );
-          }
-
-          const [maxRow] = await tx
-            .select({ value: max(productImages.sortOrder) })
-            .from(productImages)
-            .where(eq(productImages.productId, product.id));
-
-          const maxSort = maxRow?.value;
-          const startOrder =
-            maxSort === null || maxSort === undefined
-              ? 0
-              : Number(maxSort) + 1;
-
-          const rows = await tx
-            .insert(productImages)
-            .values(
-              uploaded.map((item, index) => ({
-                productId: product.id,
-                url: item.url,
-                storagePath: item.path,
-                altText: product.name,
-                sortOrder: startOrder + index,
-              })),
-            )
-            .returning();
-
-          await writeAudit(tx, {
-            adminUserId: req.admin!.id,
-            action: "product.image.add",
-            entity: "product",
-            entityId: product.id,
-            details: { count: rows.length },
-          });
-
-          return rows;
-        });
-
-        res.status(201).json(inserted.map(serializeProductImage));
-      } catch (error) {
-        await deleteImageObjects(
-          uploaded.map((item) => item.path),
-          "product image objects",
-        );
-        throw error;
-      }
+      res.status(201).json(inserted.map(serializeProductImage));
     } catch (error) {
       sendError(res, error, "Failed to upload product images");
     }

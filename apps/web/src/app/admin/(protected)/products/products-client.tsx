@@ -32,6 +32,7 @@ import { PriceChangePanel } from "./price-change-panel";
 import { PublishAllDialog } from "./publish-all-dialog";
 import { PhotosPanel } from "./photos-panel";
 import { SupplierDeleteDialog } from "./supplier-delete-dialog";
+import { BulkCategoryDialog } from "./bulk-category-dialog";
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -86,9 +87,13 @@ export function ProductsClient() {
   const [confirmProduct, setConfirmProduct] =
     useState<AdminProduct | null>(null);
   const [role, setRole] = useState<AdminMe["role"] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [pricePanelOpen, setPricePanelOpen] = useState(false);
   const [publishPanelOpen, setPublishPanelOpen] = useState(false);
   const [supplierDeleteOpen, setSupplierDeleteOpen] = useState(false);
+  const [bulkCategoryOpen, setBulkCategoryOpen] = useState(false);
   const inFlight = useInFlightGuard();
   const { toasts, showToast, dismissToast } = useAdminToast();
 
@@ -122,6 +127,24 @@ export function ProductsClient() {
 
     return () => window.clearTimeout(timer);
   }, [searchInput]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSelectedIds(new Set());
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    search,
+    categoryId,
+    supplierId,
+    status,
+    lowStock,
+    priceNeeded,
+    noPhoto,
+    photoFailed,
+    page,
+  ]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -497,9 +520,27 @@ export function ProductsClient() {
     setPage(1);
   }
 
+  function toggleSelected(productId: string, checked: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+
+      if (checked) {
+        next.add(productId);
+      } else {
+        next.delete(productId);
+      }
+
+      return next;
+    });
+  }
+
   const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const end = Math.min(page * PAGE_SIZE, total);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const allPageSelected =
+    items.length > 0 && items.every((item) => selectedIds.has(item.id));
+  const canBulkCategory =
+    selectedIds.size > 0 || Boolean(search.trim() || supplierId);
 
   return (
     <div>
@@ -550,6 +591,20 @@ export function ProductsClient() {
               </button>
             </>
           ) : null}
+          <button
+            type="button"
+            onClick={() => setBulkCategoryOpen(true)}
+            disabled={!canBulkCategory}
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Set category
+          </button>
+          <Link
+            href="/admin/products/bulk-photos"
+            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+          >
+            Bulk photo upload
+          </Link>
           <Link
             href="/admin/products/missing-photos"
             className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
@@ -745,6 +800,28 @@ export function ProductsClient() {
         </div>
       </div>
 
+      {loadStatus === "ready" && selectedIds.size > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700">
+          <span>{selectedIds.size} selected</span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkCategoryOpen(true)}
+              className="min-h-11 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700"
+            >
+              Set category
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+            >
+              Clear selection
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
         {loadStatus === "loading" ? (
           <SkeletonRegion active label="Loading products">
@@ -781,15 +858,33 @@ export function ProductsClient() {
           <div className="zf-admin-table-wrap overflow-x-auto">
             <table className="zf-admin-table w-full table-fixed text-left text-sm">
               <colgroup>
-                <col className="w-[27%]" />
+                <col className="w-[44px]" />
+                <col className="w-[24%]" />
                 <col className="w-[12%]" />
                 <col className="w-[13%]" />
                 <col className="w-[10%]" />
                 <col className="w-[10%]" />
-                <col className="w-[28%]" />
+                <col className="w-[27%]" />
               </colgroup>
               <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                 <tr>
+                  <th className="px-3 py-3 font-medium">
+                    <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        onChange={(event) =>
+                          setSelectedIds(
+                            event.target.checked
+                              ? new Set(items.map((item) => item.id))
+                              : new Set(),
+                          )
+                        }
+                        aria-label="Select all products on this page"
+                        className="h-5 w-5 rounded border-stone-300"
+                      />
+                    </label>
+                  </th>
                   <th className="px-3 py-3 font-medium">Product</th>
                   <th className="px-3 py-3 font-medium">Price</th>
                   <th className="px-3 py-3 font-medium">Stock</th>
@@ -811,6 +906,22 @@ export function ProductsClient() {
                       key={product.id}
                       className="border-t border-stone-100 align-top"
                     >
+                      <td className="px-3 py-3" data-label="">
+                        <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(product.id)}
+                            onChange={(event) =>
+                              toggleSelected(
+                                product.id,
+                                event.target.checked,
+                              )
+                            }
+                            aria-label={`Select ${product.name}`}
+                            className="h-5 w-5 rounded border-stone-300"
+                          />
+                        </label>
+                      </td>
                       <td className="px-3 py-3" data-label="Product">
                         <div className="flex items-start gap-3">
                           {product.primary_image_url ? (
@@ -1053,6 +1164,26 @@ export function ProductsClient() {
           suppliers={suppliers}
           onClose={() => setSupplierDeleteOpen(false)}
           onChanged={() => {
+            void loadProducts();
+          }}
+        />
+      ) : null}
+
+      {bulkCategoryOpen ? (
+        <BulkCategoryDialog
+          categories={categoryOptions}
+          selectedIds={[...selectedIds]}
+          search={search}
+          supplierId={supplierId}
+          supplierName={
+            suppliers.find((supplier) => supplier.id === supplierId)
+              ?.name ?? null
+          }
+          onClose={() => setBulkCategoryOpen(false)}
+          onApplied={(message) => {
+            setBulkCategoryOpen(false);
+            setSelectedIds(new Set());
+            showToast("success", message);
             void loadProducts();
           }}
         />

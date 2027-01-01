@@ -168,6 +168,60 @@ export type ProductListResponse = {
   page_size: number;
 };
 
+export type AdminBulkCategoryTarget =
+  | { type: "selected"; product_ids: string[] }
+  | { type: "filter"; search?: string; supplier_id?: string };
+
+export type AdminBulkCategoryResult = {
+  category_id: string;
+  category_name: string;
+  matched_count: number;
+  updated_count: number;
+  unchanged_count: number;
+};
+
+export type AdminBulkPhotoPreviewReason =
+  | "unsupported_type"
+  | "too_large"
+  | "no_product"
+  | "full";
+
+export type AdminBulkPhotoPreviewFile = {
+  filename: string;
+  status: "matched" | "unmatched";
+  reason: AdminBulkPhotoPreviewReason | null;
+  message: string | null;
+  product_id: string | null;
+  product_name: string | null;
+  product_sku: string | null;
+  slot: number | null;
+  existing_images: number | null;
+};
+
+export type AdminBulkPhotoPreview = {
+  files: AdminBulkPhotoPreviewFile[];
+  matched_count: number;
+  unmatched_count: number;
+  max_images: number;
+};
+
+export type AdminBulkPhotoAttachResult = {
+  filename: string;
+  status: "attached" | "unmatched" | "error";
+  reason: string | null;
+  message: string | null;
+  product_id: string | null;
+  product_name: string | null;
+  product_sku: string | null;
+  image?: AdminProductImage;
+};
+
+export type AdminBulkPhotoAttachResponse = {
+  results: AdminBulkPhotoAttachResult[];
+  attached_count: number;
+  failed_count: number;
+};
+
 export type AdminImportFileOption = {
   value: string;
   label: string;

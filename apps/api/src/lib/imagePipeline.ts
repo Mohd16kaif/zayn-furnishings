@@ -133,10 +133,13 @@ export async function deleteImageObjects(
   }
 }
 
-export function createImageUploadLimiter(message: string) {
+export function createImageUploadLimiter(
+  message: string,
+  limit = 30,
+) {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 30,
+    limit,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     keyGenerator: (req: Request) => req.admin?.id ?? "anonymous",

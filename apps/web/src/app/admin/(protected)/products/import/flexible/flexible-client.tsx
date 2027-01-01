@@ -28,6 +28,11 @@ import {
   AdminToast,
   useAdminToast,
 } from "@/components/admin/admin-toast";
+import {
+  filterImportPreviewRows,
+  toggleImportPreviewFilter,
+  type ImportPreviewFilterKey,
+} from "@/lib/importPreviewFilter";
 
 type FlexibleProfile = {
   id: string;
@@ -69,6 +74,9 @@ type FlexibleAnalyzeResponse = FlexibleAnalysis & {
 
 type FlexiblePreviewRow = AdminProductImportRow & {
   source?: Record<string, string>;
+  hasPrice: boolean;
+  hasImage: boolean;
+  hasCategory: boolean;
 };
 
 type FlexiblePreview = {
@@ -181,7 +189,8 @@ export function FlexibleImportProductsClient() {
   const [newHeaders, setNewHeaders] = useState<string[]>([]);
   const [preview, setPreview] = useState<FlexiblePreview | null>(null);
   const [tablePage, setTablePage] = useState(1);
-  const [problemRowsOnly, setProblemRowsOnly] = useState(false);
+  const [rowFilter, setRowFilter] =
+    useState<ImportPreviewFilterKey | null>(null);
   const [confirmImportOpen, setConfirmImportOpen] = useState(false);
   const [applyResult, setApplyResult] =
     useState<FlexibleApplyResult | null>(null);
@@ -257,7 +266,7 @@ export function FlexibleImportProductsClient() {
   function resetOutput(): void {
     setPreview(null);
     setTablePage(1);
-    setProblemRowsOnly(false);
+    setRowFilter(null);
     setConfirmImportOpen(false);
     setApplyResult(null);
     setError("");
@@ -349,7 +358,7 @@ export function FlexibleImportProductsClient() {
     setError("");
     setPreview(null);
     setTablePage(1);
-    setProblemRowsOnly(false);
+    setRowFilter(null);
 
     try {
       const form = new FormData();
@@ -434,7 +443,7 @@ export function FlexibleImportProductsClient() {
     setError("");
     setPreview(null);
     setTablePage(1);
-    setProblemRowsOnly(false);
+    setRowFilter(null);
     setApplyResult(null);
 
     try {
@@ -710,9 +719,7 @@ export function FlexibleImportProductsClient() {
   const blockingReasons = preview?.blockingReasons ?? [];
   const sourceHeaders = preview?.sourceHeaders ?? [];
   const filteredPreviewRows = preview
-    ? problemRowsOnly
-      ? preview.rows.filter((row) => row.status === "error")
-      : preview.rows
+    ? filterImportPreviewRows(preview.rows, rowFilter)
     : [];
   const totalPages = Math.max(
     1,
@@ -1260,28 +1267,70 @@ export function FlexibleImportProductsClient() {
             {preview ? (
               <div className="mt-4">
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-                  {[
-                    ["Rows read", preview.totals.rows],
-                    ["New products", preview.totals.create],
-                    ["Existing SKUs skipped", preview.totals.skip_existing_sku],
-                    ["Rows with problems", preview.totals.error],
-                    ["Without price", preview.rowsWithoutPrice],
-                    ["Without image", preview.rowsWithoutImage],
-                    ["Without category", preview.rowsWithoutCategory],
-                  ].map(([label, value]) => (
-                    <div
-                      key={String(label)}
-                      className="rounded-xl border border-stone-200 bg-stone-50 p-3"
-                    >
-                      <p className="break-words text-xs font-medium uppercase tracking-wide text-stone-500">
-                        {label}
-                      </p>
-                      <p className="mt-1 text-xl font-semibold text-stone-900">
-                        {value}
-                      </p>
-                    </div>
-                  ))}
+                  {(
+                    [
+                      ["rows", "Rows read", preview.totals.rows],
+                      ["new", "New products", preview.totals.create],
+                      [
+                        "skipped",
+                        "Existing SKUs skipped",
+                        preview.totals.skip_existing_sku,
+                      ],
+                      [
+                        "problems",
+                        "Rows with problems",
+                        preview.totals.error,
+                      ],
+                      [
+                        "without_price",
+                        "Without price",
+                        preview.rowsWithoutPrice,
+                      ],
+                      [
+                        "without_image",
+                        "Without image",
+                        preview.rowsWithoutImage,
+                      ],
+                      [
+                        "without_category",
+                        "Without category",
+                        preview.rowsWithoutCategory,
+                      ],
+                    ] as Array<[ImportPreviewFilterKey, string, number]>
+                  ).map(([key, label, value]) => {
+                    const active = rowFilter === key;
+
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        data-count-filter={key}
+                        aria-pressed={active}
+                        onClick={() => {
+                          setRowFilter((current) =>
+                            toggleImportPreviewFilter(current, key),
+                          );
+                          setTablePage(1);
+                        }}
+                        className={`min-h-11 rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
+                          active
+                            ? "border-stone-900 bg-white ring-1 ring-stone-900"
+                            : "border-stone-200 bg-stone-50 hover:border-stone-400"
+                        }`}
+                      >
+                        <p className="break-words text-xs font-medium uppercase tracking-wide text-stone-500">
+                          {label}
+                        </p>
+                        <p className="mt-1 text-xl font-semibold text-stone-900">
+                          {value}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
+                <p className="mt-2 text-xs text-stone-500">
+                  Click a count to filter the table. Click it again to clear.
+                </p>
 
                 {blockingReasons.length > 0 ? (
                   <div
@@ -1324,9 +1373,11 @@ export function FlexibleImportProductsClient() {
                   <label className="flex items-center gap-2 text-sm text-stone-800">
                     <input
                       type="checkbox"
-                      checked={problemRowsOnly}
+                      checked={rowFilter === "problems"}
                       onChange={(event) => {
-                        setProblemRowsOnly(event.target.checked);
+                        setRowFilter(
+                          event.target.checked ? "problems" : null,
+                        );
                         setTablePage(1);
                       }}
                       className="h-4 w-4 rounded border-stone-300"
@@ -1449,9 +1500,11 @@ export function FlexibleImportProductsClient() {
                   </div>
                 ) : (
                   <p className="mt-3 text-sm text-stone-500">
-                    {problemRowsOnly
+                    {rowFilter === "problems"
                       ? "No problem rows in this file."
-                      : "No parsed rows to show."}
+                      : rowFilter !== null
+                        ? "No rows match this count."
+                        : "No parsed rows to show."}
                   </p>
                 )}
 

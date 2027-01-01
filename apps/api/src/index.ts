@@ -19,6 +19,8 @@ import { adminMissingPhotosRouter } from "./routes/adminMissingPhotos";
 import { adminOrdersRouter } from "./routes/adminOrders";
 import { adminPhotosRouter } from "./routes/adminPhotos";
 import { adminPriceChangesRouter } from "./routes/adminPriceChanges";
+import { adminProductBulkCategoryRouter } from "./routes/adminProductBulkCategory";
+import { adminProductBulkPhotosRouter } from "./routes/adminProductBulkPhotos";
 import { adminProductImportRouter } from "./routes/adminProductImport";
 import { adminProductsRouter } from "./routes/adminProducts";
 import { adminSettingsRouter } from "./routes/adminSettings";
@@ -85,6 +87,8 @@ app.use("/admin", adminPhotosRouter);
 app.use("/admin", adminMissingPhotosRouter);
 app.use("/admin", adminSupplierDeleteRouter);
 app.use("/admin/products/bulk-publish", adminBulkPublishRouter);
+app.use("/admin", adminProductBulkCategoryRouter);
+app.use("/admin", adminProductBulkPhotosRouter);
 app.use("/admin", adminProductsRouter);
 app.use("/admin", adminPriceChangesRouter);
 

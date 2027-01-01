@@ -275,6 +275,48 @@ describe("flexible preview validation", () => {
     expect(preview.rowsWithoutImage).toBe(1);
     expect(preview.rowsWithoutCategory).toBe(1);
   });
+
+  it("exposes per-row price, image and category flags for table filters", async () => {
+    const buffer = csv([
+      "SKU,Display Name,Price,Image,Category",
+      "FULL-1,Full Chair,10.00,https://example.test/a.jpg,Beds",
+      "SPARSE-1,Sparse Chair",
+      ",Broken Row,,,",
+    ]);
+    const analysis = analyzeFlexibleCsv(buffer, CATEGORY_OPTIONS);
+    const { preview } = await previewFlexibleCsv(
+      fakeExecutor(),
+      buffer,
+      analysis.defaultConfig,
+    );
+
+    expect(preview.rows[0]).toMatchObject({
+      status: "create",
+      hasPrice: true,
+      hasImage: true,
+      hasCategory: true,
+    });
+    expect(preview.rows[1]).toMatchObject({
+      status: "create",
+      hasPrice: false,
+      hasImage: false,
+      hasCategory: false,
+    });
+    expect(preview.rows[2]).toMatchObject({
+      status: "error",
+      hasPrice: false,
+      hasImage: false,
+      hasCategory: false,
+    });
+    expect(preview.rowsWithoutPrice).toBe(1);
+    expect(preview.rowsWithoutImage).toBe(1);
+    expect(preview.rowsWithoutCategory).toBe(1);
+    expect(
+      preview.rows.filter(
+        (row) => row.status !== "error" && !row.hasPrice,
+      ),
+    ).toHaveLength(1);
+  });
 });
 
 describe("flexible TSV, XLSX and PDF files", () => {

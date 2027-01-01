@@ -110,6 +110,9 @@ export type FlexibleRowMeta = {
 
 export type FlexiblePreviewRow = ProductImportRow & {
   source: Record<string, string>;
+  hasPrice: boolean;
+  hasImage: boolean;
+  hasCategory: boolean;
 };
 
 export type FlexiblePreview = Omit<ProductImportPreview, "rows"> & {
@@ -2255,6 +2258,9 @@ export function buildFlexiblePreview(
   ).map((row, index) => ({
     ...row,
     source: prepared.records[index]?.values ?? {},
+    hasPrice: prepared.meta[index]?.hasPrice ?? false,
+    hasImage: prepared.meta[index]?.hasImage ?? false,
+    hasCategory: prepared.meta[index]?.hasCategory ?? false,
   }));
   const sampleProducts = rows
     .filter((row) => row.status === "create" && row.values)
@@ -2277,16 +2283,13 @@ export function buildFlexiblePreview(
     sourceHeaders: prepared.headers,
     blockingReasons: flexibleImportBlockingReasons(prepared),
     rowsWithoutPrice: rows.filter(
-      (row, index) =>
-        row.status !== "error" && !prepared.meta[index]?.hasPrice,
+      (row) => row.status !== "error" && !row.hasPrice,
     ).length,
     rowsWithoutImage: rows.filter(
-      (row, index) =>
-        row.status !== "error" && !prepared.meta[index]?.hasImage,
+      (row) => row.status !== "error" && !row.hasImage,
     ).length,
     rowsWithoutCategory: rows.filter(
-      (row, index) =>
-        row.status !== "error" && !prepared.meta[index]?.hasCategory,
+      (row) => row.status !== "error" && !row.hasCategory,
     ).length,
     sampleProducts,
   };
