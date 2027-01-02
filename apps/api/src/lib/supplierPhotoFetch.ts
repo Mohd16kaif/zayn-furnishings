@@ -44,7 +44,14 @@ export type PhotoFetchItemStatus =
   | "processing"
   | "done"
   | "skipped"
+  | "already_done"
   | "failed";
+
+export type SupplierPageBreadcrumbData = {
+  titleLines: string[];
+  breadcrumbLines: string[];
+  breadcrumbTrail: string[];
+};
 
 export type PhotoFetchItemOutcome = {
   status: "done" | "skipped" | "failed";
@@ -80,6 +87,10 @@ export type PhotoFetchRepository = {
     fillDescription: boolean;
     description: string | null;
   }): Promise<PhotoFetchAttachResult>;
+  saveBreadcrumb?(
+    pageUrl: string,
+    breadcrumb: SupplierPageBreadcrumbData,
+  ): Promise<void>;
 };
 
 export type PhotoFetchImageWriter = {
@@ -148,7 +159,10 @@ async function processPhotoFetchItem(
     return failed("No product matches this SKU.");
   }
 
-  if (target.imageCount > 0) {
+  const needsDescription =
+    fillDescription && !(target.description ?? "").trim();
+
+  if (target.imageCount > 0 && !needsDescription) {
     return skipped("Product already has photos.");
   }
 
@@ -184,82 +198,96 @@ async function processPhotoFetchItem(
     return failed(modelCheck.reason);
   }
 
-  if (parsed.galleryImageCandidates.length === 0) {
-    return failed("No photos were found in the main product gallery.");
-  }
+  await deps.repository.saveBreadcrumb?.(pageUrl, {
+    titleLines: parsed.titleLines,
+    breadcrumbLines: parsed.breadcrumbLines,
+    breadcrumbTrail: parsed.breadcrumbTrail,
+  });
 
-  const seenUrls = new Set<string>();
-  const seenHashes = new Set<string>();
   const uploaded: Array<{ path: string; url: string }> = [];
-  const allowHosts = new Set(provider.imageHosts);
 
-  for (const urls of parsed.galleryImageCandidates) {
-    if (uploaded.length >= MAX_IMAGES_PER_PRODUCT) {
-      break;
+  if (target.imageCount === 0) {
+    if (parsed.galleryImageCandidates.length === 0) {
+      return failed("No photos were found in the main product gallery.");
     }
 
-    for (const rawUrl of urls) {
+    const seenUrls = new Set<string>();
+    const seenHashes = new Set<string>();
+    const allowHosts = new Set(provider.imageHosts);
+
+    for (const urls of parsed.galleryImageCandidates) {
       if (uploaded.length >= MAX_IMAGES_PER_PRODUCT) {
         break;
       }
 
-      const allowed = validateSupplierImageUrl(rawUrl, provider);
+      for (const rawUrl of urls) {
+        if (uploaded.length >= MAX_IMAGES_PER_PRODUCT) {
+          break;
+        }
 
-      if (!allowed || seenUrls.has(allowed.href)) {
-        continue;
+        const allowed = validateSupplierImageUrl(rawUrl, provider);
+
+        if (!allowed || seenUrls.has(allowed.href)) {
+          continue;
+        }
+
+        seenUrls.add(allowed.href);
+
+        let bytes: Buffer;
+
+        try {
+          bytes = await deps.downloadImage(allowed.href, { allowHosts });
+        } catch {
+          continue;
+        }
+
+        if (!deps.detectImageType(bytes)) {
+          continue;
+        }
+
+        let processed: Buffer;
+
+        try {
+          processed = await deps.processImage(bytes);
+        } catch {
+          continue;
+        }
+
+        const hash = createHash("sha256").update(processed).digest("hex");
+
+        if (seenHashes.has(hash)) {
+          continue;
+        }
+
+        seenHashes.add(hash);
+
+        try {
+          uploaded.push(await deps.writer.save(target.productId, processed));
+        } catch (error) {
+          await deps.writer
+            .remove(uploaded.map((image) => image.path))
+            .catch(() => undefined);
+
+          return failed(`Could not save the photo: ${errorMessage(error)}`);
+        }
+
+        break;
       }
-
-      seenUrls.add(allowed.href);
-
-      let bytes: Buffer;
-
-      try {
-        bytes = await deps.downloadImage(allowed.href, { allowHosts });
-      } catch {
-        continue;
-      }
-
-      if (!deps.detectImageType(bytes)) {
-        continue;
-      }
-
-      let processed: Buffer;
-
-      try {
-        processed = await deps.processImage(bytes);
-      } catch {
-        continue;
-      }
-
-      const hash = createHash("sha256").update(processed).digest("hex");
-
-      if (seenHashes.has(hash)) {
-        continue;
-      }
-
-      seenHashes.add(hash);
-
-      try {
-        uploaded.push(await deps.writer.save(target.productId, processed));
-      } catch (error) {
-        await deps.writer
-          .remove(uploaded.map((image) => image.path))
-          .catch(() => undefined);
-
-        return failed(`Could not save the photo: ${errorMessage(error)}`);
-      }
-
-      break;
     }
-  }
 
-  if (uploaded.length === 0) {
-    return failed("No full-size product photos were found.");
+    if (uploaded.length === 0) {
+      return failed("No full-size product photos were found.");
+    }
   }
 
   const description = fillDescription
     ? parsed.description?.trim().slice(0, 5000) || null
     : null;
+
+  if (target.imageCount > 0 && needsDescription && !description) {
+    return skipped("No description was found on the product page.");
+  }
+
   let attachResult: PhotoFetchAttachResult;
 
   try {

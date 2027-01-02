@@ -10,7 +10,9 @@ import {
 } from "drizzle-orm/pg-core";
 import { adminUsers } from "./admin";
 import { baseColumns } from "./common";
+import { categories } from "./categories";
 import { products } from "./products";
+import { suppliers } from "./suppliers";
 
 export const supplierCategoryFetchJobs = pgTable(
   "supplier_category_fetch_jobs",
@@ -70,6 +72,39 @@ export const supplierCategoryFetchItems = pgTable(
   ],
 );
 
+export const supplierPageBreadcrumbs = pgTable(
+  "supplier_page_breadcrumbs",
+  {
+    pageUrl: text("page_url").primaryKey(),
+    titleLines: text("title_lines").array().notNull(),
+    breadcrumbLines: text("breadcrumb_lines").array().notNull(),
+    breadcrumbTrail: text("breadcrumb_trail").array().notNull(),
+    readAt: timestamp("read_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+);
+
+export const supplierCategoryMappings = pgTable(
+  "supplier_category_mappings",
+  {
+    ...baseColumns(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    supplierCategory: text("supplier_category").notNull(),
+    categoryId: uuid("category_id").references(() => categories.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    uniqueIndex("supplier_category_mappings_supplier_category_idx").on(
+      table.supplierId,
+      table.supplierCategory,
+    ),
+  ],
+);
+
 export type SupplierCategoryFetchJob =
   typeof supplierCategoryFetchJobs.$inferSelect;
 export type NewSupplierCategoryFetchJob =
@@ -78,3 +113,7 @@ export type SupplierCategoryFetchItem =
   typeof supplierCategoryFetchItems.$inferSelect;
 export type NewSupplierCategoryFetchItem =
   typeof supplierCategoryFetchItems.$inferInsert;
+export type SupplierPageBreadcrumb =
+  typeof supplierPageBreadcrumbs.$inferSelect;
+export type SupplierCategoryMappingRow =
+  typeof supplierCategoryMappings.$inferSelect;

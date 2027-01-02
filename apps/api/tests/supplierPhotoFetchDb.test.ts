@@ -13,6 +13,7 @@ import {
   adminUsers,
   productImages,
   products,
+  supplierPageBreadcrumbs,
   supplierPhotoFetchItems,
   supplierPhotoFetchJobs,
 } from "../src/db/schema";
@@ -28,6 +29,28 @@ let client: ReturnType<typeof postgres> | null = null;
 let database: Database | null = null;
 let adminId = "";
 let productId = "";
+const breadcrumbUrls: string[] = [];
+
+async function waitForJob(
+  service: ReturnType<typeof createSupplierPhotoFetchJobService>,
+  jobId: string,
+) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const snapshot = await service.getSnapshot(jobId);
+
+    if (
+      snapshot &&
+      snapshot.status !== "running" &&
+      snapshot.status !== "pending"
+    ) {
+      return snapshot;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  throw new Error("Timed out waiting for the photo fetch job.");
+}
 
 beforeAll(async () => {
   if (!TEST_DATABASE_URL) {
@@ -72,6 +95,11 @@ afterAll(async () => {
   await database
     .delete(supplierPhotoFetchJobs)
     .where(eq(supplierPhotoFetchJobs.createdByAdminId, adminId));
+  if (breadcrumbUrls.length > 0) {
+    await database
+      .delete(supplierPageBreadcrumbs)
+      .where(inArray(supplierPageBreadcrumbs.pageUrl, breadcrumbUrls));
+  }
   await database.delete(products).where(like(products.sku, `${PREFIX}%`));
   await database.delete(adminUsers).where(eq(adminUsers.id, adminId));
   await client?.end();
@@ -151,6 +179,251 @@ describeWithDatabase("supplier photo fetch job persistence", () => {
     });
     expect(byId.get(keep.id)).toEqual(keep);
     expect(byId.get(near.id)).toEqual(near);
+
+    await database
+      .update(supplierPhotoFetchJobs)
+      .set({ status: "completed", finishedAt: new Date() })
+      .where(eq(supplierPhotoFetchJobs.id, started.job.id));
+  });
+
+  it("marks already-done products at start with no page request or pause", async () => {
+    if (!database) {
+      throw new Error("Database is not configured.");
+    }
+
+    const suffix = randomUUID().slice(0, 8);
+    const sku = `${PREFIX}-DONE-${suffix}`;
+    const url =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${suffix}/`;
+    const [product] = await database
+      .insert(products)
+      .values({
+        name: `${PREFIX} Done Chair`,
+        slug: `${PREFIX.toLowerCase()}-done-${suffix}`,
+        sku,
+        priceCents: 10000,
+        description: "Owner description.",
+        productPageUrl: url,
+      })
+      .returning();
+
+    await database.insert(productImages).values({
+      productId: product.id,
+      url: `https://media.example.test/${suffix}.webp`,
+      storagePath: `products/${product.id}/${suffix}.webp`,
+      altText: product.name,
+    });
+    const fetched: string[] = [];
+    const slept: number[] = [];
+    const service = createSupplierPhotoFetchJobService(database, {
+      fetchPage: async (pageUrl) => {
+        fetched.push(pageUrl);
+        throw new Error("fetch should not run");
+      },
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+      random: () => 0.5,
+    });
+    const started = await service.start({
+      adminId,
+      provider: "homelegance",
+      fillDescription: false,
+      items: [{ sku, productPageUrl: url }],
+    });
+
+    expect(started.started).toBe(true);
+    expect(started.job).toMatchObject({
+      total_items: 1,
+      processed_items: 1,
+      done_items: 0,
+      already_done_items: 1,
+      skipped_items: 0,
+      failed_items: 0,
+    });
+
+    const snapshot = await waitForJob(service, started.job.id);
+
+    expect(snapshot).toMatchObject({
+      status: "completed",
+      total_items: 1,
+      processed_items: 1,
+      already_done_items: 1,
+    });
+    expect(fetched).toEqual([]);
+    expect(slept).toEqual([]);
+
+    const [unchanged] = await database
+      .select()
+      .from(products)
+      .where(eq(products.id, product.id));
+
+    expect(unchanged).toEqual(product);
+  });
+
+  it("makes no page request or pause on a repeat photo fetch", async () => {
+    if (!database) {
+      throw new Error("Database is not configured.");
+    }
+
+    const suffix = randomUUID().slice(0, 8);
+    const sku = `${PREFIX}-REPEAT-${suffix}`;
+    const url =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${suffix}/`;
+    const [product] = await database
+      .insert(products)
+      .values({
+        name: `${PREFIX} Repeat Chair`,
+        slug: `${PREFIX.toLowerCase()}-repeat-${suffix}`,
+        sku,
+        priceCents: 10000,
+        description: "Owner description.",
+        productPageUrl: url,
+      })
+      .returning();
+    const fetched: string[] = [];
+    const slept: number[] = [];
+    let saved = 0;
+    const service = createSupplierPhotoFetchJobService(database, {
+      writer: {
+        async save(productId) {
+          saved += 1;
+          return {
+            path: `products/${productId}/${saved}.webp`,
+            url: `https://media.example.test/${saved}.webp`,
+          };
+        },
+        async remove() {},
+      },
+      fetchPage: async (pageUrl) => {
+        fetched.push(pageUrl);
+        return {
+          finalUrl: pageUrl,
+          html: `<!doctype html><html><head><title>${sku} -- Chair</title></head><body>
+            <nav aria-label="breadcrumb"><ol class="breadcrumb">
+              <li><a href="/">Home</a></li>
+              <li><a href="/seat/">Seating</a></li>
+              <li>${sku}</li>
+            </ol></nav>
+            <main class="product-detail">
+              <h1>${sku}</h1>
+              <div id="picture_show_div" class="zoom-section">
+                <a class="cloud-zoom-gallery" href="/u/HMLG/${suffix}-main_l1.jpg">
+                  <img src="/u/HMLG/${suffix}-main_s.jpg" alt="Chair">
+                </a>
+              </div>
+            </main></body></html>`,
+        };
+      },
+      downloadImage: async () => Buffer.from("image"),
+      detectImageType: () => "png",
+      processImage: async (buffer) => buffer,
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+      random: () => 0.5,
+    });
+    const first = await service.start({
+      adminId,
+      provider: "homelegance",
+      fillDescription: false,
+      items: [{ sku, productPageUrl: url }],
+    });
+
+    expect(first.started).toBe(true);
+
+    const firstSnapshot = await waitForJob(service, first.job.id);
+
+    expect(firstSnapshot).toMatchObject({
+      status: "completed",
+      done_items: 1,
+      images_added: 1,
+    });
+    expect(fetched).toEqual([url]);
+    expect(slept).toEqual([]);
+
+    const second = await service.start({
+      adminId,
+      provider: "homelegance",
+      fillDescription: false,
+      items: [{ sku, productPageUrl: url }],
+    });
+
+    expect(second.started).toBe(true);
+
+    const secondSnapshot = await waitForJob(service, second.job.id);
+
+    expect(secondSnapshot).toMatchObject({
+      status: "completed",
+      total_items: 1,
+      processed_items: 1,
+      done_items: 0,
+      already_done_items: 1,
+      skipped_items: 0,
+      failed_items: 0,
+    });
+    expect(fetched).toEqual([url]);
+    expect(slept).toEqual([]);
+
+    const storedImages = await database
+      .select()
+      .from(productImages)
+      .where(eq(productImages.productId, product.id));
+
+    expect(storedImages).toHaveLength(1);
+  });
+
+  it("keeps photo products pending when the description still needs filling", async () => {
+    if (!database) {
+      throw new Error("Database is not configured.");
+    }
+
+    const suffix = randomUUID().slice(0, 8);
+    const sku = `${PREFIX}-DESC-${suffix}`;
+    const url =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${suffix}/`;
+    const [product] = await database
+      .insert(products)
+      .values({
+        name: `${PREFIX} Desc Chair`,
+        slug: `${PREFIX.toLowerCase()}-desc-${suffix}`,
+        sku,
+        priceCents: 10000,
+        description: null,
+        productPageUrl: url,
+      })
+      .returning();
+
+    await database.insert(productImages).values({
+      productId: product.id,
+      url: `https://media.example.test/${suffix}.webp`,
+      storagePath: `products/${product.id}/${suffix}.webp`,
+      altText: product.name,
+    });
+    const service = createSupplierPhotoFetchJobService(database, {
+      autoLaunch: false,
+    });
+    const started = await service.start({
+      adminId,
+      provider: "homelegance",
+      fillDescription: true,
+      items: [{ sku, productPageUrl: url }],
+    });
+
+    expect(started.started).toBe(true);
+
+    const [item] = await database
+      .select()
+      .from(supplierPhotoFetchItems)
+      .where(eq(supplierPhotoFetchItems.jobId, started.job.id));
+
+    expect(item.status).toBe("pending");
+    expect(started.job.already_done_items).toBe(0);
+
+    await database
+      .update(supplierPhotoFetchJobs)
+      .set({ status: "completed", finishedAt: new Date() })
+      .where(eq(supplierPhotoFetchJobs.id, started.job.id));
   });
 
   it("recovers, attaches once, fills empty descriptions and reports counts", async () => {

@@ -388,6 +388,7 @@ export type AdminSupplierPhotoFetchJob = {
   total_items: number;
   processed_items: number;
   done_items: number;
+  already_done_items: number;
   skipped_items: number;
   failed_items: number;
   images_added: number;
@@ -442,6 +443,7 @@ export type AdminSupplierCategoryFetchResults = {
   categories: AdminSupplierCategoryFetchCategory[];
   manual_items: AdminSupplierCategoryFetchManualItem[];
   failed_items: AdminSupplierCategoryFetchFailedItem[];
+  saved_mapping: Record<string, string>;
 };
 
 export type AdminSupplierCategoryMapping = Record<string, string | null>;

@@ -6,6 +6,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   sql,
 } from "drizzle-orm";
 import { db, type Database } from "../db/client";
@@ -14,6 +15,8 @@ import {
   products,
   supplierCategoryFetchItems,
   supplierCategoryFetchJobs,
+  supplierCategoryMappings,
+  supplierPageBreadcrumbs,
   type SupplierCategoryFetchJob,
 } from "../db/schema";
 import { HttpError, type Executor } from "./adminCatalog";
@@ -174,6 +177,110 @@ export function createSupplierCategoryFetchRepository(
         })
         .where(eq(supplierCategoryFetchJobs.id, jobId));
     },
+
+    async getCachedBreadcrumb(pageUrl) {
+      const normalizedUrl = pageUrl.trim();
+      const [row] = await database
+        .select({
+          titleLines: supplierPageBreadcrumbs.titleLines,
+          breadcrumbLines: supplierPageBreadcrumbs.breadcrumbLines,
+          breadcrumbTrail: supplierPageBreadcrumbs.breadcrumbTrail,
+        })
+        .from(supplierPageBreadcrumbs)
+        .where(
+          eq(supplierPageBreadcrumbs.pageUrl, normalizedUrl),
+        )
+        .limit(1);
+
+      return row ?? null;
+    },
+
+    async saveBreadcrumb(pageUrl, breadcrumb) {
+      const normalizedUrl = pageUrl.trim();
+
+      if (!normalizedUrl) {
+        return;
+      }
+
+      await database
+        .insert(supplierPageBreadcrumbs)
+        .values({
+          pageUrl: normalizedUrl,
+          titleLines: breadcrumb.titleLines,
+          breadcrumbLines: breadcrumb.breadcrumbLines,
+          breadcrumbTrail: breadcrumb.breadcrumbTrail,
+        })
+        .onConflictDoNothing({
+          target: supplierPageBreadcrumbs.pageUrl,
+        });
+    },
+
+    async findReusableCategoryResult(input) {
+      const normalizedSku = input.sku.trim().toLowerCase();
+      const [row] = await database
+        .select({
+          status: supplierCategoryFetchItems.status,
+          supplierCategory:
+            supplierCategoryFetchItems.supplierCategory,
+          reason: supplierCategoryFetchItems.reason,
+        })
+        .from(supplierCategoryFetchItems)
+        .where(
+          and(
+            sql`lower(btrim(${supplierCategoryFetchItems.sku})) = ${normalizedSku}`,
+            inArray(supplierCategoryFetchItems.status, [
+              "done",
+              "manual",
+            ]),
+            sql`${supplierCategoryFetchItems.jobId} <> ${input.jobId}`,
+            input.productId
+              ? or(
+                  eq(
+                    supplierCategoryFetchItems.productPageUrl,
+                    input.pageUrl,
+                  ),
+                  and(
+                    eq(
+                      supplierCategoryFetchItems.productId,
+                      input.productId,
+                    ),
+                    or(
+                      isNull(
+                        supplierCategoryFetchItems.productPageUrl,
+                      ),
+                      sql`btrim(${supplierCategoryFetchItems.productPageUrl}) = ''`,
+                    ),
+                  ),
+                )
+              : eq(
+                  supplierCategoryFetchItems.productPageUrl,
+                  input.pageUrl,
+                ),
+          ),
+        )
+        .orderBy(
+          desc(supplierCategoryFetchItems.processedAt),
+          desc(supplierCategoryFetchItems.createdAt),
+        )
+        .limit(1);
+
+      if (!row) {
+        return null;
+      }
+
+      if (
+        row.status === "done" &&
+        !(row.supplierCategory ?? "").trim()
+      ) {
+        return null;
+      }
+
+      return {
+        status: row.status as "done" | "manual",
+        supplierCategory: row.supplierCategory ?? null,
+        reason: row.reason ?? null,
+      };
+    },
   };
 }
 
@@ -209,6 +316,7 @@ export type SupplierCategoryFetchResults = {
     product_page_url: string | null;
     reason: string | null;
   }>;
+  saved_mapping: Record<string, string>;
 };
 
 type JobCounts = {
@@ -608,6 +716,43 @@ export function createSupplierCategoryFetchJobService(
         ),
       )
       .orderBy(asc(supplierCategoryFetchItems.position));
+    const supplierRows = await current
+      .selectDistinct({ supplierId: products.supplierId })
+      .from(supplierCategoryFetchItems)
+      .innerJoin(
+        products,
+        eq(products.id, supplierCategoryFetchItems.productId),
+      )
+      .where(eq(supplierCategoryFetchItems.jobId, jobId));
+    const supplierIds = supplierRows
+      .map((row) => row.supplierId)
+      .filter((id): id is string => Boolean(id));
+    const mappingRows =
+      supplierIds.length > 0
+        ? await current
+            .select({
+              supplierCategory:
+                supplierCategoryMappings.supplierCategory,
+              categoryId: supplierCategoryMappings.categoryId,
+            })
+            .from(supplierCategoryMappings)
+            .where(
+              inArray(
+                supplierCategoryMappings.supplierId,
+                supplierIds,
+              ),
+            )
+            .orderBy(desc(supplierCategoryMappings.updatedAt))
+        : [];
+    const savedMapping: Record<string, string> = {};
+
+    for (const row of mappingRows) {
+      const key = row.supplierCategory.trim();
+
+      if (key && row.categoryId && !savedMapping[key]) {
+        savedMapping[key] = row.categoryId;
+      }
+    }
 
     return {
       job,
@@ -629,6 +774,7 @@ export function createSupplierCategoryFetchJobService(
         product_page_url: row.productPageUrl ?? null,
         reason: row.reason ?? null,
       })),
+      saved_mapping: savedMapping,
     };
   }
 

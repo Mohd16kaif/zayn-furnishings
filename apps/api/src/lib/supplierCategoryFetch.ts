@@ -3,6 +3,7 @@ import {
   PHOTO_FETCH_PAUSE_MIN_MS,
   waitDuringPause,
   type PhotoFetchPageResult,
+  type SupplierPageBreadcrumbData,
 } from "./supplierPhotoFetch";
 import {
   checkSupplierPageModel,
@@ -18,7 +19,10 @@ export type SupplierCategoryReading =
   | { status: "failed"; reason: string };
 
 export function readSupplierCategoryFromPage(
-  page: ParsedSupplierPage,
+  page: Pick<
+    ParsedSupplierPage,
+    "titleLines" | "breadcrumbTrail" | "breadcrumbLines"
+  >,
   sku: string,
 ): SupplierCategoryReading {
   const modelCheck = checkSupplierPageModel(page, sku);
@@ -99,6 +103,12 @@ export type CategoryFetchItemOutcome = {
   reason: string | null;
 };
 
+export type ReusableCategoryFetchResult = {
+  status: "done" | "manual";
+  supplierCategory: string | null;
+  reason: string | null;
+};
+
 export type CategoryFetchRepository = {
   getJob(jobId: string): Promise<CategoryFetchJobRow | null>;
   recoverProcessingItems(jobId: string): Promise<void>;
@@ -117,6 +127,19 @@ export type CategoryFetchRepository = {
     status: "completed" | "cancelled" | "failed",
     lastError: string | null,
   ): Promise<void>;
+  getCachedBreadcrumb?(
+    pageUrl: string,
+  ): Promise<SupplierPageBreadcrumbData | null>;
+  saveBreadcrumb?(
+    pageUrl: string,
+    breadcrumb: SupplierPageBreadcrumbData,
+  ): Promise<void>;
+  findReusableCategoryResult?(input: {
+    jobId: string;
+    sku: string;
+    pageUrl: string;
+    productId: string | null;
+  }): Promise<ReusableCategoryFetchResult | null>;
 };
 
 export type CategoryFetchRunnerDeps = {
@@ -140,38 +163,9 @@ function failed(reason: string): CategoryFetchItemOutcome {
   return { status: "failed", supplierCategory: null, reason };
 }
 
-async function processCategoryFetchItem(
-  item: CategoryFetchItemRow,
-  deps: CategoryFetchRunnerDeps,
-): Promise<CategoryFetchItemOutcome> {
-  const pageUrl = (item.productPageUrl ?? "").trim();
-
-  if (!pageUrl) {
-    return failed("No product page URL.");
-  }
-
-  const provider = resolveProviderForPageUrl(pageUrl);
-
-  if (!provider) {
-    return failed(unsupportedPageUrlReason());
-  }
-
-  let page: PhotoFetchPageResult;
-
-  try {
-    page = await deps.fetchPage(pageUrl, provider);
-  } catch (error) {
-    return failed(errorMessage(error));
-  }
-
-  const parsed = provider.parseProductPage(page.html, page.finalUrl);
-
-  if (parsed.blockedReason) {
-    return failed(parsed.blockedReason);
-  }
-
-  const reading = readSupplierCategoryFromPage(parsed, item.sku);
-
+function outcomeFromReading(
+  reading: SupplierCategoryReading,
+): CategoryFetchItemOutcome {
   if (reading.status === "category") {
     return {
       status: "done",
@@ -189,6 +183,108 @@ async function processCategoryFetchItem(
   }
 
   return failed(reading.reason);
+}
+
+type CategoryFetchProcessingResult = {
+  outcome: CategoryFetchItemOutcome;
+  requestedPage: boolean;
+};
+
+async function processCategoryFetchItem(
+  item: CategoryFetchItemRow,
+  deps: CategoryFetchRunnerDeps,
+): Promise<CategoryFetchProcessingResult> {
+  const pageUrl = (item.productPageUrl ?? "").trim();
+
+  if (!pageUrl) {
+    return {
+      outcome: failed("No product page URL."),
+      requestedPage: false,
+    };
+  }
+
+  const provider = resolveProviderForPageUrl(pageUrl);
+
+  if (!provider) {
+    return {
+      outcome: failed(unsupportedPageUrlReason()),
+      requestedPage: false,
+    };
+  }
+
+  const cached = await deps.repository.getCachedBreadcrumb?.(pageUrl);
+
+  if (cached) {
+    const reading = readSupplierCategoryFromPage(cached, item.sku);
+
+    return {
+      outcome: outcomeFromReading(reading),
+      requestedPage: false,
+    };
+  }
+
+  const reusable = await deps.repository.findReusableCategoryResult?.({
+    jobId: item.jobId,
+    sku: item.sku,
+    pageUrl,
+    productId: item.productId,
+  });
+
+  if (
+    reusable &&
+    (reusable.status === "manual" ||
+      (reusable.status === "done" &&
+        (reusable.supplierCategory ?? "").trim() !== ""))
+  ) {
+    return {
+      outcome: {
+        status: reusable.status,
+        supplierCategory:
+          reusable.status === "done"
+            ? reusable.supplierCategory
+            : null,
+        reason: reusable.reason,
+      },
+      requestedPage: false,
+    };
+  }
+
+  let page: PhotoFetchPageResult;
+
+  try {
+    page = await deps.fetchPage(pageUrl, provider);
+  } catch (error) {
+    return {
+      outcome: failed(errorMessage(error)),
+      requestedPage: true,
+    };
+  }
+
+  const parsed = provider.parseProductPage(page.html, page.finalUrl);
+
+  if (parsed.blockedReason) {
+    return {
+      outcome: failed(parsed.blockedReason),
+      requestedPage: true,
+    };
+  }
+
+  const reading = readSupplierCategoryFromPage(parsed, item.sku);
+
+  if (reading.status !== "failed") {
+    await Promise.resolve(
+      deps.repository.saveBreadcrumb?.(pageUrl, {
+        titleLines: parsed.titleLines,
+        breadcrumbLines: parsed.breadcrumbLines,
+        breadcrumbTrail: parsed.breadcrumbTrail,
+      }),
+    ).catch(() => undefined);
+  }
+
+  return {
+    outcome: outcomeFromReading(reading),
+    requestedPage: true,
+  };
 }
 
 export type CategoryFetchRunSummary = {
@@ -249,9 +345,13 @@ export async function runSupplierCategoryFetchJob(
       }
 
       let outcome: CategoryFetchItemOutcome;
+      let requestedPage = false;
 
       try {
-        outcome = await processCategoryFetchItem(item, deps);
+        const processed = await processCategoryFetchItem(item, deps);
+
+        outcome = processed.outcome;
+        requestedPage = processed.requestedPage;
       } catch (error) {
         outcome = failed(`Unexpected error: ${errorMessage(error)}`);
       }
@@ -279,7 +379,10 @@ export async function runSupplierCategoryFetchJob(
         return finish("cancelled", null);
       }
 
-      if (await deps.repository.hasPendingItems(jobId)) {
+      if (
+        requestedPage &&
+        (await deps.repository.hasPendingItems(jobId))
+      ) {
         const pauseMs =
           PHOTO_FETCH_PAUSE_MIN_MS +
           Math.floor(

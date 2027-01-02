@@ -4,6 +4,7 @@ import {
   products,
   supplierCategoryFetchItems,
   supplierCategoryFetchJobs,
+  supplierCategoryMappings,
 } from "../db/schema";
 import {
   HttpError,
@@ -37,6 +38,8 @@ type DetailedUpdate = SupplierCategoryPreviewUpdate & {
 type ApplyPlan = {
   preview: SupplierCategoryApplyPreview;
   detailedUpdates: DetailedUpdate[];
+  mapping: SupplierCategoryMapping;
+  supplierIdsByCategory: Map<string, string[]>;
 };
 
 async function loadApplyPlan(
@@ -112,6 +115,7 @@ async function loadApplyPlan(
       supplierCategory: supplierCategoryFetchItems.supplierCategory,
       productStatus: products.status,
       productCategoryId: products.categoryId,
+      productSupplierId: products.supplierId,
     })
     .from(supplierCategoryFetchItems)
     .leftJoin(products, eq(products.id, supplierCategoryFetchItems.productId))
@@ -133,6 +137,7 @@ async function loadApplyPlan(
       ),
     );
   const eligibleByCategory = new Map<string, string[]>();
+  const supplierIdsByCategory = new Map<string, Set<string>>();
   let skippedIneligible = 0;
   let unmappedProducts = 0;
 
@@ -142,6 +147,14 @@ async function loadApplyPlan(
     if (!supplierCategory) {
       skippedIneligible += 1;
       continue;
+    }
+
+    if (row.productSupplierId) {
+      const supplierIds =
+        supplierIdsByCategory.get(supplierCategory) ?? new Set<string>();
+
+      supplierIds.add(row.productSupplierId);
+      supplierIdsByCategory.set(supplierCategory, supplierIds);
     }
 
     if (
@@ -204,6 +217,13 @@ async function loadApplyPlan(
       unmappedProducts,
     },
     detailedUpdates,
+    mapping,
+    supplierIdsByCategory: new Map(
+      [...supplierIdsByCategory.entries()].map(([category, ids]) => [
+        category,
+        [...ids],
+      ]),
+    ),
   };
 }
 
@@ -270,6 +290,53 @@ export async function applySupplierCategoryApply(
         categoryName: update.categoryName,
         updatedCount: rows.length,
       });
+    }
+
+    for (const [supplierCategory, categoryId] of Object.entries(
+      plan.mapping,
+    )) {
+      const supplierIds =
+        plan.supplierIdsByCategory.get(supplierCategory) ?? [];
+
+      if (supplierIds.length === 0) {
+        continue;
+      }
+
+      if (!categoryId) {
+        await tx
+          .delete(supplierCategoryMappings)
+          .where(
+            and(
+              inArray(supplierCategoryMappings.supplierId, supplierIds),
+              eq(
+                supplierCategoryMappings.supplierCategory,
+                supplierCategory,
+              ),
+            ),
+          );
+        continue;
+      }
+
+      for (const supplierId of supplierIds) {
+        await tx
+          .insert(supplierCategoryMappings)
+          .values({
+            supplierId,
+            supplierCategory,
+            categoryId,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [
+              supplierCategoryMappings.supplierId,
+              supplierCategoryMappings.supplierCategory,
+            ],
+            set: {
+              categoryId,
+              updatedAt: now,
+            },
+          });
+      }
     }
 
     const updatedCount = updatedIds.length;

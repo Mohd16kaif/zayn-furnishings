@@ -18,6 +18,7 @@ import {
   type PhotoFetchRepository,
   type PhotoFetchTarget,
   type PhotoFetchImageWriter,
+  type SupplierPageBreadcrumbData,
 } from "../src/lib/supplierPhotoFetch";
 
 const PAGE_URL =
@@ -345,6 +346,7 @@ class FakeRepository implements PhotoFetchRepository {
     fillDescription: boolean;
     descriptionFilled: boolean;
   }> = [];
+  breadcrumbs = new Map<string, SupplierPageBreadcrumbData>();
   finishedStatus: string | null = null;
   cancelRequested = false;
   cancelAfterFirstResult = false;
@@ -486,15 +488,6 @@ class FakeRepository implements PhotoFetchRepository {
       };
     }
 
-    if (target.imageCount > 0) {
-      return {
-        status: "has_photos",
-        imagesAdded: 0,
-        descriptionFilled: false,
-      };
-    }
-
-    target.imageCount += input.images.length;
     const descriptionFilled = Boolean(
       input.fillDescription &&
         input.description &&
@@ -505,6 +498,15 @@ class FakeRepository implements PhotoFetchRepository {
       target.description = input.description;
     }
 
+    if (target.imageCount > 0) {
+      return {
+        status: descriptionFilled ? "attached" : "has_photos",
+        imagesAdded: 0,
+        descriptionFilled,
+      };
+    }
+
+    target.imageCount += input.images.length;
     this.attachments.push({
       productId: input.productId,
       images: input.images.length,
@@ -518,6 +520,15 @@ class FakeRepository implements PhotoFetchRepository {
       imagesAdded: input.images.length,
       descriptionFilled,
     };
+  }
+
+  async saveBreadcrumb(
+    pageUrl: string,
+    breadcrumb: SupplierPageBreadcrumbData,
+  ): Promise<void> {
+    if (!this.breadcrumbs.has(pageUrl)) {
+      this.breadcrumbs.set(pageUrl, breadcrumb);
+    }
   }
 }
 
@@ -733,6 +744,61 @@ describe("supplier photo fetch runner", () => {
     expect(repo.targets.get("FULL-1")?.description).toBe(
       "Owner wrote this.",
     );
+  });
+
+  it("fills an empty description on a product with photos and caches its breadcrumb", async () => {
+    const repo = new FakeRepository({
+      items: [{ sku: "PHOTO-1", productPageUrl: PAGE_URL }],
+      fillDescription: true,
+      targets: [
+        {
+          productId: "PHOTO-1",
+          productName: "Photo Chair",
+          description: "",
+          imageCount: 1,
+        },
+      ],
+    });
+    const { writer } = fakeWriter();
+    const fetched: string[] = [];
+
+    const summary = await runSupplierPhotoFetchJob("job-1", {
+      repository: repo,
+      writer,
+      fetchPage: async (url) => {
+        fetched.push(url);
+        return {
+          finalUrl: url,
+          html: fixtureHtml({
+            model: "PHOTO-1",
+            description: "Fresh supplier description.",
+          }),
+        };
+      },
+      downloadImage: async () => {
+        throw new Error("download should not run");
+      },
+      detectImageType: () => "png",
+      processImage: async (buffer) => buffer,
+      sleep: async () => undefined,
+      random: () => 0.5,
+    });
+
+    expect(summary).toMatchObject({
+      status: "completed",
+      processed: 1,
+      done: 1,
+      imagesAdded: 0,
+    });
+    expect(fetched).toEqual([PAGE_URL]);
+    expect(repo.targets.get("PHOTO-1")?.description).toBe(
+      "Fresh supplier description.",
+    );
+    expect(repo.breadcrumbs.get(PAGE_URL)?.breadcrumbTrail).toEqual([
+      "Home",
+      "Seating",
+      "PHOTO-1",
+    ]);
   });
 
   it("cancels after the current page and skips the remaining items", async () => {

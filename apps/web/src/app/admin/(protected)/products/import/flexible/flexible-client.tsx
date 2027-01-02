@@ -934,6 +934,13 @@ export function FlexibleImportProductsClient() {
   const filteredPreviewRows = preview
     ? filterImportPreviewRows(preview.rows, rowFilter)
     : [];
+  const allSkusAlreadyExist = Boolean(
+    preview &&
+      preview.totals.create === 0 &&
+      preview.totals.error === 0 &&
+      preview.totals.skip_existing_sku > 0 &&
+      preview.totals.skip_existing_sku === preview.totals.rows,
+  );
   const totalPages = Math.max(
     1,
     Math.ceil(filteredPreviewRows.length / TABLE_PAGE_SIZE),
@@ -1764,6 +1771,11 @@ export function FlexibleImportProductsClient() {
                               preview.totals.create === 1 ? "" : "s"
                             }`}
                   </button>
+                ) : allSkusAlreadyExist ? (
+                  <p className="mt-3 text-sm text-stone-600">
+                    All SKUs in this file already exist. There are no new
+                    products to import.
+                  </p>
                 ) : (
                   <p className="mt-3 text-sm text-red-700">
                     No valid products can be imported from this file. Fix the
@@ -1871,7 +1883,7 @@ export function FlexibleImportProductsClient() {
                           {photoFetchStatusLabel(photoFetchJob)}
                         </p>
                         <p className="mt-1 break-words text-sm text-stone-600">
-                          {photoFetchProcessed} of {photoFetchTotal} pages
+                          {photoFetchProcessed} of {photoFetchTotal} products
                           checked ·{" "}
                           {plural(
                             photoFetchJob.images_added,
@@ -1882,7 +1894,8 @@ export function FlexibleImportProductsClient() {
                             photoFetchJob.done_items,
                             "product",
                           )}{" "}
-                          updated · {photoFetchJob.skipped_items} skipped ·{" "}
+                          updated · {photoFetchJob.already_done_items} already
+                          done · {photoFetchJob.skipped_items} skipped ·{" "}
                           {photoFetchJob.failed_items} failed
                         </p>
                         {photoFetchJob.fill_description ? (

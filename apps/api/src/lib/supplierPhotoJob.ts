@@ -3,6 +3,7 @@ import { db, type Database } from "../db/client";
 import {
   productImages,
   products,
+  supplierPageBreadcrumbs,
   supplierPhotoFetchItems,
   supplierPhotoFetchJobs,
   type SupplierPhotoFetchJob,
@@ -24,6 +25,7 @@ import {
   type PhotoFetchImageWriter,
   type PhotoFetchRepository,
   type PhotoFetchRunSummary,
+  type PhotoFetchRunnerDeps,
 } from "./supplierPhotoFetch";
 
 export const supplierPhotoWriter: PhotoFetchImageWriter = {
@@ -235,12 +237,29 @@ export function createSupplierPhotoFetchRepository(
           .from(productImages)
           .where(eq(productImages.productId, input.productId));
         const existingCount = Number(existing?.value ?? 0);
+        let descriptionFilled = false;
+        const nextDescription = input.description?.trim() ?? "";
+
+        if (
+          input.fillDescription &&
+          nextDescription &&
+          (!locked.description || locked.description.trim() === "")
+        ) {
+          await tx
+            .update(products)
+            .set({
+              description: nextDescription.slice(0, 5000),
+              updatedAt: new Date(),
+            })
+            .where(eq(products.id, input.productId));
+          descriptionFilled = true;
+        }
 
         if (existingCount > 0) {
           return {
-            status: "has_photos",
+            status: descriptionFilled ? "attached" : "has_photos",
             imagesAdded: 0,
-            descriptionFilled: false,
+            descriptionFilled,
           } as const;
         }
 
@@ -272,30 +291,32 @@ export function createSupplierPhotoFetchRepository(
           );
         }
 
-        let descriptionFilled = false;
-        const nextDescription = input.description?.trim() ?? "";
-
-        if (
-          input.fillDescription &&
-          nextDescription &&
-          (!locked.description || locked.description.trim() === "")
-        ) {
-          await tx
-            .update(products)
-            .set({
-              description: nextDescription.slice(0, 5000),
-              updatedAt: new Date(),
-            })
-            .where(eq(products.id, input.productId));
-          descriptionFilled = true;
-        }
-
         return {
           status: "attached",
           imagesAdded: toAttach.length,
           descriptionFilled,
         } as const;
       });
+    },
+
+    async saveBreadcrumb(pageUrl, breadcrumb) {
+      const normalizedUrl = pageUrl.trim();
+
+      if (!normalizedUrl) {
+        return;
+      }
+
+      await database
+        .insert(supplierPageBreadcrumbs)
+        .values({
+          pageUrl: normalizedUrl,
+          titleLines: breadcrumb.titleLines,
+          breadcrumbLines: breadcrumb.breadcrumbLines,
+          breadcrumbTrail: breadcrumb.breadcrumbTrail,
+        })
+        .onConflictDoNothing({
+          target: supplierPageBreadcrumbs.pageUrl,
+        });
     },
   };
 }
@@ -313,6 +334,7 @@ export type SupplierPhotoFetchJobSnapshot = {
   total_items: number;
   processed_items: number;
   done_items: number;
+  already_done_items: number;
   skipped_items: number;
   failed_items: number;
   images_added: number;
@@ -330,6 +352,7 @@ type JobCounts = {
   total: number;
   processed: number;
   done: number;
+  already_done: number;
   skipped: number;
   failed: number;
   images_added: number;
@@ -353,8 +376,9 @@ async function readJobCounts(
   const result = await database.execute(sql`
     select
       cast(count(*) as integer) as total,
-      cast(count(*) filter (where status in ('done', 'skipped', 'failed')) as integer) as processed,
+      cast(count(*) filter (where status in ('done', 'already_done', 'skipped', 'failed')) as integer) as processed,
       cast(count(*) filter (where status = 'done') as integer) as done,
+      cast(count(*) filter (where status = 'already_done') as integer) as already_done,
       cast(count(*) filter (where status = 'skipped') as integer) as skipped,
       cast(count(*) filter (where status = 'failed') as integer) as failed,
       cast(coalesce(sum(images_added), 0) as integer) as images_added,
@@ -369,6 +393,7 @@ async function readJobCounts(
     total: Number(row?.total ?? 0),
     processed: Number(row?.processed ?? 0),
     done: Number(row?.done ?? 0),
+    already_done: Number(row?.already_done ?? 0),
     skipped: Number(row?.skipped ?? 0),
     failed: Number(row?.failed ?? 0),
     images_added: Number(row?.images_added ?? 0),
@@ -395,6 +420,7 @@ async function serializeJob(
     total_items: counts.total,
     processed_items: counts.processed,
     done_items: counts.done,
+    already_done_items: counts.already_done,
     skipped_items: counts.skipped,
     failed_items: counts.failed,
     images_added: counts.images_added,
@@ -410,6 +436,13 @@ export type SupplierPhotoFetchStartInput = {
 };
 
 export type SupplierPhotoFetchJobOverrides = {
+  writer?: PhotoFetchImageWriter;
+  fetchPage?: PhotoFetchRunnerDeps["fetchPage"];
+  downloadImage?: PhotoFetchRunnerDeps["downloadImage"];
+  detectImageType?: PhotoFetchRunnerDeps["detectImageType"];
+  processImage?: PhotoFetchRunnerDeps["processImage"];
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
   autoLaunch?: boolean;
 };
 
@@ -443,25 +476,30 @@ export function createSupplierPhotoFetchJobService(
 
     const promise = runSupplierPhotoFetchJob(jobId, {
       repository,
-      writer: supplierPhotoWriter,
-      fetchPage: async (url, provider) => {
-        const result = await fetchSupplierPage(url, { provider });
+      writer: overrides.writer ?? supplierPhotoWriter,
+      fetchPage:
+        overrides.fetchPage ??
+        (async (url, provider) => {
+          const result = await fetchSupplierPage(url, { provider });
 
-        return { finalUrl: result.finalUrl, html: result.html };
-      },
-      downloadImage: (url, options) =>
-        downloadImage(url, {
-          allowHosts: options.allowHosts,
-          maxAttempts: 2,
-          retryDelayMs: 500,
-          delayMs: 150,
-          timeoutMs: 20_000,
+          return { finalUrl: result.finalUrl, html: result.html };
         }),
-      detectImageType,
-      processImage,
-      sleep: (ms) =>
-        new Promise((resolve) => setTimeout(resolve, ms)),
-      random: Math.random,
+      downloadImage:
+        overrides.downloadImage ??
+        ((url, options) =>
+          downloadImage(url, {
+            allowHosts: options.allowHosts,
+            maxAttempts: 2,
+            retryDelayMs: 500,
+            delayMs: 150,
+            timeoutMs: 20_000,
+          })),
+      detectImageType: overrides.detectImageType ?? detectImageType,
+      processImage: overrides.processImage ?? processImage,
+      sleep:
+        overrides.sleep ??
+        ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
+      random: overrides.random ?? Math.random,
       logger: (line) => console.log(`[photo-fetch] ${line}`),
     }).finally(() => {
       activeRuns.delete(jobId);
@@ -496,7 +534,14 @@ export function createSupplierPhotoFetchJobService(
     job: SupplierPhotoFetchJobSnapshot;
   }> {
     const current = requireDatabase();
-    const result = await current.transaction(async (tx) => {
+    const result = await current.transaction(
+      async (
+        tx,
+      ): Promise<{
+        started: boolean;
+        jobId: string;
+        pendingCount?: number;
+      }> => {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext('supplier_photo_fetch_start'))`,
       );
@@ -518,6 +563,62 @@ export function createSupplierPhotoFetchJobService(
 
       await fillEmptyProductPageUrls(tx, input.items);
 
+      const productStateBySku = new Map<
+        string,
+        { description: string | null; imageCount: number }
+      >();
+      const skus = [...new Set(input.items.map((item) => item.sku))];
+      const stateChunkSize = 500;
+
+      for (
+        let startIndex = 0;
+        startIndex < skus.length;
+        startIndex += stateChunkSize
+      ) {
+        const chunk = skus.slice(
+          startIndex,
+          startIndex + stateChunkSize,
+        );
+        const rows = await tx
+          .select({
+            id: products.id,
+            sku: products.sku,
+            description: products.description,
+          })
+          .from(products)
+          .where(inArray(products.sku, chunk));
+        const productIds = rows.map((row) => row.id);
+        const imageRows =
+          productIds.length > 0
+            ? await tx
+                .select({
+                  productId: productImages.productId,
+                  value: count(),
+                })
+                .from(productImages)
+                .where(
+                  inArray(productImages.productId, productIds),
+                )
+                .groupBy(productImages.productId)
+            : [];
+        const imageCountByProductId = new Map(
+          imageRows.map((row) => [
+            row.productId,
+            Number(row.value ?? 0),
+          ]),
+        );
+
+        for (const row of rows) {
+          if (row.sku) {
+            productStateBySku.set(row.sku, {
+              description: row.description ?? null,
+              imageCount:
+                imageCountByProductId.get(row.id) ?? 0,
+            });
+          }
+        }
+      }
+
       const now = new Date();
       const [job] = await tx
         .insert(supplierPhotoFetchJobs)
@@ -530,6 +631,7 @@ export function createSupplierPhotoFetchJobService(
         })
         .returning({ id: supplierPhotoFetchJobs.id });
       const chunkSize = 500;
+      let pendingCount = 0;
 
       for (
         let startIndex = 0;
@@ -542,21 +644,56 @@ export function createSupplierPhotoFetchJobService(
         );
 
         await tx.insert(supplierPhotoFetchItems).values(
-          chunk.map((item, index) => ({
-            jobId: job.id,
-            position: startIndex + index,
-            sku: item.sku,
-            productPageUrl: item.productPageUrl,
-            status: "pending",
-          })),
+          chunk.map((item, index) => {
+            const state = productStateBySku.get(item.sku);
+            const needsDescription =
+              input.fillDescription &&
+              !(state?.description ?? "").trim();
+            const alreadyDone = Boolean(
+              state &&
+                state.imageCount > 0 &&
+                !needsDescription,
+            );
+
+            if (!alreadyDone) {
+              pendingCount += 1;
+            }
+
+            return {
+              jobId: job.id,
+              position: startIndex + index,
+              sku: item.sku,
+              productPageUrl: item.productPageUrl,
+              status: alreadyDone ? "already_done" : "pending",
+              reason: alreadyDone
+                ? "Product already has photos."
+                : null,
+              processedAt: alreadyDone ? now : null,
+            };
+          }),
         );
       }
 
-      return { started: true, jobId: job.id };
+      if (pendingCount === 0) {
+        await tx
+          .update(supplierPhotoFetchJobs)
+          .set({
+            status: "completed",
+            finishedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(supplierPhotoFetchJobs.id, job.id));
+      }
+
+      return { started: true, jobId: job.id, pendingCount };
     });
     const jobId = result.jobId;
 
-    if (result.started && overrides.autoLaunch !== false) {
+    if (
+      result.started &&
+      (result.pendingCount ?? 0) > 0 &&
+      overrides.autoLaunch !== false
+    ) {
       void launch(jobId).catch((error) => {
         console.error(
           "Supplier photo fetch job failed:",

@@ -19,6 +19,9 @@ import {
   products,
   supplierCategoryFetchItems,
   supplierCategoryFetchJobs,
+  supplierCategoryMappings,
+  supplierPageBreadcrumbs,
+  suppliers,
   supplierPhotoFetchJobs,
 } from "../src/db/schema";
 import {
@@ -44,6 +47,8 @@ let database: Database;
 let adminId = "";
 const productIds: string[] = [];
 const categoryIds: string[] = [];
+const supplierIds: string[] = [];
+const pageUrls: string[] = [];
 
 function uniqueLabel(): string {
   return `${Date.now()}-${randomBytes(4).toString("hex")}`;
@@ -66,12 +71,25 @@ async function createCategory(name: string, parentId: string | null = null) {
   return category;
 }
 
+async function createSupplier(name: string) {
+  const label = uniqueLabel();
+  const [supplier] = await database
+    .insert(suppliers)
+    .values({ name: `${name} ${label}` })
+    .returning();
+
+  supplierIds.push(supplier.id);
+
+  return supplier;
+}
+
 async function createProduct(options: {
   sku: string;
   status?: "draft" | "active" | "archived";
   categoryId?: string | null;
   withPhoto?: boolean;
   productPageUrl?: string | null;
+  supplierId?: string | null;
 }) {
   const label = uniqueLabel();
   const [product] = await database
@@ -84,10 +102,15 @@ async function createProduct(options: {
       status: options.status ?? "draft",
       categoryId: options.categoryId ?? null,
       productPageUrl: options.productPageUrl ?? null,
+      supplierId: options.supplierId ?? null,
     })
     .returning();
 
   productIds.push(product.id);
+
+  if (options.productPageUrl) {
+    pageUrls.push(options.productPageUrl);
+  }
 
   if (options.withPhoto) {
     await database.insert(productImages).values({
@@ -148,6 +171,27 @@ async function waitForJob(
   throw new Error("Timed out waiting for the category fetch job.");
 }
 
+async function waitForPhotoJob(
+  service: ReturnType<typeof createSupplierPhotoFetchJobService>,
+  jobId: string,
+) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const snapshot = await service.getSnapshot(jobId);
+
+    if (
+      snapshot &&
+      snapshot.status !== "running" &&
+      snapshot.status !== "pending"
+    ) {
+      return snapshot;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  throw new Error("Timed out waiting for the photo fetch job.");
+}
+
 beforeAll(async () => {
   if (!TEST_DATABASE_URL) {
     return;
@@ -191,11 +235,33 @@ afterEach(async () => {
     productIds.length = 0;
   }
 
+  if (pageUrls.length > 0) {
+    await database
+      .delete(supplierPageBreadcrumbs)
+      .where(inArray(supplierPageBreadcrumbs.pageUrl, pageUrls));
+    pageUrls.length = 0;
+  }
+
+  if (supplierIds.length > 0) {
+    await database
+      .delete(supplierCategoryMappings)
+      .where(
+        inArray(supplierCategoryMappings.supplierId, supplierIds),
+      );
+  }
+
   if (categoryIds.length > 0) {
     await database
       .delete(categories)
       .where(inArray(categories.id, categoryIds));
     categoryIds.length = 0;
+  }
+
+  if (supplierIds.length > 0) {
+    await database
+      .delete(suppliers)
+      .where(inArray(suppliers.id, supplierIds));
+    supplierIds.length = 0;
   }
 
   await database
@@ -315,6 +381,354 @@ describeWithDatabase("supplier category fetch and apply", () => {
       },
     ]);
     expect(results.failed_items).toEqual([]);
+  });
+
+  it("reuses saved breadcrumbs and pauses only for real page requests", async () => {
+    const token = uniqueLabel();
+    const urlA =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${token}-a/`;
+    const urlB =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${token}-b/`;
+    const skuA = `${token}-A`;
+    const skuB = `${token}-B`;
+
+    await createProduct({
+      sku: skuA,
+      withPhoto: true,
+      productPageUrl: urlA,
+    });
+    await createProduct({
+      sku: skuB,
+      withPhoto: true,
+      productPageUrl: urlB,
+    });
+    const pages = new Map([
+      [urlA, fixturePage(skuA, listBreadcrumb(skuA, ["Bedroom", "King Beds"]))],
+      [urlB, fixturePage(skuB, listBreadcrumb(skuB, ["Dining"]))],
+    ]);
+    const fetched: string[] = [];
+    const slept: number[] = [];
+    const service = createSupplierCategoryFetchJobService(database, {
+      fetchPage: async (url) => {
+        fetched.push(url);
+        return { finalUrl: url, html: pages.get(url) ?? "" };
+      },
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+      random: () => 0.5,
+    });
+    const first = await service.start({ adminId });
+
+    expect(first.started).toBe(true);
+    expect(first.job.total_items).toBe(2);
+
+    const firstSnapshot = await waitForJob(service, first.job.id);
+
+    expect(firstSnapshot).toMatchObject({
+      status: "completed",
+      total_items: 2,
+      processed_items: 2,
+      done_items: 2,
+    });
+    expect([...fetched].sort()).toEqual([urlA, urlB].sort());
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(2500);
+
+    const second = await service.start({ adminId });
+
+    expect(second.started).toBe(true);
+    expect(second.job.total_items).toBe(2);
+
+    const secondSnapshot = await waitForJob(service, second.job.id);
+
+    expect(secondSnapshot).toMatchObject({
+      status: "completed",
+      processed_items: 2,
+      done_items: 2,
+    });
+    expect(fetched).toHaveLength(2);
+    expect(slept.reduce((total, ms) => total + ms, 0)).toBe(2500);
+  });
+
+  it("saves breadcrumbs from photo fetch and reuses them for categories", async () => {
+    const token = uniqueLabel();
+    const url =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${token}/`;
+    const sku = `${token}-PHOTO`;
+    const product = await createProduct({
+      sku,
+      withPhoto: true,
+      productPageUrl: url,
+    });
+    const photoFetched: string[] = [];
+    const photoService = createSupplierPhotoFetchJobService(database, {
+      fetchPage: async (pageUrl) => {
+        photoFetched.push(pageUrl);
+        return {
+          finalUrl: pageUrl,
+          html: fixturePage(
+            sku,
+            listBreadcrumb(sku, ["Bedroom", "King Beds"]),
+          ).replace(
+            "</head>",
+            '<meta name="description" content="Supplier description."></head>',
+          ),
+        };
+      },
+      sleep: async () => undefined,
+      random: () => 0.5,
+    });
+    const startedPhoto = await photoService.start({
+      adminId,
+      provider: "homelegance",
+      fillDescription: true,
+      items: [{ sku, productPageUrl: url }],
+    });
+
+    expect(startedPhoto.started).toBe(true);
+
+    const photoSnapshot = await waitForPhotoJob(
+      photoService,
+      startedPhoto.job.id,
+    );
+
+    expect(photoSnapshot).toMatchObject({
+      status: "completed",
+      done_items: 1,
+    });
+    expect(photoFetched).toEqual([url]);
+
+    const [updated] = await database
+      .select()
+      .from(products)
+      .where(eq(products.id, product.id));
+
+    expect(updated.description).toBe("Supplier description.");
+
+    const categoryFetched: string[] = [];
+    const categoryService = createSupplierCategoryFetchJobService(database, {
+      fetchPage: async (pageUrl) => {
+        categoryFetched.push(pageUrl);
+        throw new Error("cached breadcrumb should be reused");
+      },
+      sleep: async () => undefined,
+      random: () => 0.5,
+    });
+    const startedCategory = await categoryService.start({ adminId });
+
+    expect(startedCategory.job.total_items).toBe(1);
+
+    const categorySnapshot = await waitForJob(
+      categoryService,
+      startedCategory.job.id,
+    );
+
+    expect(categorySnapshot).toMatchObject({
+      status: "completed",
+      done_items: 1,
+    });
+    expect(categoryFetched).toEqual([]);
+
+    const results = await categoryService.getResults(
+      startedCategory.job.id,
+    );
+
+    expect(results.categories).toEqual([
+      { supplier_category: "Bedroom > King Beds", count: 1 },
+    ]);
+  });
+
+  it("retries pages that failed before", async () => {
+    const token = uniqueLabel();
+    const url =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${token}/`;
+    const sku = `${token}-RETRY`;
+    let fail = true;
+    const fetched: string[] = [];
+
+    await createProduct({
+      sku,
+      withPhoto: true,
+      productPageUrl: url,
+    });
+    const service = createSupplierCategoryFetchJobService(database, {
+      fetchPage: async (pageUrl) => {
+        fetched.push(pageUrl);
+
+        if (fail) {
+          throw new Error("temporary network error");
+        }
+
+        return {
+          finalUrl: pageUrl,
+          html: fixturePage(sku, listBreadcrumb(sku, ["Dining"])),
+        };
+      },
+      sleep: async () => undefined,
+      random: () => 0.5,
+    });
+    const first = await service.start({ adminId });
+    const firstSnapshot = await waitForJob(service, first.job.id);
+
+    expect(firstSnapshot).toMatchObject({
+      status: "completed",
+      failed_items: 1,
+    });
+    expect(fetched).toEqual([url]);
+
+    fail = false;
+    const second = await service.start({ adminId });
+    const secondSnapshot = await waitForJob(service, second.job.id);
+
+    expect(secondSnapshot).toMatchObject({
+      status: "completed",
+      done_items: 1,
+    });
+    expect(fetched).toEqual([url, url]);
+  });
+
+  it("reuses stored results from earlier category jobs", async () => {
+    const token = uniqueLabel();
+    const url =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${token}/`;
+    const sku = `${token}-OLDER`;
+    const product = await createProduct({
+      sku,
+      withPhoto: true,
+      productPageUrl: url,
+    });
+    const [previousJob] = await database
+      .insert(supplierCategoryFetchJobs)
+      .values({
+        createdByAdminId: adminId,
+        provider: "homelegance",
+        status: "completed",
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      })
+      .returning();
+
+    await database.insert(supplierCategoryFetchItems).values({
+      jobId: previousJob.id,
+      position: 0,
+      productId: product.id,
+      sku,
+      productPageUrl: url,
+      status: "done",
+      supplierCategory: "Bedroom > King Beds",
+      processedAt: new Date(),
+    });
+
+    const service = createSupplierCategoryFetchJobService(database, {
+      fetchPage: async () => {
+        throw new Error("stored category should be reused");
+      },
+      sleep: async () => undefined,
+      random: () => 0.5,
+    });
+    const started = await service.start({ adminId });
+    const snapshot = await waitForJob(service, started.job.id);
+
+    expect(snapshot).toMatchObject({
+      status: "completed",
+      done_items: 1,
+    });
+
+    const results = await service.getResults(started.job.id);
+
+    expect(results.categories).toEqual([
+      { supplier_category: "Bedroom > King Beds", count: 1 },
+    ]);
+  });
+
+  it("remembers category mappings per supplier for next time", async () => {
+    const supplierA = await createSupplier("Supplier A");
+    const supplierB = await createSupplier("Supplier B");
+    const categoryA = await createCategory("Store A");
+    const categoryB = await createCategory("Store B");
+    const token = uniqueLabel();
+    const productA = await createProduct({
+      sku: `${token}-A`,
+      supplierId: supplierA.id,
+    });
+    const productB = await createProduct({
+      sku: `${token}-B`,
+      supplierId: supplierB.id,
+    });
+    const [jobA] = await database
+      .insert(supplierCategoryFetchJobs)
+      .values({
+        createdByAdminId: adminId,
+        provider: "homelegance",
+        status: "completed",
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      })
+      .returning();
+    const [jobB] = await database
+      .insert(supplierCategoryFetchJobs)
+      .values({
+        createdByAdminId: adminId,
+        provider: "homelegance",
+        status: "completed",
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      })
+      .returning();
+
+    await database.insert(supplierCategoryFetchItems).values([
+      {
+        jobId: jobA.id,
+        position: 0,
+        productId: productA.id,
+        sku: productA.sku!,
+        status: "done",
+        supplierCategory: "Shared > Path",
+      },
+      {
+        jobId: jobB.id,
+        position: 0,
+        productId: productB.id,
+        sku: productB.sku!,
+        status: "done",
+        supplierCategory: "Shared > Path",
+      },
+    ]);
+
+    await applySupplierCategoryApply(database, {
+      adminId,
+      jobId: jobA.id,
+      mapping: { "Shared > Path": categoryA.id },
+    });
+    await applySupplierCategoryApply(database, {
+      adminId,
+      jobId: jobB.id,
+      mapping: { "Shared > Path": categoryB.id },
+    });
+
+    const service = createSupplierCategoryFetchJobService(database, {
+      autoLaunch: false,
+    });
+    const resultsA = await service.getResults(jobA.id);
+    const resultsB = await service.getResults(jobB.id);
+
+    expect(resultsA.saved_mapping).toEqual({
+      "Shared > Path": categoryA.id,
+    });
+    expect(resultsB.saved_mapping).toEqual({
+      "Shared > Path": categoryB.id,
+    });
+
+    await applySupplierCategoryApply(database, {
+      adminId,
+      jobId: jobA.id,
+      mapping: { "Shared > Path": null },
+    });
+
+    expect((await service.getResults(jobA.id)).saved_mapping).toEqual({});
+    expect((await service.getResults(jobB.id)).saved_mapping).toEqual({
+      "Shared > Path": categoryB.id,
+    });
   });
 
   it("includes drafts whose empty product link was saved by photo fetch", async () => {

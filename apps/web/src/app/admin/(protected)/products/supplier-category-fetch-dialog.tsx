@@ -176,7 +176,9 @@ export function SupplierCategoryFetchDialog({
 
             for (const item of data.categories) {
               next[item.supplier_category] =
-                current[item.supplier_category] ?? "";
+                data.saved_mapping?.[item.supplier_category] ??
+                current[item.supplier_category] ??
+                "";
             }
 
             return next;
