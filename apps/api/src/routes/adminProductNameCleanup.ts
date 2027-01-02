@@ -68,6 +68,11 @@ function serializePreview(preview: ProductNameCleanupPreview) {
       needs_review: preview.counts.needsReview,
       unchanged: preview.counts.unchanged,
     },
+    review_groups: preview.reviewGroups.map((group) => ({
+      reason: group.reason,
+      count: group.count,
+      examples: group.examples,
+    })),
   };
 }
 

@@ -38,6 +38,12 @@ export type ProductNameCleanupRow = {
   reviewIssues: string[];
 };
 
+export type ProductNameCleanupReviewGroup = {
+  reason: string;
+  count: number;
+  examples: string[];
+};
+
 export type ProductNameCleanupPreview = {
   supplierId: string;
   supplierName: string;
@@ -48,6 +54,7 @@ export type ProductNameCleanupPreview = {
     needsReview: number;
     unchanged: number;
   };
+  reviewGroups: ProductNameCleanupReviewGroup[];
 };
 
 function arraysEqual(
@@ -180,6 +187,42 @@ export async function previewProductNameCleanup(
     };
   });
 
+  const reviewGroupMap = new Map<
+    string,
+    { count: number; examples: string[] }
+  >();
+
+  for (const row of rows) {
+    for (const reason of new Set(row.reviewIssues)) {
+      const group = reviewGroupMap.get(reason) ?? {
+        count: 0,
+        examples: [],
+      };
+
+      group.count += 1;
+
+      if (group.examples.length < 3) {
+        group.examples.push(row.oldName);
+      }
+
+      reviewGroupMap.set(reason, group);
+    }
+  }
+
+  const reviewGroups: ProductNameCleanupReviewGroup[] = [
+    ...reviewGroupMap.entries(),
+  ]
+    .map(([reason, group]) => ({
+      reason,
+      count: group.count,
+      examples: group.examples,
+    }))
+    .sort(
+      (left, right) =>
+        right.count - left.count ||
+        left.reason.localeCompare(right.reason),
+    );
+
   return {
     supplierId: supplier.id,
     supplierName: supplier.name,
@@ -192,6 +235,7 @@ export async function previewProductNameCleanup(
       unchanged: rows.filter((row) => row.status === "unchanged")
         .length,
     },
+    reviewGroups,
   };
 }
 

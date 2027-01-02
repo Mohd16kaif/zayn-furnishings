@@ -295,6 +295,8 @@ function rawNameShowsChairCount(name: string, count: string): boolean {
 const ATTACHED_SHORT_FORM_PATTERN =
   /\b([A-Z]{1,3}\d{1,5})(QB|KB|TB|NS|DR|MR|CH|PC|LOVE)\b/g;
 const MARKER_PATTERN = /\(([^()]{1,30})\)/g;
+const LEADING_MARKER_PATTERN =
+  /^(?:\s*\(\s*\d+(?:\s*\/\s*\d+)?\s*\)\s*)+/;
 const DEFAULT_SUPPLIER_BRANDS = [
   "Global Furniture USA",
   "Global Furniture",
@@ -521,6 +523,10 @@ function nextNonSpace(value: string, index: number): string | undefined {
   }
 
   return undefined;
+}
+
+function stripLeadingNumericMarkers(value: string): string {
+  return value.replace(LEADING_MARKER_PATTERN, "");
 }
 
 function collectMarkerIssues(value: string): string[] {
@@ -754,8 +760,9 @@ function transformProductName(
   }
 
   const issues = new Set<string>();
-  let working = stripSupplierBrands(name, options.supplierName);
+  let working = stripLeadingNumericMarkers(name);
 
+  working = stripSupplierBrands(working, options.supplierName);
   working = stripSkuMentions(working, options.sku);
   working = separateAttachedShortForms(working);
 
@@ -963,14 +970,15 @@ function transformProductDescription(
   }
 
   const issues = new Set<string>();
+  const source = stripLeadingNumericMarkers(description);
 
   if (options.collectIssues) {
-    for (const issue of collectMarkerIssues(description)) {
+    for (const issue of collectMarkerIssues(source)) {
       issues.add(issue);
     }
   }
 
-  let text = description.replace(INCLUDES_LIST_PATTERN, "");
+  let text = source.replace(INCLUDES_LIST_PATTERN, "");
 
   text = separateAttachedShortForms(text);
   text = stripSkuMentions(text, options.sku);
@@ -1005,7 +1013,7 @@ function transformProductDescription(
     }
   }
 
-  if (options.collectIssues && description.trim() && !text) {
+  if (options.collectIssues && source.trim() && !text) {
     issues.add("No readable words remain after removing codes");
   }
 

@@ -358,6 +358,52 @@ describe("product text cleanup", () => {
     });
   });
 
+  it("removes leading numeric markers only and keeps other brackets", () => {
+    expect(cleanProductName("(2) Sofa")).toEqual({
+      value: "Sofa",
+      issues: [],
+    });
+    expect(cleanProductName("(3)D9002 QB")).toEqual({
+      value: "QUEEN BED",
+      issues: [],
+    });
+    expect(cleanProductName("(1/5) D9002 Sofa")).toEqual({
+      value: "Sofa",
+      issues: [],
+    });
+    expect(cleanProductName("(1/6)D9002 Sofa")).toEqual({
+      value: "Sofa",
+      issues: [],
+    });
+    expect(cleanProductName("(Set of 2) Sofa")).toEqual({
+      value: "(Set of 2) Sofa",
+      issues: [],
+    });
+    const middle = cleanProductName("Sofa (3)");
+    expect(middle.value).toBe("Sofa (3)");
+    expect(middle.issues).toContain('Unclear marker "(3)"');
+
+    expect(
+      cleanProductDescription("(1/6) The D9002 sofa brings warmth."),
+    ).toEqual({
+      value: "The sofa brings warmth.",
+      issues: [],
+    });
+    const middleDescription = cleanProductDescription(
+      "The sofa (1/6) brings warmth.",
+    );
+    expect(middleDescription.value).toBe(
+      "The sofa (1/6) brings warmth.",
+    );
+    expect(middleDescription.issues).toContain(
+      'Unclear marker "(1/6)"',
+    );
+    expect(formatProductDisplayName("(3) D9002 Sofa")).toBe("Sofa");
+    expect(
+      formatProductDescription("(2) The D9002 sofa brings warmth."),
+    ).toBe("The sofa brings warmth.");
+  });
+
   it("never guesses unknown codes or unclear markers", () => {
     const code = cleanProductName("D9002 Sofa BL (3)");
     expect(code.value).toBe("Sofa BL (3)");

@@ -8,6 +8,7 @@ import {
   type AdminProductNameCleanupApplyRow,
   type AdminProductNameCleanupBatch,
   type AdminProductNameCleanupPreview,
+  type AdminProductNameCleanupReviewGroup,
   type AdminProductNameCleanupRow,
   type AdminProductNameCleanupUndoResult,
   type AdminSupplier,
@@ -83,6 +84,20 @@ function shouldShowDescription(row: AdminProductNameCleanupRow): boolean {
     row.old_description !== row.new_description ||
     row.review_issues.some((issue) => issue.startsWith("Description"))
   );
+}
+
+function reviewSummaryText(
+  groups: AdminProductNameCleanupReviewGroup[],
+): string {
+  return [
+    "Needs review:",
+    ...groups.map(
+      (group) =>
+        `- ${group.reason} (${group.count}): ${group.examples
+          .map((name) => `"${name}"`)
+          .join(", ")}`,
+    ),
+  ].join("\n");
 }
 
 function CleanupRowCard({
@@ -219,6 +234,9 @@ export function ProductNameCleanupDialog({
   const [result, setResult] =
     useState<AdminProductNameCleanupApplied | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
+  const [copyStatus, setCopyStatus] = useState<"" | "copied" | "error">(
+    "",
+  );
   const [error, setError] = useState("");
   const [history, setHistory] = useState<AdminProductNameCleanupBatch[]>(
     [],
@@ -268,8 +286,24 @@ export function ProductNameCleanupDialog({
     setEdits({});
     setResult(null);
     setStatusMessage("");
+    setCopyStatus("");
     setError("");
     setConfirmApplyOpen(false);
+  }
+
+  async function copyReviewSummary() {
+    if (!preview || preview.review_groups.length === 0) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(
+        reviewSummaryText(preview.review_groups),
+      );
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("error");
+    }
   }
 
   async function runPreview() {
@@ -285,6 +319,7 @@ export function ProductNameCleanupDialog({
     setError("");
     setResult(null);
     setStatusMessage("");
+    setCopyStatus("");
 
     try {
       const data = await adminFetch<AdminProductNameCleanupPreview>(
@@ -581,6 +616,46 @@ export function ProductNameCleanupDialog({
                   not selected by default; edit the row and tick Include when
                   it is ready.
                 </p>
+                {preview.review_groups.length > 0 ? (
+                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">
+                        Grouped by reason
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void copyReviewSummary()}
+                        className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100"
+                      >
+                        {copyStatus === "copied"
+                          ? "Copied"
+                          : "Copy summary"}
+                      </button>
+                    </div>
+                    {copyStatus === "error" ? (
+                      <p role="alert" className="mt-1 text-xs text-red-700">
+                        Could not copy the summary. Select and copy the text
+                        below.
+                      </p>
+                    ) : null}
+                    <ul className="mt-2 space-y-2 text-xs leading-5 text-amber-900">
+                      {preview.review_groups.map((group) => (
+                        <li
+                          key={group.reason}
+                          className="break-words"
+                        >
+                          <span className="font-medium">
+                            {group.reason}
+                          </span>{" "}
+                          ({group.count})
+                          {group.examples.length > 0
+                            ? ` - ${group.examples.join("; ")}`
+                            : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
                 <div className="mt-3 space-y-3">
                   {reviewRows.map((row) => (
                     <CleanupRowCard

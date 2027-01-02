@@ -381,6 +381,95 @@ describeWithDatabase("product name cleanup", () => {
     expect(undoneBatch.undoneAt).not.toBeNull();
   });
 
+  it("groups needs review by reason and allows identical cleaned names", async () => {
+    const supplier = await createSupplier("Cleanup Group Supplier");
+    const token = uniqueLabel();
+    const first = await createProduct({
+      supplierId: supplier.id,
+      sku: `CLEAN-${token}-A`,
+      name: "(2) D9002 Grey QB",
+    });
+    const second = await createProduct({
+      supplierId: supplier.id,
+      sku: `CLEAN-${token}-B`,
+      name: "(3)D9002 Grey QB",
+    });
+    const reviewProducts = [];
+
+    for (const [index, base] of ["Chair", "Lamp", "Sofa", "Table"].entries()) {
+      reviewProducts.push(
+        await createProduct({
+          supplierId: supplier.id,
+          sku: `CLEAN-${token}-REV-${index}`,
+          name: `D9002 ${base} XYZ`,
+        }),
+      );
+    }
+
+    const preview = await previewProductNameCleanup(database, {
+      supplierId: supplier.id,
+    });
+
+    expect(preview.counts).toEqual({
+      total: 6,
+      changed: 2,
+      needsReview: 4,
+      unchanged: 0,
+    });
+    expect(
+      preview.rows.find((row) => row.productId === first.id),
+    ).toMatchObject({
+      status: "change",
+      newName: "Grey Queen Bed",
+      reviewIssues: [],
+    });
+    expect(
+      preview.rows.find((row) => row.productId === second.id),
+    ).toMatchObject({
+      status: "change",
+      newName: "Grey Queen Bed",
+      reviewIssues: [],
+    });
+    expect(preview.reviewGroups).toEqual([
+      {
+        reason: 'Name: Unknown code "XYZ"',
+        count: 4,
+        examples: [
+          "D9002 Chair XYZ",
+          "D9002 Lamp XYZ",
+          "D9002 Sofa XYZ",
+        ],
+      },
+    ]);
+
+    const applied = await applyProductNameCleanup(database, {
+      adminId,
+      supplierId: supplier.id,
+      rows: [
+        { productId: first.id, name: "Grey Queen Bed" },
+        { productId: second.id, name: "Grey Queen Bed" },
+      ],
+    });
+
+    expect(applied.updatedCount).toBe(2);
+
+    const updated = await database
+      .select()
+      .from(products)
+      .where(
+        inArray(products.id, [
+          first.id,
+          second.id,
+          ...reviewProducts.map((product) => product.id),
+        ]),
+      );
+    const byId = new Map(updated.map((row) => [row.id, row]));
+
+    expect(byId.get(first.id)?.name).toBe("Grey Queen Bed");
+    expect(byId.get(second.id)?.name).toBe("Grey Queen Bed");
+    expect(byId.get(reviewProducts[0].id)?.name).toBe("D9002 Chair XYZ");
+  });
+
   it("skips undo for products changed after cleanup", async () => {
     const supplier = await createSupplier("Cleanup Skip Supplier");
     const product = await createProduct({

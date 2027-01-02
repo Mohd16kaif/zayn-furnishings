@@ -983,6 +983,12 @@ export type AdminProductNameCleanupRow = {
   review_issues: string[];
 };
 
+export type AdminProductNameCleanupReviewGroup = {
+  reason: string;
+  count: number;
+  examples: string[];
+};
+
 export type AdminProductNameCleanupPreview = {
   supplier_id: string;
   supplier_name: string;
@@ -993,6 +999,7 @@ export type AdminProductNameCleanupPreview = {
     needs_review: number;
     unchanged: number;
   };
+  review_groups: AdminProductNameCleanupReviewGroup[];
 };
 
 export type AdminProductNameCleanupApplyRow = {
