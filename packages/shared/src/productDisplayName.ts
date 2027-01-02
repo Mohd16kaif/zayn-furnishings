@@ -47,6 +47,8 @@ const TOKEN_EXPANSIONS: Readonly<Record<string, string>> = {
   TB: "Twin Bed",
   CT: "Coffee Table",
   ET: "End Table",
+  PC: "Piece",
+  LOVE: "Loveseat",
 };
 
 const TOKEN_KEYS = Object.keys(TOKEN_EXPANSIONS).sort(
@@ -216,7 +218,7 @@ function cleanStrippedName(value: string): string {
   return value
     .replace(NAME_CODE_PATTERN, "")
     .replace(/^[\s/+-]+/, "")
-    .replace(/(\s)[-+]+(?=\S)/g, "$1")
+    .replace(/(\s)[-]+(?=\S)/g, "$1")
     .replace(/[-+/\s]+$/g, "")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
@@ -290,26 +292,379 @@ function rawNameShowsChairCount(name: string, count: string): boolean {
   return chairWord.test(name) || chairCode.test(name);
 }
 
-export function formatProductDisplayName(
-  name: string,
-  category?: string | null,
+const ATTACHED_SHORT_FORM_PATTERN =
+  /\b([A-Z]{1,3}\d{1,5})(QB|KB|TB|NS|DR|MR|CH|PC|LOVE)\b/g;
+const MARKER_PATTERN = /\(([^()]{1,30})\)/g;
+const DEFAULT_SUPPLIER_BRANDS = [
+  "Global Furniture USA",
+  "Global Furniture",
+  "Homelegance",
+  "Furniture of America",
+];
+const ALLOWED_SHORT_TOKENS = new Set([
+  "A",
+  "AN",
+  "AND",
+  "AS",
+  "AT",
+  "BY",
+  "FOR",
+  "IN",
+  "IS",
+  "IT",
+  "NO",
+  "NOT",
+  "OF",
+  "ON",
+  "OR",
+  "TO",
+  "UP",
+  "WE",
+  "W",
+  "O",
+  "SET",
+  "KIT",
+  "NEW",
+  "OLD",
+  "ALL",
+  "ANY",
+  "ONE",
+  "TWO",
+  "SIX",
+  "TEN",
+  "TOP",
+  "LOW",
+  "MID",
+  "BIG",
+  "BAR",
+  "BED",
+  "END",
+  "ARM",
+  "TAN",
+  "RED",
+  "OAK",
+  "ASH",
+  "PU",
+  "TV",
+  "USB",
+  "LED",
+  "UV",
+  "XL",
+  "MDF",
+  "USA",
+  "INC",
+  "LLC",
+  "CAN",
+  "HAS",
+  "OFF",
+  "OUT",
+  "YES",
+  "DRY",
+  "WET",
+  "SIT",
+  "MAX",
+  "MIN",
+  "PRO",
+  "SER",
+]);
+
+const RECOGNIZED_SHORT_TOKENS = new Set([
+  ...Object.keys(TOKEN_EXPANSIONS),
+  "TB",
+  "PC",
+  "LOVE",
+  "S",
+  "A",
+  "B",
+]);
+
+const DESCRIPTION_SHORT_CODES: Readonly<Record<string, string>> = {
+  QB: "Queen Bed",
+  KB: "King Bed",
+  NS: "Nightstand",
+  DR: "Dresser",
+  MR: "Mirror",
+  CH: "Chest",
+};
+
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function supplierBrandNames(supplierName?: string | null): string[] {
+  const names = new Set(DEFAULT_SUPPLIER_BRANDS);
+  const extra = supplierName?.replace(/\s+/g, " ").trim();
+
+  if (extra) {
+    names.add(extra);
+
+    if (/^global furniture$/i.test(extra)) {
+      names.add("Global Furniture USA");
+    }
+  }
+
+  return [...names]
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .sort((left, right) => right.length - left.length);
+}
+
+function stripSupplierBrands(
+  value: string,
+  supplierName?: string | null,
 ): string {
-  if (!name) {
-    return "";
+  let text = value;
+
+  for (const name of supplierBrandNames(supplierName)) {
+    const escaped = escapeRegExpLiteral(name);
+    const withPreposition = new RegExp(
+      `\\s+(?:by|from)\\s+${escaped}(?:\\s+USA)?(?![A-Za-z0-9])`,
+      "gi",
+    );
+    const standalone = new RegExp(
+      `(?<![A-Za-z0-9])${escaped}(?:\\s+USA)?(?![A-Za-z0-9])`,
+      "gi",
+    );
+
+    text = text.replace(withPreposition, "").replace(standalone, " ");
   }
 
-  const stripped = cleanStrippedName(name);
+  return text;
+}
 
-  if (!stripped) {
-    return categoryDisplayLabel(category) ?? "Product";
+function stripSkuMentions(value: string, sku?: string | null): string {
+  const trimmed = sku?.trim();
+
+  if (!trimmed) {
+    return value;
   }
 
-  const titleCase = /[a-z]/.test(stripped);
+  const pattern = new RegExp(
+    `(?<![A-Za-z0-9])${escapeRegExpLiteral(trimmed)}(?![A-Za-z0-9])`,
+    "gi",
+  );
+
+  return value.replace(pattern, " ");
+}
+
+function separateAttachedShortForms(value: string): string {
+  return value.replace(
+    ATTACHED_SHORT_FORM_PATTERN,
+    (_match, _model: string, suffix: string) => ` ${suffix} `,
+  );
+}
+
+function hasTableSetContext(value: string): boolean {
+  return (
+    /(?<![a-z])tb\s*\+\s*\d+\s*[sa](?![a-z0-9])/i.test(value) ||
+    /(?<![a-z])tb\s*\+\s*(?:\d+\s*)?[sab](?![a-z0-9])/i.test(value) ||
+    /\bdinette\b/i.test(value) ||
+    /\bdining(?:\s+room)?\s+(?:[\w-]+\s+){0,2}sets?\b/i.test(value) ||
+    /\bcounter[\s_-]*height[\s_-]+sets?\b/i.test(value) ||
+    /\b(?:dining|kitchen|pub|bar)\s+table\s+sets?\b/i.test(value) ||
+    /\btable\s+sets?\b/i.test(value)
+  );
+}
+
+function hasBedroomSetContext(value: string): boolean {
+  return (
+    /\b(?:nightstands?|night stands?|dressers?|mirrors?|chests?|bedroom|bed\s*frames?|bed\s*group|headboards?|bunk\s*beds?)\b/i.test(
+      value,
+    ) ||
+    /(?<![A-Za-z])(?:NS|DR|MR|CH|QB|KB|FB)(?![A-Za-z])/.test(value)
+  );
+}
+
+function resolveTbExpansion(value: string): string | null {
+  const table = hasTableSetContext(value);
+  const bedroom = hasBedroomSetContext(value);
+
+  if (table && bedroom) {
+    return /(?<![a-z])tb\s*\+\s*\d+\s*[sa](?![a-z0-9])/i.test(value)
+      ? "Table"
+      : null;
+  }
+
+  if (table) {
+    return "Table";
+  }
+
+  if (bedroom) {
+    return "Twin Bed";
+  }
+
+  return null;
+}
+
+function isCodeSeparator(value: string | undefined): boolean {
+  return (
+    value !== undefined &&
+    ["+", "/", "&", ",", "|", ";"].includes(value)
+  );
+}
+
+function previousNonSpace(value: string, index: number): string | undefined {
+  for (let cursor = index; cursor >= 0; cursor -= 1) {
+    if (!/\s/.test(value[cursor] ?? "")) {
+      return value[cursor];
+    }
+  }
+
+  return undefined;
+}
+
+function nextNonSpace(value: string, index: number): string | undefined {
+  for (let cursor = index; cursor < value.length; cursor += 1) {
+    if (!/\s/.test(value[cursor] ?? "")) {
+      return value[cursor];
+    }
+  }
+
+  return undefined;
+}
+
+function collectMarkerIssues(value: string): string[] {
+  const issues = new Set<string>();
+
+  for (const match of value.matchAll(MARKER_PATTERN)) {
+    const content = (match[1] ?? "").trim();
+
+    if (
+      /^\d+(?:\s*\/\s*\d+)?$/.test(content) ||
+      /^[A-Z0-9]{1,2}(?:\s*\/\s*\d+)?$/.test(content)
+    ) {
+      issues.add(`Unclear marker "(${content})"`);
+    }
+  }
+
+  return [...issues];
+}
+
+function collectUnknownCodeIssues(
+  value: string,
+  options: { flagSingleLetters: boolean },
+): string[] {
+  const masked = value.replace(MARKER_PATTERN, " ");
+  const issues = new Set<string>();
+
+  for (const token of masked.match(/[A-Za-z0-9]+/g) ?? []) {
+    if (!/[A-Za-z]/.test(token)) {
+      continue;
+    }
+
+    if (token !== token.toUpperCase()) {
+      continue;
+    }
+
+    if (!options.flagSingleLetters && token.length === 1) {
+      continue;
+    }
+
+    if (token.length > 3) {
+      continue;
+    }
+
+    if (/^\d+[A-Z]$/.test(token)) {
+      continue;
+    }
+
+    if (RECOGNIZED_SHORT_TOKENS.has(token)) {
+      continue;
+    }
+
+    if (ALLOWED_SHORT_TOKENS.has(token)) {
+      continue;
+    }
+
+    issues.add(`Unknown code "${token}"`);
+  }
+
+  return [...issues];
+}
+
+function pieceLetterPhrase(letter: string): string {
+  if (letter === "S") {
+    return "Side Chair";
+  }
+
+  if (letter === "A") {
+    return "Arm Chair";
+  }
+
+  return "Bench";
+}
+
+function pluralPiecePhrase(phrase: string, count?: string): string {
+  if (count === "1") {
+    return phrase;
+  }
+
+  if (phrase === "Bench") {
+    return "Benches";
+  }
+
+  return `${phrase}s`;
+}
+
+function formatCountedPiece(
+  count: string,
+  letter: string,
+  titleCase: boolean,
+): string {
+  const phrase = pluralPiecePhrase(pieceLetterPhrase(letter), count);
+
+  return `${count} ${titleCase ? phrase : phrase.toUpperCase()}`;
+}
+
+function styleExpansion(expansion: string, titleCase: boolean): string {
+  return titleCase ? expansion : expansion.toUpperCase();
+}
+
+function nameScanResult(
+  value: string,
+  options: {
+    collectIssues: boolean;
+    strictContext: boolean;
+    contextText: string;
+  },
+): { output: string; issues: string[] } {
+  const issues = new Set<string>();
+  const titleCase = /[a-z]/.test(value);
+  const tableContext = hasTableSetContext(options.contextText);
+  const bedroomContext = hasBedroomSetContext(options.contextText);
+  const allCaps = !titleCase;
   let output = "";
   let index = 0;
 
-  while (index < stripped.length) {
-    const piece = matchPieceCount(stripped, index);
+  while (index < value.length) {
+    if (isBoundary(value[index - 1])) {
+      const loveSeat = /^Love[\s-]+Seat(s?)(?![A-Za-z0-9])/i.exec(
+        value.slice(index),
+      );
+
+      if (loveSeat) {
+        const plural = loveSeat[1].length > 0;
+        const expansion = plural ? "Loveseats" : "Loveseat";
+
+        output += styleExpansion(expansion, titleCase);
+        index += loveSeat[0].length;
+        continue;
+      }
+
+      if (/\d/.test(value[index] ?? "")) {
+        const counted = /^(\d+)\s*([SAB])(?![A-Za-z0-9])/.exec(
+          value.slice(index),
+        );
+
+        if (counted) {
+          output += formatCountedPiece(counted[1], counted[2], titleCase);
+          index += counted[0].length;
+          continue;
+        }
+      }
+    }
+
+    const piece = matchPieceCount(value, index);
 
     if (piece) {
       output += `${piece.count}-${titleCase ? "Piece" : "PIECE"}`;
@@ -317,16 +672,58 @@ export function formatProductDisplayName(
       continue;
     }
 
-    const token = matchToken(stripped, index);
+    const char = value[index];
+
+    if (
+      (char === "S" || char === "A" || char === "B") &&
+      isBoundary(value[index - 1]) &&
+      isBoundary(value[index + 1])
+    ) {
+      const before = previousNonSpace(value, index - 1);
+      const after = nextNonSpace(value, index + 1);
+      const separatorContext =
+        isCodeSeparator(before) || isCodeSeparator(after);
+
+      if (tableContext || allCaps || separatorContext) {
+        const phrase = pieceLetterPhrase(char);
+
+        output += titleCase ? phrase : phrase.toUpperCase();
+        index += 1;
+        continue;
+      }
+
+      if (options.collectIssues && options.strictContext) {
+        issues.add(`Unclear code "${char}"`);
+      }
+    }
+
+    const token = matchToken(value, index);
 
     if (token) {
-      const expansion = TOKEN_EXPANSIONS[token.token];
-      output += titleCase ? expansion : expansion.toUpperCase();
+      let expansion = TOKEN_EXPANSIONS[token.token];
+
+      if (token.token === "TB") {
+        const resolved = resolveTbExpansion(options.contextText);
+
+        if (resolved) {
+          expansion = resolved;
+        } else if (options.strictContext) {
+          if (options.collectIssues) {
+            issues.add('Unclear code "TB"');
+          }
+
+          output += value.slice(index, token.end);
+          index = token.end;
+          continue;
+        }
+      }
+
+      output += styleExpansion(expansion, titleCase);
 
       if (
         (token.token === "W/" || token.token === "W/O") &&
-        stripped[token.end] !== undefined &&
-        !/\s/.test(stripped[token.end])
+        value[token.end] !== undefined &&
+        !/\s/.test(value[token.end])
       ) {
         output += " ";
       }
@@ -335,18 +732,92 @@ export function formatProductDisplayName(
       continue;
     }
 
-    output += stripped[index];
+    output += char;
     index += 1;
   }
 
-  const formatted = output
+  return { output, issues: [...issues] };
+}
+
+function transformProductName(
+  name: string,
+  options: {
+    category?: string | null;
+    supplierName?: string | null;
+    sku?: string | null;
+    collectIssues: boolean;
+    strictContext: boolean;
+  },
+): { value: string; issues: string[]; fallbackUsed: boolean } {
+  if (!name) {
+    return { value: "", issues: [], fallbackUsed: false };
+  }
+
+  const issues = new Set<string>();
+  let working = stripSupplierBrands(name, options.supplierName);
+
+  working = stripSkuMentions(working, options.sku);
+  working = separateAttachedShortForms(working);
+
+  if (options.collectIssues) {
+    for (const issue of collectMarkerIssues(working)) {
+      issues.add(issue);
+    }
+  }
+
+  const stripped = cleanStrippedName(working);
+
+  if (options.collectIssues && stripped) {
+    for (const issue of collectUnknownCodeIssues(stripped, {
+      flagSingleLetters: true,
+    })) {
+      issues.add(issue);
+    }
+  }
+
+  if (!stripped) {
+    const categoryLabel = categoryDisplayLabel(options.category);
+
+    if (options.collectIssues) {
+      issues.add("No readable words remain after removing codes");
+    }
+
+    return {
+      value: categoryLabel ?? "Product",
+      issues: [...issues],
+      fallbackUsed: true,
+    };
+  }
+
+  const scanned = nameScanResult(stripped, {
+    collectIssues: options.collectIssues,
+    strictContext: options.strictContext,
+    contextText: working,
+  });
+
+  for (const issue of scanned.issues) {
+    issues.add(issue);
+  }
+
+  const formatted = scanned.output
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\s*\+\s*/g, " + ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/^[\s/+\-]+/, "")
+    .replace(/[\s/+]+$/, "")
     .trim();
-  const categoryLabel = categoryDisplayLabel(category);
+  const categoryLabel = categoryDisplayLabel(options.category);
 
   if (!hasMeaningfulNameText(formatted)) {
-    return categoryLabel ?? "Product";
+    if (options.collectIssues) {
+      issues.add("No readable words remain after removing codes");
+    }
+
+    return {
+      value: categoryLabel ?? "Product",
+      issues: [...issues],
+      fallbackUsed: true,
+    };
   }
 
   if (categoryLabel && isColorOrNumberColorName(formatted)) {
@@ -355,22 +826,154 @@ export function formatProductDisplayName(
     if (leadingCount && rawNameShowsChairCount(name, leadingCount[1])) {
       const count = leadingCount[1];
       const chairLabel = count === "1" ? "Chair" : "Chairs";
-      return `${leadingCount[2]} ${categoryLabel} With ${count} ${chairLabel}`;
+
+      return {
+        value: `${leadingCount[2]} ${categoryLabel} With ${count} ${chairLabel}`,
+        issues: [...issues],
+        fallbackUsed: false,
+      };
     }
 
-    return `${formatted} ${categoryLabel}`;
+    return {
+      value: `${formatted} ${categoryLabel}`,
+      issues: [...issues],
+      fallbackUsed: false,
+    };
   }
 
-  return formatted;
+  return { value: formatted, issues: [...issues], fallbackUsed: false };
 }
 
-export function formatProductDescription(description: string): string {
+function decodeDescriptionShortForms(
+  value: string,
+  issues: Set<string>,
+  collectIssues: boolean,
+): string {
+  const titleCase = /[a-z]/.test(value);
+  let text = value;
+  const tbExpansion = resolveTbExpansion(value);
+
+  text = text.replace(
+    /(?<![A-Za-z0-9])TB(?![A-Za-z0-9])/gi,
+    (match) => {
+      if (tbExpansion) {
+        return styleExpansion(tbExpansion, titleCase);
+      }
+
+      if (collectIssues) {
+        issues.add('Unclear code "TB"');
+      }
+
+      return match;
+    },
+  );
+
+  text = text.replace(
+    /(?<![A-Za-z0-9])(\d+)\s*[-]?\s*(PC|PCS)(?![A-Za-z0-9])/gi,
+    (_match, count: string, unit: string) =>
+      `${count}-${
+        unit.toLowerCase() === "pcs"
+          ? titleCase
+            ? "pieces"
+            : "PIECES"
+          : titleCase
+            ? "piece"
+            : "PIECE"
+      }`,
+  );
+
+  text = text.replace(
+    /(?<![A-Za-z0-9])(PC|PCS)(?![A-Za-z0-9])/g,
+    (match) =>
+      styleExpansion(match === "PCS" ? "Pieces" : "Piece", titleCase),
+  );
+
+  text = text.replace(
+    /(?<![A-Za-z])(Love|LOVE)[\s-]+(Seat|SEAT|seat)(s?)(?![A-Za-z0-9])/g,
+    (_match, _love: string, _seat: string, plural: string) =>
+      styleExpansion(plural ? "Loveseats" : "Loveseat", titleCase),
+  );
+
+  text = text.replace(
+    /(?<![A-Za-z0-9])(Love|LOVE)(?![A-Za-z0-9])/g,
+    () => styleExpansion("Loveseat", titleCase),
+  );
+
+  text = text.replace(
+    /(?<![A-Za-z0-9])(qb|kb|ns|dr|mr|ch)(?![A-Za-z0-9])/gi,
+    (match, token: string, offset: number, full: string) => {
+      const normalized = token.toUpperCase();
+      const expansion = DESCRIPTION_SHORT_CODES[normalized];
+
+      if (!expansion) {
+        return match;
+      }
+
+      if (
+        token.toLowerCase() === "dr" &&
+        match !== "DR" &&
+        full[offset + match.length] === "."
+      ) {
+        return match;
+      }
+
+      return styleExpansion(expansion, titleCase);
+    },
+  );
+
+  text = text.replace(
+    /(?<![A-Za-z0-9])(\d+)\s*([SAB])(?![A-Za-z0-9])/g,
+    (_match, count: string, letter: string) =>
+      `${count} ${
+        titleCase
+          ? pluralPiecePhrase(pieceLetterPhrase(letter), count)
+          : pluralPiecePhrase(pieceLetterPhrase(letter), count).toUpperCase()
+      }`,
+  );
+
+  text = text.replace(
+    /(?<![A-Za-z0-9])([SAB])(?![A-Za-z0-9])/g,
+    (match, letter: string, offset: number, full: string) => {
+      const before = previousNonSpace(full, offset - 1);
+      const after = nextNonSpace(full, offset + match.length);
+
+      if (isCodeSeparator(before) || isCodeSeparator(after)) {
+        const phrase = pieceLetterPhrase(letter);
+
+        return titleCase ? phrase : phrase.toUpperCase();
+      }
+
+      return match;
+    },
+  );
+
+  return text;
+}
+
+function transformProductDescription(
+  description: string,
+  options: {
+    supplierName?: string | null;
+    sku?: string | null;
+    collectIssues: boolean;
+  },
+): { value: string; issues: string[] } {
   if (!description) {
-    return "";
+    return { value: "", issues: [] };
+  }
+
+  const issues = new Set<string>();
+
+  if (options.collectIssues) {
+    for (const issue of collectMarkerIssues(description)) {
+      issues.add(issue);
+    }
   }
 
   let text = description.replace(INCLUDES_LIST_PATTERN, "");
 
+  text = separateAttachedShortForms(text);
+  text = stripSkuMentions(text, options.sku);
   text = text
     .replace(ARTICLE_CODE_PREPOSITION_PATTERN, (_match, article: string) =>
       article === "The" ? "The piece" : "the piece",
@@ -383,12 +986,266 @@ export function formatProductDescription(description: string): string {
     );
 
   text = text.replace(TEXT_CODE_PATTERN, "");
-
-  return text
+  text = stripSupplierBrands(text, options.supplierName);
+  text = decodeDescriptionShortForms(text, issues, options.collectIssues);
+  text = text
     .replace(/\bD\s+(?=Dining\b)/g, "")
+    .replace(/\s*\+\s*/g, " + ")
     .replace(/\s+\/\s+/g, " ")
     .replace(/\s+([,.;:!?])/g, "$1")
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim();
+
+  if (options.collectIssues && text) {
+    for (const issue of collectUnknownCodeIssues(text, {
+      flagSingleLetters: false,
+    })) {
+      issues.add(issue);
+    }
+  }
+
+  if (options.collectIssues && description.trim() && !text) {
+    issues.add("No readable words remain after removing codes");
+  }
+
+  return { value: text, issues: [...issues] };
+}
+
+export type CleanedProductText = {
+  value: string;
+  issues: string[];
+};
+
+export type ProductTextCleanupField =
+  | "name"
+  | "description"
+  | "seo_title"
+  | "seo_description"
+  | "key_features";
+
+export type ProductTextCleanupDetailed = {
+  name: CleanedProductText;
+  description: CleanedProductText | null;
+  seoTitle: CleanedProductText | null;
+  seoDescription: CleanedProductText | null;
+  keyFeatures: CleanedProductText[] | null;
+  reviewReasons: string[];
+  changedFields: ProductTextCleanupField[];
+};
+
+export type CleanProductTextInput = {
+  name: string;
+  description?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  keyFeatures?: string[] | null;
+  sku?: string | null;
+  category?: string | null;
+  supplierName?: string | null;
+};
+
+export function cleanProductName(
+  name: string,
+  options: {
+    sku?: string | null;
+    category?: string | null;
+    supplierName?: string | null;
+  } = {},
+): CleanedProductText {
+  const result = transformProductName(name, {
+    ...options,
+    collectIssues: true,
+    strictContext: true,
+  });
+
+  return { value: result.value, issues: result.issues };
+}
+
+export function cleanProductDescription(
+  description: string,
+  options: {
+    sku?: string | null;
+    supplierName?: string | null;
+  } = {},
+): CleanedProductText {
+  return transformProductDescription(description, {
+    ...options,
+    collectIssues: true,
+  });
+}
+
+function nullableCleanedText(
+  input: string | null | undefined,
+  cleaned: CleanedProductText,
+): string | null {
+  if (input === null || input === undefined) {
+    return null;
+  }
+
+  return cleaned.value ? cleaned.value : null;
+}
+
+export function cleanProductText(
+  input: CleanProductTextInput,
+): ProductTextCleanupDetailed {
+  const nameResult = transformProductName(input.name, {
+    sku: input.sku,
+    category: input.category,
+    supplierName: input.supplierName,
+    collectIssues: true,
+    strictContext: true,
+  });
+  const name: CleanedProductText = {
+    value: nameResult.value,
+    issues: nameResult.issues,
+  };
+  const description =
+    input.description === null || input.description === undefined
+      ? null
+      : transformProductDescription(input.description, {
+          sku: input.sku,
+          supplierName: input.supplierName,
+          collectIssues: true,
+        });
+  const seoTitle =
+    input.seoTitle === null || input.seoTitle === undefined
+      ? null
+      : (() => {
+          const result = transformProductName(input.seoTitle, {
+            sku: input.sku,
+            category: null,
+            supplierName: input.supplierName,
+            collectIssues: true,
+            strictContext: true,
+          });
+
+          if (result.fallbackUsed) {
+            return { value: "", issues: result.issues };
+          }
+
+          return { value: result.value, issues: result.issues };
+        })();
+  const seoDescription =
+    input.seoDescription === null || input.seoDescription === undefined
+      ? null
+      : transformProductDescription(input.seoDescription, {
+          sku: input.sku,
+          supplierName: input.supplierName,
+          collectIssues: true,
+        });
+  const keyFeatures =
+    input.keyFeatures === null || input.keyFeatures === undefined
+      ? null
+      : input.keyFeatures.map((feature) => {
+          const result = transformProductDescription(feature, {
+            sku: input.sku,
+            supplierName: input.supplierName,
+            collectIssues: true,
+          });
+
+          if (feature.trim() && !result.value) {
+            return { value: feature, issues: result.issues };
+          }
+
+          return result;
+        });
+  const reviewReasons: string[] = [];
+
+  const addIssues = (label: string, issues: string[]) => {
+    for (const issue of issues) {
+      reviewReasons.push(`${label}: ${issue}`);
+    }
+  };
+
+  addIssues("Name", name.issues);
+
+  if (description) {
+    addIssues("Description", description.issues);
+  }
+
+  if (seoTitle) {
+    addIssues("SEO title", seoTitle.issues);
+  }
+
+  if (seoDescription) {
+    addIssues("SEO description", seoDescription.issues);
+  }
+
+  if (keyFeatures) {
+    keyFeatures.forEach((feature, index) => {
+      addIssues(`Key feature ${index + 1}`, feature.issues);
+    });
+  }
+
+  const changedFields: ProductTextCleanupField[] = [];
+  const oldDescription = input.description ?? null;
+  const oldSeoTitle = input.seoTitle ?? null;
+  const oldSeoDescription = input.seoDescription ?? null;
+  const oldKeyFeatures = input.keyFeatures ?? null;
+  const newDescription = description
+    ? nullableCleanedText(input.description, description)
+    : null;
+  const newSeoTitle = seoTitle
+    ? nullableCleanedText(input.seoTitle, seoTitle)
+    : null;
+  const newSeoDescription = seoDescription
+    ? nullableCleanedText(input.seoDescription, seoDescription)
+    : null;
+  const newKeyFeatures = keyFeatures
+    ? keyFeatures.map((feature) => feature.value)
+    : null;
+
+  if (name.value !== input.name) {
+    changedFields.push("name");
+  }
+
+  if (oldDescription !== newDescription) {
+    changedFields.push("description");
+  }
+
+  if (oldSeoTitle !== newSeoTitle) {
+    changedFields.push("seo_title");
+  }
+
+  if (oldSeoDescription !== newSeoDescription) {
+    changedFields.push("seo_description");
+  }
+
+  if (
+    JSON.stringify(oldKeyFeatures) !== JSON.stringify(newKeyFeatures)
+  ) {
+    changedFields.push("key_features");
+  }
+
+  return {
+    name,
+    description,
+    seoTitle,
+    seoDescription,
+    keyFeatures,
+    reviewReasons,
+    changedFields,
+  };
+}
+
+export function formatProductDisplayName(
+  name: string,
+  category?: string | null,
+): string {
+  return transformProductName(name, {
+    category,
+    collectIssues: false,
+    strictContext: false,
+  }).value;
+}
+
+export function formatProductDescription(
+  description: string,
+  supplierName?: string | null,
+): string {
+  return transformProductDescription(description, {
+    supplierName,
+    collectIssues: false,
+  }).value;
 }

@@ -23,6 +23,7 @@ import { adminProductBulkCategoryRouter } from "./routes/adminProductBulkCategor
 import { adminProductBulkPhotosRouter } from "./routes/adminProductBulkPhotos";
 import { adminProductFilterActionsRouter } from "./routes/adminProductFilterActions";
 import { adminProductImportRouter } from "./routes/adminProductImport";
+import { adminProductNameCleanupRouter } from "./routes/adminProductNameCleanup";
 import { adminProductsRouter } from "./routes/adminProducts";
 import { adminSettingsRouter } from "./routes/adminSettings";
 import { adminSupplierCategoryFetchRouter } from "./routes/adminSupplierCategoryFetch";
@@ -88,6 +89,7 @@ app.use("/admin", adminDashboardRouter);
 app.use("/admin", adminSuppliersRouter);
 app.use("/admin", adminProductImportRouter);
 app.use("/admin", adminFlexibleImportRouter);
+app.use("/admin", adminProductNameCleanupRouter);
 app.use("/admin", adminSupplierPhotoFetchRouter);
 app.use("/admin", adminSupplierCategoryFetchRouter);
 app.use("/admin", adminPhotosRouter);

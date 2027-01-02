@@ -1159,7 +1159,12 @@ publicRouter.get(
           ? { name: row.categoryName, slug: row.categorySlug }
           : null,
         breadcrumb,
-        seo_title: row.product.seoTitle,
+        seo_title: row.product.seoTitle
+          ? formatProductDisplayName(
+              row.product.seoTitle,
+              row.categoryName,
+            )
+          : row.product.seoTitle,
         seo_description: row.product.seoDescription
           ? formatProductDescription(row.product.seoDescription)
           : row.product.seoDescription,

@@ -49,6 +49,7 @@ import { SupplierDeleteDialog } from "./supplier-delete-dialog";
 import { BulkCategoryDialog } from "./bulk-category-dialog";
 import { DeleteDraftsDialog } from "./delete-drafts-dialog";
 import { SupplierCategoryFetchDialog } from "./supplier-category-fetch-dialog";
+import { ProductNameCleanupDialog } from "./product-name-cleanup-dialog";
 
 const inputClass =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10";
@@ -129,6 +130,7 @@ export function ProductsClient() {
   const [publishBusy, setPublishBusy] = useState(false);
   const [deleteDraftsOpen, setDeleteDraftsOpen] = useState(false);
   const [categoryFetchOpen, setCategoryFetchOpen] = useState(false);
+  const [nameCleanupOpen, setNameCleanupOpen] = useState(false);
   const inFlight = useInFlightGuard();
   const { toasts, showToast, dismissToast } = useAdminToast();
 
@@ -765,6 +767,13 @@ export function ProductsClient() {
                 className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
               >
                 Fill categories from supplier
+              </button>
+              <button
+                type="button"
+                onClick={() => setNameCleanupOpen(true)}
+                className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
+              >
+                Clean product names
               </button>
               <button
                 type="button"
@@ -1476,6 +1485,15 @@ export function ProductsClient() {
           open
           suppliers={suppliers}
           onClose={() => setPublishPanelOpen(false)}
+          onChanged={refreshAll}
+        />
+      ) : null}
+
+      {nameCleanupOpen ? (
+        <ProductNameCleanupDialog
+          open
+          suppliers={suppliers}
+          onClose={() => setNameCleanupOpen(false)}
           onChanged={refreshAll}
         />
       ) : null}

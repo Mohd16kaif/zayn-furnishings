@@ -4,6 +4,7 @@ import {
   PRODUCT_IMPORT_COLUMNS,
   PRODUCT_IMPORT_MAX_BYTES,
   PRODUCT_IMPORT_MAX_ROWS,
+  cleanProductText,
   truncateWordwise,
 } from "@zayn/shared";
 import {
@@ -903,7 +904,7 @@ export async function applyProductImport(
   }
 
   return database.transaction(async (tx) => {
-    await requireSupplier(tx, options.supplierId);
+    const supplier = await requireSupplier(tx, options.supplierId);
     const preview = await previewProductImport(tx, options.buffer, {
       allowHttpImageUrls: options.allowHttpImageUrls,
       maxBytes: options.maxBytes,
@@ -949,18 +950,43 @@ export async function applyProductImport(
       for (const entry of chunk) {
       const row = entry.row;
       const values = row.values!;
+      const cleaned = cleanProductText({
+        name: values.name,
+        description: values.description,
+        keyFeatures: values.keyFeatures,
+        sku: values.sku,
+        supplierName: supplier.name,
+      });
+      const cleanName =
+        cleaned.name.issues.length === 0 && cleaned.name.value.trim()
+          ? cleaned.name.value
+          : values.name;
+      const cleanDescription =
+        values.description === null
+          ? null
+          : cleaned.description &&
+              cleaned.description.issues.length === 0
+            ? cleaned.description.value || null
+            : values.description;
+      const cleanKeyFeatures = cleaned.keyFeatures
+        ? cleaned.keyFeatures.map((feature, index) =>
+            feature.issues.length === 0
+              ? feature.value
+              : values.keyFeatures[index] ?? feature.value,
+          )
+        : values.keyFeatures;
       const slug = await uniqueProductSlug(
         tx,
-        `${values.name}-${values.sku}`,
+        `${cleanName}-${values.sku}`,
       );
       const [product] = await tx
         .insert(products)
         .values({
-          name: values.name,
+          name: cleanName,
           slug,
-          description: values.description,
+          description: cleanDescription,
           keyFeatures:
-            values.keyFeatures.length > 0 ? values.keyFeatures : null,
+            cleanKeyFeatures.length > 0 ? cleanKeyFeatures : null,
           priceCents: values.priceCents,
           salePriceCents: null,
           supplierCostCents: values.priceCents,

@@ -961,6 +961,88 @@ export type AdminPriceChangeUndoResult = {
   }>;
 };
 
+export type AdminProductNameCleanupStatus =
+  | "change"
+  | "needs_review"
+  | "unchanged";
+
+export type AdminProductNameCleanupRow = {
+  product_id: string;
+  sku: string | null;
+  old_name: string;
+  new_name: string;
+  old_description: string | null;
+  new_description: string | null;
+  old_seo_title: string | null;
+  new_seo_title: string | null;
+  old_seo_description: string | null;
+  new_seo_description: string | null;
+  old_key_features: string[] | null;
+  new_key_features: string[] | null;
+  status: AdminProductNameCleanupStatus;
+  review_issues: string[];
+};
+
+export type AdminProductNameCleanupPreview = {
+  supplier_id: string;
+  supplier_name: string;
+  rows: AdminProductNameCleanupRow[];
+  counts: {
+    total: number;
+    changed: number;
+    needs_review: number;
+    unchanged: number;
+  };
+};
+
+export type AdminProductNameCleanupApplyRow = {
+  product_id: string;
+  name?: string;
+  description?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  key_features?: string[] | null;
+};
+
+export type AdminProductNameCleanupApplied = {
+  id: string;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  item_count: number;
+  updated_count: number;
+  unchanged_count: number;
+  created_at: string;
+};
+
+export type AdminProductNameCleanupBatch = {
+  id: string;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  item_count: number;
+  created_at: string;
+  undone_at: string | null;
+  admin: {
+    id: string;
+    email: string | null;
+    name: string | null;
+  };
+  undone_by: {
+    id: string;
+    email: string | null;
+    name: string | null;
+  } | null;
+};
+
+export type AdminProductNameCleanupUndoResult = {
+  restored_count: number;
+  skipped_count: number;
+  skipped: Array<{
+    product_id: string;
+    product_name: string | null;
+    reason: string;
+  }>;
+};
+
 export type AdminBulkPublishCounts = {
   draft_total: number;
   ready: number;

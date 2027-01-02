@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  cleanProductDescription,
+  cleanProductName,
+  cleanProductText,
   formatProductDescription,
   formatProductDisplayName,
 } from "../src/productDisplayName";
@@ -144,6 +147,21 @@ describe("formatProductDisplayName", () => {
     expect(formatProductDisplayName("Product")).toBe("Product");
   });
 
+  it("decodes short forms and table context tokens", () => {
+    expect(formatProductDisplayName("D1628TB+4S")).toBe(
+      "TABLE + 4 SIDE CHAIRS",
+    );
+    expect(formatProductDisplayName("D2571 KB + NS + DR + TB")).toBe(
+      "KING BED + NIGHTSTAND + DRESSER + TWIN BED",
+    );
+    expect(formatProductDisplayName("Sofa+Love")).toBe(
+      "Sofa + Loveseat",
+    );
+    expect(formatProductDescription("Includes 7 pc with 4S and 6A.")).toBe(
+      "Includes 7-piece with 4 Side Chairs and 6 Arm Chairs.",
+    );
+  });
+
   it("handles tag, group and colour tokens", () => {
     expect(
       formatProductDisplayName(
@@ -181,7 +199,7 @@ describe("formatProductDescription", () => {
       formatProductDescription(
         "Introducing the D1622BS from Global Furniture USA.",
       ),
-    ).toBe("Introducing the piece from Global Furniture USA.");
+    ).toBe("Introducing the piece.");
     expect(
       formatProductDescription(
         "Designed for the way you live, the U3822 features a built-in power recliner.",
@@ -241,5 +259,155 @@ describe("formatProductDescription", () => {
     );
 
     expect(formatProductDescription(value)).toBe(value);
+  });
+
+  it("removes supplier brand mentions from descriptions", () => {
+    expect(
+      formatProductDescription(
+        "The D8683 Dining Chair in Beige by Global Furniture USA offers comfort.",
+      ),
+    ).toBe("The Dining Chair in Beige offers comfort.");
+  });
+});
+
+describe("product text cleanup", () => {
+  it("decodes the supplier short forms in names", () => {
+    expect(
+      cleanProductName("D9002 Grey QB + NS + DR + MR + CH"),
+    ).toEqual({
+      value: "Grey Queen Bed + Nightstand + Dresser + Mirror + Chest",
+      issues: [],
+    });
+    expect(
+      cleanProductName("D03DT+D03DC-BLK 7 pc"),
+    ).toEqual({ value: "Black 7-Piece", issues: [] });
+    expect(cleanProductName("Sofa+Love")).toEqual({
+      value: "Sofa + Loveseat",
+      issues: [],
+    });
+  });
+
+  it("uses table context for tb and S/A/B in table sets", () => {
+    expect(cleanProductName("D1628TB+4S")).toEqual({
+      value: "TABLE + 4 SIDE CHAIRS",
+      issues: [],
+    });
+    expect(cleanProductName("D1628TB+6A")).toEqual({
+      value: "TABLE + 6 ARM CHAIRS",
+      issues: [],
+    });
+    expect(cleanProductName("D1628TB+B")).toEqual({
+      value: "TABLE + BENCH",
+      issues: [],
+    });
+  });
+
+  it("uses bedroom context for tb in bedroom sets", () => {
+    expect(
+      cleanProductName("D2571 KB + NS + DR + TB"),
+    ).toEqual({
+      value: "KING BED + NIGHTSTAND + DRESSER + TWIN BED",
+      issues: [],
+    });
+    expect(cleanProductName("D2571 TB + NS + DR")).toEqual({
+      value: "TWIN BED + NIGHTSTAND + DRESSER",
+      issues: [],
+    });
+  });
+
+  it("decodes short form descriptions", () => {
+    expect(
+      cleanProductDescription(
+        "Includes QB, NS, DR, MR and CH. 7 pc set with 4S and 6A.",
+      ),
+    ).toEqual({
+      value:
+        "Includes Queen Bed, Nightstand, Dresser, Mirror and Chest. 7-piece set with 4 Side Chairs and 6 Arm Chairs.",
+      issues: [],
+    });
+    expect(
+      cleanProductDescription("Dinette TB + 4S."),
+    ).toEqual({ value: "Dinette Table + 4 Side Chairs.", issues: [] });
+    expect(
+      cleanProductDescription("Bedroom TB + NS + DR."),
+    ).toEqual({
+      value: "Bedroom Twin Bed + Nightstand + Dresser.",
+      issues: [],
+    });
+    expect(cleanProductDescription("Sofa + Love")).toEqual({
+      value: "Sofa + Loveseat",
+      issues: [],
+    });
+  });
+
+  it("removes SKUs, model numbers and supplier brand codes", () => {
+    expect(
+      cleanProductName("Global Furniture D9002 U6611 Sofa", {
+        sku: "D9002",
+        supplierName: "Global Furniture",
+      }),
+    ).toEqual({ value: "Sofa", issues: [] });
+    expect(
+      cleanProductDescription(
+        "The D8683 Dining Chair in Beige by Global Furniture USA offers comfort.",
+        { supplierName: "Global Furniture" },
+      ),
+    ).toEqual({
+      value: "The Dining Chair in Beige offers comfort.",
+      issues: [],
+    });
+  });
+
+  it("never guesses unknown codes or unclear markers", () => {
+    const code = cleanProductName("D9002 Sofa BL (3)");
+    expect(code.value).toBe("Sofa BL (3)");
+    expect(code.issues).toEqual(
+      expect.arrayContaining([
+        'Unknown code "BL"',
+        'Unclear marker "(3)"',
+      ]),
+    );
+
+    const marker = cleanProductName("D9002 Sofa (1/6)");
+    expect(marker.value).toBe("Sofa (1/6)");
+    expect(marker.issues).toContain('Unclear marker "(1/6)"');
+
+    const tb = cleanProductName("D9002 TB");
+    expect(tb.value).toBe("TB");
+    expect(tb.issues).toContain('Unclear code "TB"');
+  });
+
+  it("reports review reasons and changed fields for full product text", () => {
+    const result = cleanProductText({
+      name: "D9002 Sofa XYZ",
+      description: "A solid oak table frame by Global Furniture USA.",
+      seoTitle: "D9002 Sofa XYZ",
+      seoDescription: "The D9002 sofa is ready.",
+      keyFeatures: ["D9002 soft cushions"],
+      sku: "D9002",
+      supplierName: "Global Furniture",
+    });
+
+    expect(result.name.value).toBe("Sofa XYZ");
+    expect(result.description?.value).toBe(
+      "A solid oak table frame.",
+    );
+    expect(result.seoDescription?.value).toBe("The sofa is ready.");
+    expect(result.keyFeatures?.[0]?.value).toBe("soft cushions");
+    expect(result.reviewReasons).toEqual(
+      expect.arrayContaining([
+        'Name: Unknown code "XYZ"',
+        'SEO title: Unknown code "XYZ"',
+      ]),
+    );
+    expect(result.changedFields).toEqual(
+      expect.arrayContaining([
+        "name",
+        "description",
+        "seo_title",
+        "seo_description",
+        "key_features",
+      ]),
+    );
   });
 });

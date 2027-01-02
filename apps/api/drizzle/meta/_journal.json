@@ -218,6 +218,13 @@
       "when": 1798900000000,
       "tag": "0030_supplier_repeat_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0031_product_name_cleanup",
+      "breakpoints": true
     }
   ]
 }
