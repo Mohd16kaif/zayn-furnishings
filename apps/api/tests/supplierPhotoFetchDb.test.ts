@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, like } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -78,6 +78,81 @@ afterAll(async () => {
 });
 
 describeWithDatabase("supplier photo fetch job persistence", () => {
+  it("saves empty product page URLs from the file for exact SKU matches", async () => {
+    if (!database) {
+      throw new Error("Database is not configured.");
+    }
+
+    const suffix = randomUUID().slice(0, 8);
+    const sku = `${PREFIX}-LINK-${suffix}`;
+    const keepSku = `${sku}-KEEP`;
+    const nearSku = `${sku}-EXTRA`;
+    const url =
+      "https://nj.homelegance.com/seat_accentchairs/swivel-chair/1014lg-1/";
+    const ownerUrl =
+      "https://nj.homelegance.com/seat_accentchairs/swivel-chair/keep-1/";
+    const [target] = await database
+      .insert(products)
+      .values({
+        name: `${PREFIX} Link Chair`,
+        slug: `${PREFIX.toLowerCase()}-link-${suffix}`,
+        sku,
+        priceCents: 10000,
+        productPageUrl: null,
+      })
+      .returning();
+    const [keep] = await database
+      .insert(products)
+      .values({
+        name: `${PREFIX} Keep Chair`,
+        slug: `${PREFIX.toLowerCase()}-keep-${suffix}`,
+        sku: keepSku,
+        priceCents: 10000,
+        productPageUrl: ownerUrl,
+      })
+      .returning();
+    const [near] = await database
+      .insert(products)
+      .values({
+        name: `${PREFIX} Near Chair`,
+        slug: `${PREFIX.toLowerCase()}-near-${suffix}`,
+        sku: nearSku,
+        priceCents: 10000,
+        productPageUrl: null,
+      })
+      .returning();
+    const service = createSupplierPhotoFetchJobService(database, {
+      autoLaunch: false,
+    });
+    const started = await service.start({
+      adminId,
+      provider: "homelegance",
+      fillDescription: false,
+      items: [
+        { sku, productPageUrl: `  ${url}  ` },
+        { sku: keepSku, productPageUrl: url },
+      ],
+    });
+
+    expect(started.started).toBe(true);
+
+    const rows = await database
+      .select()
+      .from(products)
+      .where(
+        inArray(products.id, [target.id, keep.id, near.id]),
+      );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    expect(byId.get(target.id)).toMatchObject({
+      ...target,
+      productPageUrl: url,
+      updatedAt: expect.any(Date),
+    });
+    expect(byId.get(keep.id)).toEqual(keep);
+    expect(byId.get(near.id)).toEqual(near);
+  });
+
   it("recovers, attaches once, fills empty descriptions and reports counts", async () => {
     if (!database) {
       throw new Error("Database is not configured.");

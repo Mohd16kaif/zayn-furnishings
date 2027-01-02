@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   PRODUCT_IMPORT_COLUMNS,
   PRODUCT_IMPORT_MAX_BYTES,
@@ -805,6 +805,54 @@ export async function previewProductImport(
   };
 }
 
+const PRODUCT_PAGE_URL_FILL_CHUNK_SIZE = 250;
+
+export async function fillEmptyProductPageUrls(
+  executor: Executor,
+  updates: ReadonlyArray<{ sku: string; productPageUrl: string | null }>,
+): Promise<void> {
+  const bySku = new Map<string, string>();
+
+  for (const update of updates) {
+    const sku = update.sku.trim().toLowerCase();
+    const url = (update.productPageUrl ?? "").trim();
+
+    if (!sku || !url || bySku.has(sku)) {
+      continue;
+    }
+
+    bySku.set(sku, url);
+  }
+
+  const rows = [...bySku.entries()];
+
+  for (
+    let start = 0;
+    start < rows.length;
+    start += PRODUCT_PAGE_URL_FILL_CHUNK_SIZE
+  ) {
+    const chunk = rows.slice(
+      start,
+      start + PRODUCT_PAGE_URL_FILL_CHUNK_SIZE,
+    );
+    const values = sql.join(
+      chunk.map(([sku, url]) => sql`(${sku}::text, ${url}::text)`),
+      sql`, `,
+    );
+
+    await executor.execute(sql`
+      update ${products}
+      set product_page_url = v.product_page_url
+      from (values ${values}) as v(sku, product_page_url)
+      where lower(btrim(${products.sku})) = v.sku
+        and (
+          ${products.productPageUrl} is null
+          or btrim(${products.productPageUrl}) = ''
+        )
+    `);
+  }
+}
+
 export type ApplyProductImportResult = {
   created: number;
   skipped: number;
@@ -988,6 +1036,16 @@ export async function applyProductImport(
         await new Promise<void>((resolve) => setImmediate(resolve));
       }
     }
+
+    await fillEmptyProductPageUrls(
+      tx,
+      preview.rows
+        .filter((row) => row.status === "skip_existing_sku")
+        .map((row) => ({
+          sku: row.sku,
+          productPageUrl: row.values?.productPageUrl ?? null,
+        })),
+    );
 
     await writeAudit(tx, {
       adminUserId: options.adminId,

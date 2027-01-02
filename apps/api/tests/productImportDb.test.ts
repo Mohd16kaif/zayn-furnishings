@@ -21,8 +21,10 @@ import {
 } from "../src/db/schema";
 import {
   analyzeFlexibleCsv,
+  analyzeFlexibleFile,
   previewFlexibleCsv,
 } from "../src/lib/flexibleProductImport";
+import { makeXlsxWorkbookBuffer } from "./helpers/flexibleFixtures";
 import {
   applyProductImport,
   previewProductImport,
@@ -511,6 +513,172 @@ describeWithDatabase("product import preview and apply", () => {
       .where(eq(products.id, existing.id));
 
     expect(after).toEqual(existing);
+  });
+
+  it("fills only an empty product_page_url for existing skipped SKUs", async () => {
+    const label = uniqueLabel();
+    const sku = `EXIST-${label}`;
+    const keepSku = `EXIST-${label}-KEEP`;
+    const spaceSku = `EXIST-${label}-SPACE`;
+    const nearSku = `EXIST-${label}-EXTRA`;
+    const url =
+      "https://nj.homelegance.com/seat_accentchairs/swivel-chair/link-1/";
+    const ownerUrl =
+      "https://nj.homelegance.com/seat_accentchairs/swivel-chair/keep-1/";
+    const [existing] = await database
+      .insert(products)
+      .values({
+        name: "Owner Edited Product",
+        slug: `owner-edited-${label}`,
+        priceCents: 4599,
+        sku,
+        stockQty: 7,
+        status: "active",
+        categoryId,
+        productPageUrl: null,
+      })
+      .returning();
+    const [keep] = await database
+      .insert(products)
+      .values({
+        name: "Keep Link Product",
+        slug: `keep-link-${label}`,
+        priceCents: 2500,
+        sku: keepSku,
+        status: "draft",
+        productPageUrl: ownerUrl,
+      })
+      .returning();
+    const [spaced] = await database
+      .insert(products)
+      .values({
+        name: "Spaced Link Product",
+        slug: `spaced-link-${label}`,
+        priceCents: 2500,
+        sku: spaceSku,
+        status: "draft",
+        productPageUrl: "   ",
+      })
+      .returning();
+    const [near] = await database
+      .insert(products)
+      .values({
+        name: "Near SKU Product",
+        slug: `near-sku-${label}`,
+        priceCents: 2500,
+        sku: nearSku,
+        status: "draft",
+        productPageUrl: null,
+      })
+      .returning();
+    const buffer = csv(
+      `${HEADER},product_page_url\n` +
+        `${sku},Imported Different Name,${categorySlug},Black,,1,2,3,,${url}\n` +
+        `${keepSku},Keep Name,,,,1,2,3,,${url}\n` +
+        `${spaceSku},Space Name,,,,1,2,3,,${url}\n`,
+    );
+
+    const applied = await apply(buffer, tokenFor(buffer));
+
+    expect(applied).toMatchObject({
+      created: 0,
+      skipped: 3,
+      errors: 0,
+    });
+
+    const rows = await database
+      .select()
+      .from(products)
+      .where(
+        inArray(products.id, [
+          existing.id,
+          keep.id,
+          spaced.id,
+          near.id,
+        ]),
+      );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    expect(byId.get(existing.id)).toMatchObject({
+      ...existing,
+      productPageUrl: url,
+      updatedAt: expect.any(Date),
+    });
+    expect(byId.get(keep.id)).toEqual(keep);
+    expect(byId.get(spaced.id)).toMatchObject({
+      ...spaced,
+      productPageUrl: url,
+      updatedAt: expect.any(Date),
+    });
+    expect(byId.get(near.id)).toEqual(near);
+  });
+
+  it("saves an XLSX SKU hyperlink onto an existing skipped product", async () => {
+    const label = uniqueLabel();
+    const sku = `EXIST-${label}-XLSX`;
+    const url = `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${label}/`;
+    const [existing] = await database
+      .insert(products)
+      .values({
+        name: "Existing XLSX Product",
+        slug: `existing-xlsx-${label}`,
+        priceCents: 2500,
+        sku,
+        status: "draft",
+        productPageUrl: null,
+      })
+      .returning();
+    const xlsx = makeXlsxWorkbookBuffer([
+      {
+        name: "Products",
+        rows: [
+          ["SKU", "Display Name", "Price"],
+          [sku, "Supplier XLSX Name", 100],
+        ],
+        hyperlinks: [{ cellRef: "A2", url }],
+      },
+    ]);
+    const analysis = await analyzeFlexibleFile(xlsx, "supplier.xlsx", []);
+    const { prepared } = await previewFlexibleCsv(
+      database,
+      xlsx,
+      analysis.defaultConfig,
+      { filename: "supplier.xlsx" },
+    );
+    const result = await applyProductImport(database, {
+      adminId,
+      buffer: prepared.buffer,
+      previewToken: signProductImportPreview({
+        fileHash: prepared.virtualHash,
+        supplierId,
+        secret: SECRET,
+      }),
+      supplierId,
+      sourceFileName: "supplier.xlsx",
+      sourceRowNumbers: prepared.meta.map((meta) => meta.sourceLine),
+      skipErrorRows: true,
+      secret: SECRET,
+      maxBytes: 80 * 1024 * 1024,
+      maxRows: 5000,
+      includeBlankRows: true,
+    });
+
+    expect(result).toMatchObject({
+      created: 0,
+      skipped: 1,
+      errors: 0,
+    });
+
+    const [after] = await database
+      .select()
+      .from(products)
+      .where(eq(products.id, existing.id));
+
+    expect(after).toMatchObject({
+      ...existing,
+      productPageUrl: url,
+      updatedAt: expect.any(Date),
+    });
   });
 
   it("matches existing SKUs case-insensitively and trims new SKUs", async () => {

@@ -19,6 +19,7 @@ import {
   products,
   supplierCategoryFetchItems,
   supplierCategoryFetchJobs,
+  supplierPhotoFetchJobs,
 } from "../src/db/schema";
 import {
   applySupplierCategoryApply,
@@ -33,6 +34,7 @@ import {
   createSupplierCategoryFetchRepository,
   type SupplierCategoryFetchJobSnapshot,
 } from "../src/lib/supplierCategoryJob";
+import { createSupplierPhotoFetchJobService } from "../src/lib/supplierPhotoJob";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeWithDatabase = TEST_DATABASE_URL ? describe : describe.skip;
@@ -178,6 +180,9 @@ afterEach(async () => {
   await database
     .delete(supplierCategoryFetchJobs)
     .where(eq(supplierCategoryFetchJobs.createdByAdminId, adminId));
+  await database
+    .delete(supplierPhotoFetchJobs)
+    .where(eq(supplierPhotoFetchJobs.createdByAdminId, adminId));
 
   if (productIds.length > 0) {
     await database
@@ -310,6 +315,49 @@ describeWithDatabase("supplier category fetch and apply", () => {
       },
     ]);
     expect(results.failed_items).toEqual([]);
+  });
+
+  it("includes drafts whose empty product link was saved by photo fetch", async () => {
+    const token = uniqueLabel();
+    const url =
+      `https://nj.homelegance.com/seat_accentchairs/swivel-chair/${token}/`;
+    const product = await createProduct({
+      sku: `${token}-LINKED`,
+      withPhoto: true,
+    });
+    const photoService = createSupplierPhotoFetchJobService(database, {
+      autoLaunch: false,
+    });
+    const startedPhoto = await photoService.start({
+      adminId,
+      provider: "homelegance",
+      fillDescription: false,
+      items: [{ sku: product.sku!, productPageUrl: url }],
+    });
+
+    expect(startedPhoto.started).toBe(true);
+
+    const [updated] = await database
+      .select()
+      .from(products)
+      .where(eq(products.id, product.id));
+
+    expect(updated.productPageUrl).toBe(url);
+
+    const categoryService = createSupplierCategoryFetchJobService(database, {
+      autoLaunch: false,
+    });
+    const startedCategory = await categoryService.start({ adminId });
+
+    expect(startedCategory.started).toBe(true);
+    expect(startedCategory.job.total_items).toBe(1);
+
+    const items = await database
+      .select()
+      .from(supplierCategoryFetchItems)
+      .where(eq(supplierCategoryFetchItems.jobId, startedCategory.job.id));
+
+    expect(items.map((item) => item.productId)).toEqual([product.id]);
   });
 
   it("recovers a processing item when resumed", async () => {

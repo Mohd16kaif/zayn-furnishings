@@ -17,6 +17,7 @@ import {
   uploadImageObject,
 } from "./imagePipeline";
 import { MAX_IMAGES_PER_PRODUCT } from "./productImageAttach";
+import { fillEmptyProductPageUrls } from "./productImport";
 import { fetchSupplierPage } from "./supplierPageFetch";
 import {
   runSupplierPhotoFetchJob,
@@ -408,8 +409,13 @@ export type SupplierPhotoFetchStartInput = {
   items: Array<{ sku: string; productPageUrl: string | null }>;
 };
 
+export type SupplierPhotoFetchJobOverrides = {
+  autoLaunch?: boolean;
+};
+
 export function createSupplierPhotoFetchJobService(
   database: Database | null,
+  overrides: SupplierPhotoFetchJobOverrides = {},
 ) {
   const activeRuns = new Map<string, Promise<PhotoFetchRunSummary | null>>();
   const repository = database
@@ -510,6 +516,8 @@ export function createSupplierPhotoFetchJobService(
         return { started: false, jobId: active.id };
       }
 
+      await fillEmptyProductPageUrls(tx, input.items);
+
       const now = new Date();
       const [job] = await tx
         .insert(supplierPhotoFetchJobs)
@@ -548,7 +556,7 @@ export function createSupplierPhotoFetchJobService(
     });
     const jobId = result.jobId;
 
-    if (result.started) {
+    if (result.started && overrides.autoLaunch !== false) {
       void launch(jobId).catch((error) => {
         console.error(
           "Supplier photo fetch job failed:",
