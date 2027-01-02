@@ -387,12 +387,12 @@ describeWithDatabase("product name cleanup", () => {
     const first = await createProduct({
       supplierId: supplier.id,
       sku: `CLEAN-${token}-A`,
-      name: "(2) D9002 Grey QB",
+      name: "(2) D9002 Grey Queen Bed",
     });
     const second = await createProduct({
       supplierId: supplier.id,
       sku: `CLEAN-${token}-B`,
-      name: "(3)D9002 Grey QB",
+      name: "(3)D9002 Grey Queen Bed",
     });
     const reviewProducts = [];
 

@@ -318,11 +318,11 @@ describe("product text cleanup", () => {
   it("decodes short form descriptions", () => {
     expect(
       cleanProductDescription(
-        "Includes QB, NS, DR, MR and CH. 7 pc set with 4S and 6A.",
+        "Includes (qb+NS+DR+MR+CH). 7 pc set with (4S+6A).",
       ),
     ).toEqual({
       value:
-        "Includes Queen Bed, Nightstand, Dresser, Mirror and Chest. 7-piece set with 4 Side Chairs and 6 Arm Chairs.",
+        "Includes (Queen Bed + Nightstand + Dresser + Mirror + Chest). 7-piece set with (4 Side Chairs + 6 Arm Chairs).",
       issues: [],
     });
     expect(
@@ -363,8 +363,8 @@ describe("product text cleanup", () => {
       value: "Sofa",
       issues: [],
     });
-    expect(cleanProductName("(3)D9002 QB")).toEqual({
-      value: "QUEEN BED",
+    expect(cleanProductName("(3)D9002 Grey Sofa")).toEqual({
+      value: "Grey Sofa",
       issues: [],
     });
     expect(cleanProductName("(1/5) D9002 Sofa")).toEqual({
@@ -402,6 +402,95 @@ describe("product text cleanup", () => {
     expect(
       formatProductDescription("(2) The D9002 sofa brings warmth."),
     ).toBe("The sofa brings warmth.");
+  });
+
+  it("decodes short codes only inside a set list", () => {
+    expect(cleanProductName("Sofa (tb+2A+4S)")).toEqual({
+      value: "Sofa (Table + 2 Arm Chairs + 4 Side Chairs)",
+      issues: [],
+    });
+    expect(cleanProductName("D9002 (qb+NS+DR)")).toEqual({
+      value: "(Queen Bed + Nightstand + Dresser)",
+      issues: [],
+    });
+    expect(
+      cleanProductDescription(
+        "Includes (tb+2A+4S) and (qb+NS+DR).",
+      ),
+    ).toEqual({
+      value:
+        "Includes (Table + 2 Arm Chairs + 4 Side Chairs) and (Queen Bed + Nightstand + Dresser).",
+      issues: [],
+    });
+    expect(cleanProductName("CH")).toEqual({
+      value: "CH",
+      issues: [],
+    });
+    expect(cleanProductName("MR")).toEqual({
+      value: "MR",
+      issues: [],
+    });
+    expect(
+      cleanProductDescription("The CH and MR are here."),
+    ).toEqual({
+      value: "The CH and MR are here.",
+      issues: [],
+    });
+  });
+
+  it("keeps ordinary words and roman numerals unchanged", () => {
+    for (const text of [
+      "Bed In A Box",
+      "Chair And A Half",
+      "BED IN A BOX",
+      "Chair And A Half",
+    ]) {
+      expect(cleanProductName(text)).toEqual({
+        value: text,
+        issues: [],
+      });
+      expect(formatProductDisplayName(text)).toBe(text);
+    }
+
+    for (const text of ["Sofa II", "Sectional (II)", "Chair III"]) {
+      expect(cleanProductName(text)).toEqual({
+        value: text,
+        issues: [],
+      });
+    }
+
+    expect(cleanProductDescription("Bed In A Box")).toEqual({
+      value: "Bed In A Box",
+      issues: [],
+    });
+    expect(cleanProductDescription("Chair And A Half")).toEqual({
+      value: "Chair And A Half",
+      issues: [],
+    });
+    expect(cleanProductDescription("Sofa II")).toEqual({
+      value: "Sofa II",
+      issues: [],
+    });
+  });
+
+  it("removes line-start quantity markers in descriptions only", () => {
+    expect(
+      cleanProductDescription("(1) A solid oak chair."),
+    ).toEqual({
+      value: "A solid oak chair.",
+      issues: [],
+    });
+    expect(
+      cleanProductDescription(
+        "A solid oak chair.\n(1) Chair.\n(2) Table.",
+      ),
+    ).toEqual({
+      value: "A solid oak chair.\nChair.\n(2) Table.",
+      issues: ['Unclear marker "(2)"'],
+    });
+    const inline = cleanProductDescription("A frame (1) piece.");
+    expect(inline.value).toBe("A frame (1) piece.");
+    expect(inline.issues).toContain('Unclear marker "(1)"');
   });
 
   it("never guesses unknown codes or unclear markers", () => {

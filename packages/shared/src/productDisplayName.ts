@@ -297,6 +297,58 @@ const ATTACHED_SHORT_FORM_PATTERN =
 const MARKER_PATTERN = /\(([^()]{1,30})\)/g;
 const LEADING_MARKER_PATTERN =
   /^(?:\s*\(\s*\d+(?:\s*\/\s*\d+)?\s*\)\s*)+/;
+const LINE_START_ONE_MARKER_PATTERN =
+  /^[ \t]*\(1\)(?![0-9/])[ \t]*/gm;
+const ROMAN_NUMERAL_PATTERN =
+  /^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/;
+const SET_LIST_ONLY_TOKENS = new Set([
+  "A",
+  "S",
+  "B",
+  "QB",
+  "KB",
+  "TB",
+  "NS",
+  "DR",
+  "MR",
+  "CH",
+  "LOVE",
+  "PC",
+  "FB",
+  "DC",
+  "DT",
+  "BS",
+  "BT",
+  "CT",
+  "ET",
+  "LS",
+  "RS",
+  "PR",
+  "FP",
+  "EU",
+  "OTT",
+  "DWR",
+  "RAF",
+  "SEC",
+  "CHS",
+  "DDT",
+  "SPKR",
+  "CON",
+  "PWR",
+  "CRLS",
+  "PRS",
+  "PCRLS",
+  "KBG",
+  "QBG",
+  "FBG",
+  "TBG",
+  "FPLC",
+  "R",
+  "REV",
+]);
+const SET_LIST_QUANTITY_CODE_PATTERN = /^\d+[SAB]$/i;
+const SET_LIST_SEPARATOR_PATTERN =
+  /\s*(?:[+,/;&]|\band\b)\s*/i;
 const DEFAULT_SUPPLIER_BRANDS = [
   "Global Furniture USA",
   "Global Furniture",
@@ -307,21 +359,48 @@ const ALLOWED_SHORT_TOKENS = new Set([
   "A",
   "AN",
   "AND",
+  "ARE",
   "AS",
   "AT",
+  "BOX",
+  "BUT",
   "BY",
+  "DID",
   "FOR",
+  "GET",
+  "HAD",
+  "HAS",
+  "HER",
+  "HIM",
+  "HIS",
+  "HOW",
   "IN",
   "IS",
   "IT",
+  "ITS",
+  "LET",
+  "MAN",
   "NO",
   "NOT",
+  "NOW",
   "OF",
   "ON",
   "OR",
+  "OUR",
+  "OUT",
+  "PUT",
+  "SAY",
+  "SEE",
+  "SHE",
+  "THE",
   "TO",
+  "TOO",
   "UP",
+  "USE",
+  "WAS",
+  "WAY",
   "WE",
+  "WHO",
   "W",
   "O",
   "SET",
@@ -525,8 +604,27 @@ function nextNonSpace(value: string, index: number): string | undefined {
   return undefined;
 }
 
+function isRomanNumeral(value: string): boolean {
+  return value.length > 0 && ROMAN_NUMERAL_PATTERN.test(value);
+}
+
+function isUnclearMarkerContent(content: string): boolean {
+  if (isRomanNumeral(content)) {
+    return false;
+  }
+
+  return (
+    /^\d+(?:\s*\/\s*\d+)?$/.test(content) ||
+    /^[A-Z0-9]{1,2}(?:\s*\/\s*\d+)?$/.test(content)
+  );
+}
+
 function stripLeadingNumericMarkers(value: string): string {
   return value.replace(LEADING_MARKER_PATTERN, "");
+}
+
+function stripLineStartQuantityMarkers(value: string): string {
+  return value.replace(LINE_START_ONE_MARKER_PATTERN, "");
 }
 
 function collectMarkerIssues(value: string): string[] {
@@ -535,10 +633,7 @@ function collectMarkerIssues(value: string): string[] {
   for (const match of value.matchAll(MARKER_PATTERN)) {
     const content = (match[1] ?? "").trim();
 
-    if (
-      /^\d+(?:\s*\/\s*\d+)?$/.test(content) ||
-      /^[A-Z0-9]{1,2}(?:\s*\/\s*\d+)?$/.test(content)
-    ) {
+    if (isUnclearMarkerContent(content)) {
       issues.add(`Unclear marker "(${content})"`);
     }
   }
@@ -550,7 +645,9 @@ function collectUnknownCodeIssues(
   value: string,
   options: { flagSingleLetters: boolean },
 ): string[] {
-  const masked = value.replace(MARKER_PATTERN, " ");
+  const masked = value.replace(MARKER_PATTERN, (match, content: string) =>
+    isUnclearMarkerContent(content.trim()) ? " " : match,
+  );
   const issues = new Set<string>();
 
   for (const token of masked.match(/[A-Za-z0-9]+/g) ?? []) {
@@ -559,6 +656,10 @@ function collectUnknownCodeIssues(
     }
 
     if (token !== token.toUpperCase()) {
+      continue;
+    }
+
+    if (isRomanNumeral(token)) {
       continue;
     }
 
@@ -626,6 +727,163 @@ function styleExpansion(expansion: string, titleCase: boolean): string {
   return titleCase ? expansion : expansion.toUpperCase();
 }
 
+type SetListDecodeContext = {
+  contextText: string;
+  titleCase: boolean;
+};
+
+function isSetListDecodableToken(token: string): boolean {
+  const upper = token.toUpperCase();
+
+  if (SET_LIST_QUANTITY_CODE_PATTERN.test(token)) {
+    return true;
+  }
+
+  if (upper === "A" || upper === "S" || upper === "B") {
+    return true;
+  }
+
+  return TOKEN_EXPANSIONS[upper] !== undefined;
+}
+
+function isSetListItemToken(token: string): boolean {
+  return (
+    /^[A-Za-z0-9]+$/.test(token) &&
+    isSetListDecodableToken(token)
+  );
+}
+
+function isRestrictedSetListToken(token: string): boolean {
+  const upper = token.toUpperCase();
+
+  return (
+    SET_LIST_QUANTITY_CODE_PATTERN.test(token) ||
+    SET_LIST_ONLY_TOKENS.has(upper)
+  );
+}
+
+function decodeSetListToken(
+  token: string,
+  context: SetListDecodeContext,
+): string {
+  const upper = token.toUpperCase();
+  const quantity = /^(\d+)([SAB])$/.exec(upper);
+
+  if (quantity) {
+    return formatCountedPiece(
+      quantity[1],
+      quantity[2],
+      context.titleCase,
+    );
+  }
+
+  if (upper === "A" || upper === "S" || upper === "B") {
+    return styleExpansion(
+      pieceLetterPhrase(upper),
+      context.titleCase,
+    );
+  }
+
+  if (upper === "TB") {
+    const resolved = resolveTbExpansion(context.contextText);
+
+    return resolved
+      ? styleExpansion(resolved, context.titleCase)
+      : token;
+  }
+
+  const expansion = TOKEN_EXPANSIONS[upper];
+
+  return expansion
+    ? styleExpansion(expansion, context.titleCase)
+    : token;
+}
+
+function decodeSetListContent(
+  content: string,
+  context: SetListDecodeContext,
+): string {
+  return content.replace(/[A-Za-z0-9]+/g, (token) =>
+    isSetListDecodableToken(token)
+      ? decodeSetListToken(token, context)
+      : token,
+  );
+}
+
+function isSetListContent(content: string): boolean {
+  const trimmed = content.trim();
+
+  if (!trimmed) {
+    return false;
+  }
+
+  const parts = trimmed
+    .split(SET_LIST_SEPARATOR_PATTERN)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  return parts.length >= 2 && parts.every(isSetListItemToken);
+}
+
+function decodeParenthesizedSetLists(
+  text: string,
+  context: SetListDecodeContext,
+): string {
+  return text.replace(/\(([^()]*)\)/g, (match, content: string) =>
+    isSetListContent(content)
+      ? `(${decodeSetListContent(content, context)})`
+      : match,
+  );
+}
+
+function decodePlusSetLists(
+  text: string,
+  context: SetListDecodeContext,
+): string {
+  return text.replace(
+    /(?<![A-Za-z0-9])([A-Za-z0-9]+(?:\s*\+\s*[A-Za-z0-9]+)+)(?![A-Za-z0-9])/g,
+    (match) => {
+      const parts = match.split(/\s*\+\s*/).map((part) => part.trim());
+
+      if (parts.length < 2) {
+        return match;
+      }
+
+      const allItems = parts.every(isSetListItemToken);
+      const hasRestrictedMulti = parts.some(
+        (part) =>
+          isRestrictedSetListToken(part) && part.length >= 2,
+      );
+
+      if (!allItems && !hasRestrictedMulti) {
+        return match;
+      }
+
+      if (!parts.some(isSetListDecodableToken)) {
+        return match;
+      }
+
+      return parts
+        .map((part) =>
+          isSetListDecodableToken(part)
+            ? decodeSetListToken(part, context)
+            : part,
+        )
+        .join(" + ");
+    },
+  );
+}
+
+function decodeSetLists(
+  text: string,
+  context: SetListDecodeContext,
+): string {
+  return decodePlusSetLists(
+    decodeParenthesizedSetLists(text, context),
+    context,
+  );
+}
+
 function nameScanResult(
   value: string,
   options: {
@@ -636,40 +894,10 @@ function nameScanResult(
 ): { output: string; issues: string[] } {
   const issues = new Set<string>();
   const titleCase = /[a-z]/.test(value);
-  const tableContext = hasTableSetContext(options.contextText);
-  const bedroomContext = hasBedroomSetContext(options.contextText);
-  const allCaps = !titleCase;
   let output = "";
   let index = 0;
 
   while (index < value.length) {
-    if (isBoundary(value[index - 1])) {
-      const loveSeat = /^Love[\s-]+Seat(s?)(?![A-Za-z0-9])/i.exec(
-        value.slice(index),
-      );
-
-      if (loveSeat) {
-        const plural = loveSeat[1].length > 0;
-        const expansion = plural ? "Loveseats" : "Loveseat";
-
-        output += styleExpansion(expansion, titleCase);
-        index += loveSeat[0].length;
-        continue;
-      }
-
-      if (/\d/.test(value[index] ?? "")) {
-        const counted = /^(\d+)\s*([SAB])(?![A-Za-z0-9])/.exec(
-          value.slice(index),
-        );
-
-        if (counted) {
-          output += formatCountedPiece(counted[1], counted[2], titleCase);
-          index += counted[0].length;
-          continue;
-        }
-      }
-    }
-
     const piece = matchPieceCount(value, index);
 
     if (piece) {
@@ -679,33 +907,22 @@ function nameScanResult(
     }
 
     const char = value[index];
-
-    if (
-      (char === "S" || char === "A" || char === "B") &&
-      isBoundary(value[index - 1]) &&
-      isBoundary(value[index + 1])
-    ) {
-      const before = previousNonSpace(value, index - 1);
-      const after = nextNonSpace(value, index + 1);
-      const separatorContext =
-        isCodeSeparator(before) || isCodeSeparator(after);
-
-      if (tableContext || allCaps || separatorContext) {
-        const phrase = pieceLetterPhrase(char);
-
-        output += titleCase ? phrase : phrase.toUpperCase();
-        index += 1;
-        continue;
-      }
-
-      if (options.collectIssues && options.strictContext) {
-        issues.add(`Unclear code "${char}"`);
-      }
-    }
-
     const token = matchToken(value, index);
 
     if (token) {
+      if (
+        options.strictContext &&
+        SET_LIST_ONLY_TOKENS.has(token.token)
+      ) {
+        if (token.token === "TB" && options.collectIssues) {
+          issues.add('Unclear code "TB"');
+        }
+
+        output += value.slice(index, token.end);
+        index = token.end;
+        continue;
+      }
+
       let expansion = TOKEN_EXPANSIONS[token.token];
 
       if (token.token === "TB") {
@@ -765,6 +982,13 @@ function transformProductName(
   working = stripSupplierBrands(working, options.supplierName);
   working = stripSkuMentions(working, options.sku);
   working = separateAttachedShortForms(working);
+
+  const setListContextText = working;
+
+  working = decodeSetLists(working, {
+    contextText: setListContextText,
+    titleCase: /[a-z]/.test(setListContextText),
+  });
 
   if (options.collectIssues) {
     for (const issue of collectMarkerIssues(working)) {
@@ -855,25 +1079,29 @@ function decodeDescriptionShortForms(
   value: string,
   issues: Set<string>,
   collectIssues: boolean,
+  strictContext: boolean,
 ): string {
   const titleCase = /[a-z]/.test(value);
   let text = value;
-  const tbExpansion = resolveTbExpansion(value);
 
-  text = text.replace(
-    /(?<![A-Za-z0-9])TB(?![A-Za-z0-9])/gi,
-    (match) => {
-      if (tbExpansion) {
-        return styleExpansion(tbExpansion, titleCase);
-      }
+  if (!strictContext) {
+    const tbExpansion = resolveTbExpansion(value);
 
-      if (collectIssues) {
-        issues.add('Unclear code "TB"');
-      }
+    text = text.replace(
+      /(?<![A-Za-z0-9])TB(?![A-Za-z0-9])/gi,
+      (match) => {
+        if (tbExpansion) {
+          return styleExpansion(tbExpansion, titleCase);
+        }
 
-      return match;
-    },
-  );
+        if (collectIssues) {
+          issues.add('Unclear code "TB"');
+        }
+
+        return match;
+      },
+    );
+  }
 
   text = text.replace(
     /(?<![A-Za-z0-9])(\d+)\s*[-]?\s*(PC|PCS)(?![A-Za-z0-9])/gi,
@@ -889,70 +1117,78 @@ function decodeDescriptionShortForms(
       }`,
   );
 
-  text = text.replace(
-    /(?<![A-Za-z0-9])(PC|PCS)(?![A-Za-z0-9])/g,
-    (match) =>
-      styleExpansion(match === "PCS" ? "Pieces" : "Piece", titleCase),
-  );
+  if (!strictContext) {
+    text = text.replace(
+      /(?<![A-Za-z0-9])(PC|PCS)(?![A-Za-z0-9])/g,
+      (match) =>
+        styleExpansion(
+          match === "PCS" ? "Pieces" : "Piece",
+          titleCase,
+        ),
+    );
 
-  text = text.replace(
-    /(?<![A-Za-z])(Love|LOVE)[\s-]+(Seat|SEAT|seat)(s?)(?![A-Za-z0-9])/g,
-    (_match, _love: string, _seat: string, plural: string) =>
-      styleExpansion(plural ? "Loveseats" : "Loveseat", titleCase),
-  );
+    text = text.replace(
+      /(?<![A-Za-z])(Love|LOVE)[\s-]+(Seat|SEAT|seat)(s?)(?![A-Za-z0-9])/g,
+      (_match, _love: string, _seat: string, plural: string) =>
+        styleExpansion(plural ? "Loveseats" : "Loveseat", titleCase),
+    );
 
-  text = text.replace(
-    /(?<![A-Za-z0-9])(Love|LOVE)(?![A-Za-z0-9])/g,
-    () => styleExpansion("Loveseat", titleCase),
-  );
+    text = text.replace(
+      /(?<![A-Za-z0-9])(Love|LOVE)(?![A-Za-z0-9])/g,
+      () => styleExpansion("Loveseat", titleCase),
+    );
 
-  text = text.replace(
-    /(?<![A-Za-z0-9])(qb|kb|ns|dr|mr|ch)(?![A-Za-z0-9])/gi,
-    (match, token: string, offset: number, full: string) => {
-      const normalized = token.toUpperCase();
-      const expansion = DESCRIPTION_SHORT_CODES[normalized];
+    text = text.replace(
+      /(?<![A-Za-z0-9])(qb|kb|ns|dr|mr|ch)(?![A-Za-z0-9])/gi,
+      (match, token: string, offset: number, full: string) => {
+        const normalized = token.toUpperCase();
+        const expansion = DESCRIPTION_SHORT_CODES[normalized];
 
-      if (!expansion) {
+        if (!expansion) {
+          return match;
+        }
+
+        if (
+          token.toLowerCase() === "dr" &&
+          match !== "DR" &&
+          full[offset + match.length] === "."
+        ) {
+          return match;
+        }
+
+        return styleExpansion(expansion, titleCase);
+      },
+    );
+
+    text = text.replace(
+      /(?<![A-Za-z0-9])(\d+)\s*([SAB])(?![A-Za-z0-9])/g,
+      (_match, count: string, letter: string) =>
+        `${count} ${
+          titleCase
+            ? pluralPiecePhrase(pieceLetterPhrase(letter), count)
+            : pluralPiecePhrase(
+                pieceLetterPhrase(letter),
+                count,
+              ).toUpperCase()
+        }`,
+    );
+
+    text = text.replace(
+      /(?<![A-Za-z0-9])([SAB])(?![A-Za-z0-9])/g,
+      (match, letter: string, offset: number, full: string) => {
+        const before = previousNonSpace(full, offset - 1);
+        const after = nextNonSpace(full, offset + match.length);
+
+        if (isCodeSeparator(before) || isCodeSeparator(after)) {
+          const phrase = pieceLetterPhrase(letter);
+
+          return titleCase ? phrase : phrase.toUpperCase();
+        }
+
         return match;
-      }
-
-      if (
-        token.toLowerCase() === "dr" &&
-        match !== "DR" &&
-        full[offset + match.length] === "."
-      ) {
-        return match;
-      }
-
-      return styleExpansion(expansion, titleCase);
-    },
-  );
-
-  text = text.replace(
-    /(?<![A-Za-z0-9])(\d+)\s*([SAB])(?![A-Za-z0-9])/g,
-    (_match, count: string, letter: string) =>
-      `${count} ${
-        titleCase
-          ? pluralPiecePhrase(pieceLetterPhrase(letter), count)
-          : pluralPiecePhrase(pieceLetterPhrase(letter), count).toUpperCase()
-      }`,
-  );
-
-  text = text.replace(
-    /(?<![A-Za-z0-9])([SAB])(?![A-Za-z0-9])/g,
-    (match, letter: string, offset: number, full: string) => {
-      const before = previousNonSpace(full, offset - 1);
-      const after = nextNonSpace(full, offset + match.length);
-
-      if (isCodeSeparator(before) || isCodeSeparator(after)) {
-        const phrase = pieceLetterPhrase(letter);
-
-        return titleCase ? phrase : phrase.toUpperCase();
-      }
-
-      return match;
-    },
-  );
+      },
+    );
+  }
 
   return text;
 }
@@ -963,6 +1199,7 @@ function transformProductDescription(
     supplierName?: string | null;
     sku?: string | null;
     collectIssues: boolean;
+    strictContext?: boolean;
   },
 ): { value: string; issues: string[] } {
   if (!description) {
@@ -970,7 +1207,9 @@ function transformProductDescription(
   }
 
   const issues = new Set<string>();
-  const source = stripLeadingNumericMarkers(description);
+  const source = stripLeadingNumericMarkers(
+    stripLineStartQuantityMarkers(description),
+  );
 
   if (options.collectIssues) {
     for (const issue of collectMarkerIssues(source)) {
@@ -982,6 +1221,13 @@ function transformProductDescription(
 
   text = separateAttachedShortForms(text);
   text = stripSkuMentions(text, options.sku);
+
+  const setListContextText = text;
+
+  text = decodeSetLists(text, {
+    contextText: setListContextText,
+    titleCase: /[a-z]/.test(setListContextText),
+  });
   text = text
     .replace(ARTICLE_CODE_PREPOSITION_PATTERN, (_match, article: string) =>
       article === "The" ? "The piece" : "the piece",
@@ -995,7 +1241,12 @@ function transformProductDescription(
 
   text = text.replace(TEXT_CODE_PATTERN, "");
   text = stripSupplierBrands(text, options.supplierName);
-  text = decodeDescriptionShortForms(text, issues, options.collectIssues);
+  text = decodeDescriptionShortForms(
+    text,
+    issues,
+    options.collectIssues,
+    options.strictContext === true,
+  );
   text = text
     .replace(/\bD\s+(?=Dining\b)/g, "")
     .replace(/\s*\+\s*/g, " + ")
@@ -1080,6 +1331,7 @@ export function cleanProductDescription(
   return transformProductDescription(description, {
     ...options,
     collectIssues: true,
+    strictContext: true,
   });
 }
 
@@ -1115,6 +1367,7 @@ export function cleanProductText(
           sku: input.sku,
           supplierName: input.supplierName,
           collectIssues: true,
+          strictContext: true,
         });
   const seoTitle =
     input.seoTitle === null || input.seoTitle === undefined
@@ -1141,6 +1394,7 @@ export function cleanProductText(
           sku: input.sku,
           supplierName: input.supplierName,
           collectIssues: true,
+          strictContext: true,
         });
   const keyFeatures =
     input.keyFeatures === null || input.keyFeatures === undefined
@@ -1150,6 +1404,7 @@ export function cleanProductText(
             sku: input.sku,
             supplierName: input.supplierName,
             collectIssues: true,
+            strictContext: true,
           });
 
           if (feature.trim() && !result.value) {
