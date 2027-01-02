@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm";
 import { db, type Database } from "../db/client";
 import {
+  categories,
   productImages,
   products,
   supplierCategoryFetchItems,
@@ -21,6 +22,11 @@ import {
 } from "../db/schema";
 import { HttpError, type Executor } from "./adminCatalog";
 import { fetchSupplierPage } from "./supplierPageFetch";
+import {
+  isNameBasedSupplierCategory,
+  suggestCategoryForSupplierCategory,
+  suggestCategoryFromProductName,
+} from "./supplierCategorySuggest";
 import {
   runSupplierCategoryFetchJob,
   type CategoryFetchItemRow,
@@ -301,6 +307,21 @@ export type SupplierCategoryFetchJobSnapshot = {
   failed_items: number;
 };
 
+export type SupplierCategoryNameSuggestionItem = {
+  product_id: string | null;
+  sku: string;
+  name: string | null;
+  supplier_category: string | null;
+  reason: string | null;
+};
+
+export type SupplierCategoryNameSuggestionGroup = {
+  category_id: string | null;
+  category_name: string | null;
+  count: number;
+  items: SupplierCategoryNameSuggestionItem[];
+};
+
 export type SupplierCategoryFetchResults = {
   job: SupplierCategoryFetchJobSnapshot;
   categories: Array<{ supplier_category: string; count: number }>;
@@ -317,6 +338,8 @@ export type SupplierCategoryFetchResults = {
     reason: string | null;
   }>;
   saved_mapping: Record<string, string>;
+  suggested_mapping: Record<string, string>;
+  name_suggestions: SupplierCategoryNameSuggestionGroup[];
 };
 
 type JobCounts = {
@@ -685,6 +708,31 @@ export function createSupplierCategoryFetchJobService(
         desc(sql`count(*)`),
         asc(supplierCategoryFetchItems.supplierCategory),
       );
+    const storeCategories = await current
+      .select({
+        id: categories.id,
+        name: categories.name,
+        slug: categories.slug,
+      })
+      .from(categories);
+    const doneItemRows = await current
+      .select({
+        productId: supplierCategoryFetchItems.productId,
+        sku: supplierCategoryFetchItems.sku,
+        name: products.name,
+        supplierCategory: supplierCategoryFetchItems.supplierCategory,
+        reason: supplierCategoryFetchItems.reason,
+      })
+      .from(supplierCategoryFetchItems)
+      .leftJoin(products, eq(products.id, supplierCategoryFetchItems.productId))
+      .where(
+        and(
+          eq(supplierCategoryFetchItems.jobId, jobId),
+          eq(supplierCategoryFetchItems.status, "done"),
+          isNotNull(supplierCategoryFetchItems.supplierCategory),
+        ),
+      )
+      .orderBy(asc(supplierCategoryFetchItems.position));
     const manualRows = await current
       .select({
         productId: supplierCategoryFetchItems.productId,
@@ -754,6 +802,122 @@ export function createSupplierCategoryFetchJobService(
       }
     }
 
+    const suggestedMapping: Record<string, string> = {};
+
+    for (const row of categoryRows) {
+      const key = (row.supplierCategory ?? "").trim();
+
+      if (!key) {
+        continue;
+      }
+
+      const suggested = suggestCategoryForSupplierCategory(
+        key,
+        storeCategories,
+      );
+
+      if (suggested) {
+        suggestedMapping[key] = suggested;
+      }
+    }
+
+    const categoryNameById = new Map(
+      storeCategories.map((category) => [category.id, category.name]),
+    );
+    const nameGroups = new Map<
+      string,
+      { categoryId: string | null; items: SupplierCategoryNameSuggestionItem[] }
+    >();
+    const addNameItem = (
+      item: SupplierCategoryNameSuggestionItem,
+      suggestedId: string | null,
+    ) => {
+      const key = suggestedId ?? "__skip__";
+      const group = nameGroups.get(key) ?? {
+        categoryId: suggestedId,
+        items: [],
+      };
+
+      group.items.push(item);
+      nameGroups.set(key, group);
+    };
+
+    for (const row of doneItemRows) {
+      const supplierCategory = (row.supplierCategory ?? "").trim();
+
+      if (
+        !supplierCategory ||
+        !isNameBasedSupplierCategory(supplierCategory)
+      ) {
+        continue;
+      }
+
+      const suggestedId =
+        savedMapping[supplierCategory] ??
+        suggestCategoryFromProductName(
+          row.name ?? "",
+          storeCategories,
+        );
+
+      addNameItem(
+        {
+          product_id: row.productId ?? null,
+          sku: row.sku,
+          name: row.name ?? null,
+          supplier_category: supplierCategory,
+          reason: row.reason ?? null,
+        },
+        suggestedId,
+      );
+    }
+
+    for (const row of manualRows) {
+      const suggestedId = suggestCategoryFromProductName(
+        row.name ?? "",
+        storeCategories,
+      );
+
+      addNameItem(
+        {
+          product_id: row.productId ?? null,
+          sku: row.sku,
+          name: row.name ?? null,
+          supplier_category: null,
+          reason: row.reason ?? null,
+        },
+        suggestedId,
+      );
+    }
+
+    const nameSuggestions: SupplierCategoryNameSuggestionGroup[] = [
+      ...nameGroups.values(),
+    ]
+      .map((group) => ({
+        category_id: group.categoryId,
+        category_name: group.categoryId
+          ? categoryNameById.get(group.categoryId) ?? null
+          : null,
+        count: group.items.length,
+        items: group.items,
+      }))
+      .sort((left, right) => {
+        if (left.category_id === null && right.category_id === null) {
+          return 0;
+        }
+
+        if (left.category_id === null) {
+          return 1;
+        }
+
+        if (right.category_id === null) {
+          return -1;
+        }
+
+        return (left.category_name ?? "").localeCompare(
+          right.category_name ?? "",
+        );
+      });
+
     return {
       job,
       categories: categoryRows
@@ -775,6 +939,8 @@ export function createSupplierCategoryFetchJobService(
         reason: row.reason ?? null,
       })),
       saved_mapping: savedMapping,
+      suggested_mapping: suggestedMapping,
+      name_suggestions: nameSuggestions,
     };
   }
 

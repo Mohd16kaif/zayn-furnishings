@@ -16,7 +16,16 @@ const mappingSchema = z.record(
   z.string().trim().min(1).max(300),
   z.string().uuid("Choose a valid category.").nullable(),
 );
-const mappingBodySchema = z.object({ mapping: mappingSchema }).strict();
+const productMappingSchema = z.record(
+  z.string().trim().uuid("Choose a valid product."),
+  z.string().uuid("Choose a valid category.").nullable(),
+);
+const mappingBodySchema = z
+  .object({
+    mapping: mappingSchema,
+    product_mapping: productMappingSchema.optional(),
+  })
+  .strict();
 
 function validJobId(req: Request, res: Response): string | null {
   const jobId = String(req.params.jobId ?? "");
@@ -211,6 +220,7 @@ adminSupplierCategoryFetchRouter.post(
       const result = await previewSupplierCategoryApply(db, {
         jobId,
         mapping: parsed.data.mapping,
+        productMapping: parsed.data.product_mapping,
       });
 
       res.json(serializePreview(result));
@@ -247,6 +257,7 @@ adminSupplierCategoryFetchRouter.post(
         adminId: req.admin!.id,
         jobId,
         mapping: parsed.data.mapping,
+        productMapping: parsed.data.product_mapping,
       });
 
       res.json({

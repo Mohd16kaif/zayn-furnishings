@@ -71,6 +71,32 @@ async function createCategory(name: string, parentId: string | null = null) {
   return category;
 }
 
+async function ensureCategory(name: string, slug: string) {
+  const [existing] = await database
+    .select()
+    .from(categories)
+    .where(eq(categories.slug, slug))
+    .limit(1);
+
+  if (existing) {
+    return existing;
+  }
+
+  const [category] = await database
+    .insert(categories)
+    .values({
+      name,
+      slug,
+      parentId: null,
+      isActive: true,
+    })
+    .returning();
+
+  categoryIds.push(category.id);
+
+  return category;
+}
+
 async function createSupplier(name: string) {
   const label = uniqueLabel();
   const [supplier] = await database
@@ -85,6 +111,7 @@ async function createSupplier(name: string) {
 
 async function createProduct(options: {
   sku: string;
+  name?: string;
   status?: "draft" | "active" | "archived";
   categoryId?: string | null;
   withPhoto?: boolean;
@@ -95,7 +122,7 @@ async function createProduct(options: {
   const [product] = await database
     .insert(products)
     .values({
-      name: `Category product ${label}`,
+      name: options.name ?? `Category product ${label}`,
       slug: `category-product-${label}`,
       sku: options.sku,
       priceCents: 2000,
@@ -1082,5 +1109,389 @@ describeWithDatabase("supplier category fetch and apply", () => {
         mapping: {},
       }),
     ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("suggests supplier categories and groups name based products", async () => {
+    const loveseats = await ensureCategory("Loveseats", "loveseats");
+    const reclining = await ensureCategory(
+      "Reclining Furniture",
+      "reclining-furniture",
+    );
+    const bedroomSets = await ensureCategory(
+      "Bedroom Sets",
+      "bedroom-sets",
+    );
+    const diningSets = await ensureCategory("Dining Sets", "dining-sets");
+    const endTables = await ensureCategory("End Tables", "end-tables");
+    const accentChairs = await ensureCategory(
+      "Accent Chairs",
+      "accent-chairs",
+    );
+    const savedCategory = await createCategory("Saved Store");
+    const supplier = await createSupplier("Suggestion supplier");
+    const token = uniqueLabel();
+    const loveProduct = await createProduct({
+      sku: `${token}-LOVE`,
+      name: "Loveseats",
+      supplierId: supplier.id,
+    });
+    const reclinerProduct = await createProduct({
+      sku: `${token}-REC`,
+      name: "Recliner",
+      supplierId: supplier.id,
+    });
+    const bedroomSetProduct = await createProduct({
+      sku: `${token}-SET`,
+      name: "QB + NS + DR + MR",
+      supplierId: supplier.id,
+    });
+    const diningSetProduct = await createProduct({
+      sku: `${token}-DIN`,
+      name: "TB+4S",
+      supplierId: supplier.id,
+    });
+    const unclearProduct = await createProduct({
+      sku: `${token}-MYSTERY`,
+      name: "Mystery Item",
+      supplierId: supplier.id,
+    });
+    const manualEndProduct = await createProduct({
+      sku: `${token}-END`,
+      name: "End Table",
+      supplierId: supplier.id,
+    });
+    const manualChairProduct = await createProduct({
+      sku: `${token}-CHAIR`,
+      name: "Chair",
+      supplierId: supplier.id,
+    });
+    const [job] = await database
+      .insert(supplierCategoryFetchJobs)
+      .values({
+        createdByAdminId: adminId,
+        provider: "homelegance",
+        status: "completed",
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      })
+      .returning();
+
+    await database.insert(supplierCategoryFetchItems).values([
+      {
+        jobId: job.id,
+        position: 0,
+        productId: loveProduct.id,
+        sku: loveProduct.sku!,
+        status: "done",
+        supplierCategory: "Love Seats",
+      },
+      {
+        jobId: job.id,
+        position: 1,
+        productId: reclinerProduct.id,
+        sku: reclinerProduct.sku!,
+        status: "done",
+        supplierCategory: "Recliners",
+      },
+      {
+        jobId: job.id,
+        position: 2,
+        productId: bedroomSetProduct.id,
+        sku: bedroomSetProduct.sku!,
+        status: "done",
+        supplierCategory: "New Arrival",
+      },
+      {
+        jobId: job.id,
+        position: 3,
+        productId: diningSetProduct.id,
+        sku: diningSetProduct.sku!,
+        status: "done",
+        supplierCategory: "New Arrival",
+      },
+      {
+        jobId: job.id,
+        position: 4,
+        productId: unclearProduct.id,
+        sku: unclearProduct.sku!,
+        status: "done",
+        supplierCategory: "Specialty",
+      },
+      {
+        jobId: job.id,
+        position: 5,
+        productId: manualEndProduct.id,
+        sku: manualEndProduct.sku!,
+        status: "manual",
+        reason: "The breadcrumb is only Home > SKU; choose a category manually.",
+      },
+      {
+        jobId: job.id,
+        position: 6,
+        productId: manualChairProduct.id,
+        sku: manualChairProduct.sku!,
+        status: "manual",
+        reason: "The breadcrumb is only Home > SKU; choose a category manually.",
+      },
+    ]);
+    await database.insert(supplierCategoryMappings).values({
+      supplierId: supplier.id,
+      supplierCategory: "Love Seats",
+      categoryId: savedCategory.id,
+    });
+
+    const service = createSupplierCategoryFetchJobService(database, {
+      autoLaunch: false,
+    });
+    const results = await service.getResults(job.id);
+
+    expect(results.saved_mapping).toEqual({
+      "Love Seats": savedCategory.id,
+    });
+    expect(results.suggested_mapping).toEqual({
+      "Love Seats": loveseats.id,
+      Recliners: reclining.id,
+    });
+    expect(results.suggested_mapping["New Arrival"]).toBeUndefined();
+
+    const groupsByName = new Map(
+      results.name_suggestions.map((group) => [
+        group.category_name ?? "__skip__",
+        group,
+      ]),
+    );
+
+    expect(groupsByName.get("Bedroom Sets")).toMatchObject({
+      category_id: bedroomSets.id,
+      count: 1,
+      items: [
+        {
+          product_id: bedroomSetProduct.id,
+          supplier_category: "New Arrival",
+        },
+      ],
+    });
+    expect(groupsByName.get("Dining Sets")).toMatchObject({
+      category_id: diningSets.id,
+      count: 1,
+      items: [{ product_id: diningSetProduct.id }],
+    });
+    expect(groupsByName.get("End Tables")).toMatchObject({
+      category_id: endTables.id,
+      count: 1,
+      items: [{ product_id: manualEndProduct.id, supplier_category: null }],
+    });
+    expect(groupsByName.get("Accent Chairs")).toMatchObject({
+      category_id: accentChairs.id,
+      count: 1,
+      items: [{ product_id: manualChairProduct.id }],
+    });
+    expect(groupsByName.get("__skip__")).toMatchObject({
+      category_id: null,
+      count: 1,
+      items: [
+        {
+          product_id: unclearProduct.id,
+          supplier_category: "Specialty",
+        },
+      ],
+    });
+
+    const mapping = {
+      "Love Seats": loveseats.id,
+      Recliners: reclining.id,
+    };
+    const productMapping = {
+      [bedroomSetProduct.id]: bedroomSets.id,
+      [diningSetProduct.id]: diningSets.id,
+      [unclearProduct.id]: null,
+      [manualEndProduct.id]: endTables.id,
+      [manualChairProduct.id]: null,
+    };
+    const preview = await previewSupplierCategoryApply(database, {
+      jobId: job.id,
+      mapping,
+      productMapping,
+    });
+
+    expect(preview.totalProducts).toBe(5);
+    expect(preview.manualCount).toBe(1);
+    expect(preview.unmappedProducts).toBe(1);
+    expect(preview.skippedIneligible).toBe(0);
+    expect(preview.updates).toEqual(
+      expect.arrayContaining([
+        {
+          supplierCategory: "Love Seats",
+          categoryId: loveseats.id,
+          categoryName: loveseats.name,
+          count: 1,
+        },
+        {
+          supplierCategory: "Recliners",
+          categoryId: reclining.id,
+          categoryName: reclining.name,
+          count: 1,
+        },
+        {
+          supplierCategory: "New Arrival",
+          categoryId: bedroomSets.id,
+          categoryName: bedroomSets.name,
+          count: 1,
+        },
+        {
+          supplierCategory: "New Arrival",
+          categoryId: diningSets.id,
+          categoryName: diningSets.name,
+          count: 1,
+        },
+        {
+          supplierCategory: "Home > SKU",
+          categoryId: endTables.id,
+          categoryName: endTables.name,
+          count: 1,
+        },
+      ]),
+    );
+
+    const applied = await applySupplierCategoryApply(database, {
+      adminId,
+      jobId: job.id,
+      mapping,
+      productMapping,
+    });
+
+    expect(applied.updatedCount).toBe(5);
+    expect(applied.manualCount).toBe(1);
+    expect(applied.unmappedProducts).toBe(1);
+
+    const rows = await database
+      .select()
+      .from(products)
+      .where(
+        inArray(products.id, [
+          loveProduct.id,
+          reclinerProduct.id,
+          bedroomSetProduct.id,
+          diningSetProduct.id,
+          unclearProduct.id,
+          manualEndProduct.id,
+          manualChairProduct.id,
+        ]),
+      );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    expect(byId.get(loveProduct.id)?.categoryId).toBe(loveseats.id);
+    expect(byId.get(reclinerProduct.id)?.categoryId).toBe(reclining.id);
+    expect(byId.get(bedroomSetProduct.id)?.categoryId).toBe(
+      bedroomSets.id,
+    );
+    expect(byId.get(diningSetProduct.id)?.categoryId).toBe(
+      diningSets.id,
+    );
+    expect(byId.get(unclearProduct.id)?.categoryId).toBeNull();
+    expect(byId.get(manualEndProduct.id)?.categoryId).toBe(endTables.id);
+    expect(byId.get(manualChairProduct.id)?.categoryId).toBeNull();
+  });
+
+  it("applies manual product mappings only to drafts without a category", async () => {
+    const endTables = await ensureCategory("End Tables", "end-tables");
+    const existingCategory = await createCategory("Existing Manual");
+    const token = uniqueLabel();
+    const supplier = await createSupplier("Manual supplier");
+    const draft = await createProduct({
+      sku: `${token}-DRAFT`,
+      name: "End Table",
+      supplierId: supplier.id,
+    });
+    const categorized = await createProduct({
+      sku: `${token}-CAT`,
+      name: "End Table",
+      supplierId: supplier.id,
+      categoryId: existingCategory.id,
+    });
+    const active = await createProduct({
+      sku: `${token}-ACTIVE`,
+      name: "End Table",
+      supplierId: supplier.id,
+      status: "active",
+    });
+    const [job] = await database
+      .insert(supplierCategoryFetchJobs)
+      .values({
+        createdByAdminId: adminId,
+        provider: "homelegance",
+        status: "completed",
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      })
+      .returning();
+
+    await database.insert(supplierCategoryFetchItems).values(
+      [draft, categorized, active].map((product, index) => ({
+        jobId: job.id,
+        position: index,
+        productId: product.id,
+        sku: product.sku!,
+        status: "manual",
+        reason: "The breadcrumb is only Home > SKU; choose a category manually.",
+      })),
+    );
+
+    const service = createSupplierCategoryFetchJobService(database, {
+      autoLaunch: false,
+    });
+    const results = await service.getResults(job.id);
+    const productMapping = {
+      [draft.id]: endTables.id,
+      [categorized.id]: endTables.id,
+      [active.id]: endTables.id,
+    };
+
+    expect(results.name_suggestions).toEqual([
+      {
+        category_id: endTables.id,
+        category_name: endTables.name,
+        count: 3,
+        items: expect.arrayContaining([
+          expect.objectContaining({ product_id: draft.id }),
+          expect.objectContaining({ product_id: categorized.id }),
+          expect.objectContaining({ product_id: active.id }),
+        ]),
+      },
+    ]);
+
+    const preview = await previewSupplierCategoryApply(database, {
+      jobId: job.id,
+      mapping: {},
+      productMapping,
+    });
+
+    expect(preview.totalProducts).toBe(1);
+    expect(preview.skippedIneligible).toBe(2);
+    expect(preview.manualCount).toBe(0);
+
+    const applied = await applySupplierCategoryApply(database, {
+      adminId,
+      jobId: job.id,
+      mapping: {},
+      productMapping,
+    });
+
+    expect(applied.updatedCount).toBe(1);
+    expect(applied.skippedIneligible).toBe(2);
+
+    const rows = await database
+      .select()
+      .from(products)
+      .where(
+        inArray(products.id, [draft.id, categorized.id, active.id]),
+      );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    expect(byId.get(draft.id)?.categoryId).toBe(endTables.id);
+    expect(byId.get(categorized.id)?.categoryId).toBe(
+      existingCategory.id,
+    );
+    expect(byId.get(active.id)?.categoryId).toBeNull();
   });
 });

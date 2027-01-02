@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import {
   categories,
   products,
@@ -14,6 +14,11 @@ import {
 } from "./adminCatalog";
 
 export type SupplierCategoryMapping = Record<string, string | null>;
+
+export type SupplierCategoryProductMapping = Record<
+  string,
+  string | null
+>;
 
 export type SupplierCategoryPreviewUpdate = {
   supplierCategory: string;
@@ -44,7 +49,11 @@ type ApplyPlan = {
 
 async function loadApplyPlan(
   executor: Executor,
-  input: { jobId: string; mapping: SupplierCategoryMapping },
+  input: {
+    jobId: string;
+    mapping: SupplierCategoryMapping;
+    productMapping?: SupplierCategoryProductMapping;
+  },
 ): Promise<ApplyPlan> {
   const [job] = await executor
     .select({
@@ -67,6 +76,7 @@ async function loadApplyPlan(
   }
 
   const mapping: SupplierCategoryMapping = {};
+  const productMapping: SupplierCategoryProductMapping = {};
   const categoryIds = new Set<string>();
 
   for (const [supplierCategory, rawCategoryId] of Object.entries(
@@ -84,6 +94,27 @@ async function loadApplyPlan(
         : null;
 
     mapping[key] = categoryId;
+
+    if (categoryId) {
+      categoryIds.add(categoryId);
+    }
+  }
+
+  for (const [productId, rawCategoryId] of Object.entries(
+    input.productMapping ?? {},
+  )) {
+    const key = productId.trim();
+
+    if (!key) {
+      continue;
+    }
+
+    const categoryId =
+      typeof rawCategoryId === "string" && rawCategoryId.trim()
+        ? rawCategoryId.trim()
+        : null;
+
+    productMapping[key] = categoryId;
 
     if (categoryId) {
       categoryIds.add(categoryId);
@@ -127,19 +158,48 @@ async function loadApplyPlan(
       ),
     )
     .orderBy(asc(supplierCategoryFetchItems.position));
-  const [manualRow] = await executor
-    .select({ value: count() })
+  const manualRows = await executor
+    .select({
+      itemId: supplierCategoryFetchItems.id,
+      productId: supplierCategoryFetchItems.productId,
+      sku: supplierCategoryFetchItems.sku,
+      reason: supplierCategoryFetchItems.reason,
+      productStatus: products.status,
+      productCategoryId: products.categoryId,
+    })
     .from(supplierCategoryFetchItems)
+    .leftJoin(products, eq(products.id, supplierCategoryFetchItems.productId))
     .where(
       and(
         eq(supplierCategoryFetchItems.jobId, input.jobId),
         eq(supplierCategoryFetchItems.status, "manual"),
       ),
-    );
-  const eligibleByCategory = new Map<string, string[]>();
+    )
+    .orderBy(asc(supplierCategoryFetchItems.position));
+  const eligibleByGroup = new Map<
+    string,
+    { supplierCategory: string; categoryId: string; productIds: Set<string> }
+  >();
   const supplierIdsByCategory = new Map<string, Set<string>>();
   let skippedIneligible = 0;
   let unmappedProducts = 0;
+  let manualCount = 0;
+
+  const addEligible = (
+    supplierCategory: string,
+    categoryId: string,
+    productId: string,
+  ) => {
+    const key = `${supplierCategory}\u0000${categoryId}`;
+    const group = eligibleByGroup.get(key) ?? {
+      supplierCategory,
+      categoryId,
+      productIds: new Set<string>(),
+    };
+
+    group.productIds.add(productId);
+    eligibleByGroup.set(key, group);
+  };
 
   for (const row of itemRows) {
     const supplierCategory = row.supplierCategory?.trim() ?? "";
@@ -166,33 +226,65 @@ async function loadApplyPlan(
       continue;
     }
 
-    const mappedCategoryId = mapping[supplierCategory] ?? null;
+    const hasProductOverride = Object.prototype.hasOwnProperty.call(
+      productMapping,
+      row.productId,
+    );
+    const mappedCategoryId = hasProductOverride
+      ? productMapping[row.productId] ?? null
+      : mapping[supplierCategory] ?? null;
 
     if (!mappedCategoryId) {
       unmappedProducts += 1;
       continue;
     }
 
-    const ids = eligibleByCategory.get(supplierCategory) ?? [];
-
-    ids.push(row.productId);
-    eligibleByCategory.set(supplierCategory, ids);
+    addEligible(supplierCategory, mappedCategoryId, row.productId);
   }
 
-  const detailedUpdates: DetailedUpdate[] = [...eligibleByCategory.entries()]
-    .map(([supplierCategory, productIds]) => {
-      const categoryId = mapping[supplierCategory]!;
+  for (const row of manualRows) {
+    const productId = row.productId ?? null;
+    const hasProductOverride =
+      productId !== null &&
+      Object.prototype.hasOwnProperty.call(productMapping, productId);
+    const mappedCategoryId =
+      productId !== null && hasProductOverride
+        ? productMapping[productId] ?? null
+        : null;
+
+    if (!mappedCategoryId) {
+      manualCount += 1;
+      continue;
+    }
+
+    if (
+      !productId ||
+      row.productStatus !== "draft" ||
+      row.productCategoryId !== null
+    ) {
+      skippedIneligible += 1;
+      continue;
+    }
+
+    addEligible("Home > SKU", mappedCategoryId, productId);
+  }
+
+  const detailedUpdates: DetailedUpdate[] = [...eligibleByGroup.values()]
+    .map((group) => {
+      const productIds = [...group.productIds];
 
       return {
-        supplierCategory,
-        categoryId,
-        categoryName: categoryById.get(categoryId)!,
-        productIds: [...new Set(productIds)],
-        count: new Set(productIds).size,
+        supplierCategory: group.supplierCategory,
+        categoryId: group.categoryId,
+        categoryName: categoryById.get(group.categoryId)!,
+        productIds,
+        count: productIds.length,
       };
     })
-    .sort((left, right) =>
-      left.supplierCategory.localeCompare(right.supplierCategory),
+    .sort(
+      (left, right) =>
+        left.supplierCategory.localeCompare(right.supplierCategory) ||
+        left.categoryName.localeCompare(right.categoryName),
     );
   const updates = detailedUpdates.map(
     ({ supplierCategory, categoryId, categoryName, count: itemCount }) => ({
@@ -213,7 +305,7 @@ async function loadApplyPlan(
       updates,
       totalProducts,
       skippedIneligible,
-      manualCount: Number(manualRow?.value ?? 0),
+      manualCount,
       unmappedProducts,
     },
     detailedUpdates,
@@ -229,7 +321,11 @@ async function loadApplyPlan(
 
 export async function previewSupplierCategoryApply(
   executor: Executor,
-  input: { jobId: string; mapping: SupplierCategoryMapping },
+  input: {
+    jobId: string;
+    mapping: SupplierCategoryMapping;
+    productMapping?: SupplierCategoryProductMapping;
+  },
 ): Promise<SupplierCategoryApplyPreview> {
   return (await loadApplyPlan(executor, input)).preview;
 }
@@ -254,6 +350,7 @@ export async function applySupplierCategoryApply(
     adminId: string;
     jobId: string;
     mapping: SupplierCategoryMapping;
+    productMapping?: SupplierCategoryProductMapping;
     now?: Date;
   },
 ): Promise<SupplierCategoryApplyResult> {
@@ -262,6 +359,7 @@ export async function applySupplierCategoryApply(
     const plan = await loadApplyPlan(tx, {
       jobId: input.jobId,
       mapping: input.mapping,
+      productMapping: input.productMapping,
     });
     const updates: SupplierCategoryApplyResult["updates"] = [];
     const updatedIds: string[] = [];

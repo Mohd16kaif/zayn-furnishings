@@ -438,12 +438,29 @@ export type AdminSupplierCategoryFetchFailedItem = {
   reason: string | null;
 };
 
+export type AdminSupplierCategoryNameSuggestionItem = {
+  product_id: string | null;
+  sku: string;
+  name: string | null;
+  supplier_category: string | null;
+  reason: string | null;
+};
+
+export type AdminSupplierCategoryNameSuggestionGroup = {
+  category_id: string | null;
+  category_name: string | null;
+  count: number;
+  items: AdminSupplierCategoryNameSuggestionItem[];
+};
+
 export type AdminSupplierCategoryFetchResults = {
   job: AdminSupplierCategoryFetchJob;
   categories: AdminSupplierCategoryFetchCategory[];
   manual_items: AdminSupplierCategoryFetchManualItem[];
   failed_items: AdminSupplierCategoryFetchFailedItem[];
   saved_mapping: Record<string, string>;
+  suggested_mapping: Record<string, string>;
+  name_suggestions: AdminSupplierCategoryNameSuggestionGroup[];
 };
 
 export type AdminSupplierCategoryMapping = Record<string, string | null>;

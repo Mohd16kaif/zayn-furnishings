@@ -10,6 +10,7 @@ import {
   type AdminSupplierCategoryFetchJob,
   type AdminSupplierCategoryFetchResults,
   type AdminSupplierCategoryMapping,
+  type AdminSupplierCategoryNameSuggestionGroup,
 } from "@/lib/adminApi";
 import { useInFlightGuard } from "@/lib/useInFlightGuard";
 import { AdminDialog } from "@/components/admin/admin-dialog";
@@ -29,6 +30,22 @@ function errorMessage(error: unknown, fallback: string): string {
 
 function plural(count: number, singular: string): string {
   return `${count} ${count === 1 ? singular : `${singular}s`}`;
+}
+
+function nameGroupKey(group: AdminSupplierCategoryNameSuggestionGroup): string {
+  return group.category_id ?? "__skip__";
+}
+
+function CategoryOptions({ categories }: { categories: AdminCategory[] }) {
+  return (
+    <>
+      {categories.map((category) => (
+        <option key={category.id} value={category.id}>
+          {category.parent_id ? `- ${category.name}` : category.name}
+        </option>
+      ))}
+    </>
+  );
 }
 
 function statusLabel(job: AdminSupplierCategoryFetchJob): string {
@@ -62,6 +79,10 @@ export function SupplierCategoryFetchDialog({
   const [results, setResults] =
     useState<AdminSupplierCategoryFetchResults | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [nameMapping, setNameMapping] = useState<Record<string, string>>({});
+  const [groupMapping, setGroupMapping] = useState<Record<string, string>>(
+    {},
+  );
   const [preview, setPreview] =
     useState<AdminSupplierCategoryApplyPreview | null>(null);
   const [applyResult, setApplyResult] =
@@ -170,15 +191,57 @@ export function SupplierCategoryFetchDialog({
         );
 
         if (!cancelled) {
+          const nameBasedCategories = new Set<string>();
+
+          for (const group of data.name_suggestions ?? []) {
+            for (const item of group.items) {
+              if (item.supplier_category) {
+                nameBasedCategories.add(item.supplier_category);
+              }
+            }
+          }
+
           setResults(data);
           setMapping((current) => {
             const next: Record<string, string> = {};
 
             for (const item of data.categories) {
-              next[item.supplier_category] =
-                data.saved_mapping?.[item.supplier_category] ??
-                current[item.supplier_category] ??
+              const key = item.supplier_category;
+
+              if (nameBasedCategories.has(key)) {
+                next[key] = "";
+                continue;
+              }
+
+              next[key] =
+                data.saved_mapping?.[key] ??
+                data.suggested_mapping?.[key] ??
+                current[key] ??
                 "";
+            }
+
+            return next;
+          });
+          setNameMapping(() => {
+            const next: Record<string, string> = {};
+
+            for (const group of data.name_suggestions ?? []) {
+              for (const item of group.items) {
+                if (!item.product_id) {
+                  continue;
+                }
+
+                next[item.product_id] = group.category_id ?? "";
+              }
+            }
+
+            return next;
+          });
+          setGroupMapping(() => {
+            const next: Record<string, string> = {};
+
+            for (const group of data.name_suggestions ?? []) {
+              next[nameGroupKey(group)] = group.category_id ?? "";
             }
 
             return next;
@@ -223,6 +286,60 @@ export function SupplierCategoryFetchDialog({
 
     return payload;
   }, [mapping, results]);
+
+  const nameMappingPayload = useMemo<Record<string, string | null>>(() => {
+    const payload: Record<string, string | null> = {};
+
+    for (const group of results?.name_suggestions ?? []) {
+      for (const item of group.items) {
+        if (!item.product_id) {
+          continue;
+        }
+
+        const value = nameMapping[item.product_id]?.trim() ?? "";
+
+        payload[item.product_id] = value || null;
+      }
+    }
+
+    return payload;
+  }, [nameMapping, results]);
+
+  const nameProductIds = useMemo(() => {
+    const ids: string[] = [];
+
+    for (const group of results?.name_suggestions ?? []) {
+      for (const item of group.items) {
+        if (item.product_id) {
+          ids.push(item.product_id);
+        }
+      }
+    }
+
+    return ids;
+  }, [results]);
+
+  const nameBasedCategories = useMemo(() => {
+    const names = new Set<string>();
+
+    for (const group of results?.name_suggestions ?? []) {
+      for (const item of group.items) {
+        if (item.supplier_category) {
+          names.add(item.supplier_category);
+        }
+      }
+    }
+
+    return names;
+  }, [results]);
+
+  const supplierCategoryRows = useMemo(
+    () =>
+      (results?.categories ?? []).filter(
+        (item) => !nameBasedCategories.has(item.supplier_category),
+      ),
+    [nameBasedCategories, results],
+  );
 
   async function startCollection() {
     if (starting || running) {
@@ -299,7 +416,13 @@ export function SupplierCategoryFetchDialog({
     try {
       const data = await adminFetch<AdminSupplierCategoryApplyPreview>(
         `/admin/products/category-fetch/${job.id}/preview`,
-        { method: "POST", json: { mapping: mappingPayload } },
+        {
+          method: "POST",
+          json: {
+            mapping: mappingPayload,
+            product_mapping: nameMappingPayload,
+          },
+        },
       );
 
       setPreview(data);
@@ -329,7 +452,13 @@ export function SupplierCategoryFetchDialog({
     try {
       const data = await adminFetch<AdminSupplierCategoryApplyResult>(
         `/admin/products/category-fetch/${job.id}/apply`,
-        { method: "POST", json: { mapping: mappingPayload } },
+        {
+          method: "POST",
+          json: {
+            mapping: mappingPayload,
+            product_mapping: nameMappingPayload,
+          },
+        },
       );
 
       setApplyResult(data);
@@ -351,6 +480,9 @@ export function SupplierCategoryFetchDialog({
 
   const mappedCategoryCount = Object.values(mappingPayload).filter(
     Boolean,
+  ).length;
+  const mappedNameCount = nameProductIds.filter((productId) =>
+    Boolean(nameMapping[productId]?.trim()),
   ).length;
 
   return (
@@ -377,10 +509,13 @@ export function SupplierCategoryFetchDialog({
           Reads supplier product page breadcrumbs one page at a time with a
           short pause, using the existing supplier page fetch limits and host
           checks. Collects categories for draft products that have no category
-          and already have photos. Only drafts with no category can change;
-          existing categories are never overwritten. Breadcrumbs that are only
-          Home &gt; SKU are left empty for manual choice, and categories are
-          never guessed from product names.
+          and already have photos. Store categories are suggested from
+          supplier categories and product names using existing store categories
+          only; saved mappings take priority. Products with only Home &gt; SKU,
+          New Arrival or Specialty are grouped by suggested category. Anything
+          unclear stays Skip. Review or change any group or product before
+          previewing. Only drafts with no category can change; existing
+          categories are never overwritten.
         </p>
 
         {error ? (
@@ -479,13 +614,16 @@ export function SupplierCategoryFetchDialog({
                 as skip.
               </p>
 
-              {results.categories.length === 0 ? (
+              {results.categories.length === 0 &&
+              (results.name_suggestions ?? []).length === 0 ? (
                 <p className="mt-3 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-600">
                   No supplier categories were collected.
                 </p>
-              ) : (
+              ) : null}
+
+              {supplierCategoryRows.length > 0 ? (
                 <div className="mt-3 space-y-3">
-                  {results.categories.map((item) => (
+                  {supplierCategoryRows.map((item) => (
                     <div
                       key={item.supplier_category}
                       className="grid gap-2 rounded-lg border border-stone-200 bg-white p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center"
@@ -517,21 +655,150 @@ export function SupplierCategoryFetchDialog({
                           className="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
                         >
                           <option value="">Skip (leave empty)</option>
-                          {categories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                              {category.parent_id
-                                ? `- ${category.name}`
-                                : category.name}
-                            </option>
-                          ))}
+                          <CategoryOptions categories={categories} />
                         </select>
                       </label>
                     </div>
                   ))}
                 </div>
-              )}
+              ) : null}
 
-              {results.manual_items.length > 0 ? (
+              {(results.name_suggestions ?? []).length > 0 ? (
+                <div className="mt-4">
+                  <h4 className="text-sm font-semibold text-stone-900">
+                    Products suggested from name
+                  </h4>
+                  <p className="mt-1 text-xs leading-5 text-stone-600">
+                    Home &gt; SKU, New Arrival and Specialty products grouped by
+                    suggested store category. Change a group or a single
+                    product, or leave it as Skip.
+                  </p>
+                  <div className="mt-3 space-y-3">
+                    {(results.name_suggestions ?? []).map((group) => {
+                      const key = nameGroupKey(group);
+                      const selectedValue =
+                        groupMapping[key] ?? group.category_id ?? "";
+                      const selectedCategory = categories.find(
+                        (category) => category.id === selectedValue,
+                      );
+
+                      return (
+                        <div
+                          key={key}
+                          className="rounded-lg border border-stone-200 bg-white p-3"
+                        >
+                          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-medium text-stone-900">
+                                {selectedValue
+                                  ? selectedCategory?.name ??
+                                    group.category_name ??
+                                    "Suggested category"
+                                  : "Skip (unclear)"}
+                              </p>
+                              <p className="mt-0.5 text-xs text-stone-500">
+                                {plural(group.count, "product")}
+                              </p>
+                            </div>
+                            <label className="block text-sm text-stone-800">
+                              <span className="sr-only">
+                                Store category for this group
+                              </span>
+                              <select
+                                value={selectedValue}
+                                onChange={(event) => {
+                                  const value = event.target.value;
+
+                                  setGroupMapping((current) => ({
+                                    ...current,
+                                    [key]: value,
+                                  }));
+                                  setNameMapping((current) => {
+                                    const next = { ...current };
+
+                                    for (const item of group.items) {
+                                      if (item.product_id) {
+                                        next[item.product_id] = value;
+                                      }
+                                    }
+
+                                    return next;
+                                  });
+                                  setPreview(null);
+                                  setApplyResult(null);
+                                }}
+                                className="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+                              >
+                                <option value="">Skip (leave empty)</option>
+                                <CategoryOptions categories={categories} />
+                              </select>
+                            </label>
+                          </div>
+                          <ul className="mt-3 space-y-2">
+                            {group.items.map((item) => (
+                              <li
+                                key={item.product_id ?? item.sku}
+                                className="grid gap-2 rounded-md border border-stone-100 bg-stone-50 p-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center"
+                              >
+                                <div className="min-w-0 text-sm">
+                                  <p className="break-words font-medium text-stone-900">
+                                    {item.sku}
+                                  </p>
+                                  {item.name ? (
+                                    <p className="break-words text-xs text-stone-500">
+                                      {item.name}
+                                    </p>
+                                  ) : null}
+                                  <p className="text-xs text-stone-500">
+                                    {item.supplier_category
+                                      ? `Supplier category: ${item.supplier_category}`
+                                      : "No supplier category"}
+                                    {item.reason ? ` (${item.reason})` : ""}
+                                  </p>
+                                </div>
+                                {item.product_id ? (
+                                  <label className="block text-sm text-stone-800">
+                                    <span className="sr-only">
+                                      Store category for {item.sku}
+                                    </span>
+                                    <select
+                                      value={
+                                        nameMapping[item.product_id] ?? ""
+                                      }
+                                      onChange={(event) => {
+                                        const value = event.target.value;
+
+                                        setNameMapping((current) => ({
+                                          ...current,
+                                          [item.product_id!]: value,
+                                        }));
+                                        setPreview(null);
+                                        setApplyResult(null);
+                                      }}
+                                      className="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10"
+                                    >
+                                      <option value="">
+                                        Skip (leave empty)
+                                      </option>
+                                      <CategoryOptions
+                                        categories={categories}
+                                      />
+                                    </select>
+                                  </label>
+                                ) : (
+                                  <p className="text-xs text-stone-500">
+                                    Product link missing; cannot apply.
+                                  </p>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : results.manual_items.length > 0 ? (
                 <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
                   <h4 className="text-sm font-semibold text-amber-900">
                     Needs manual choice ({results.manual_items.length})
@@ -580,8 +847,7 @@ export function SupplierCategoryFetchDialog({
                   onClick={() => void previewChanges()}
                   disabled={
                     previewing ||
-                    results.categories.length === 0 ||
-                    mappedCategoryCount === 0
+                    (mappedCategoryCount === 0 && mappedNameCount === 0)
                   }
                   className="min-h-11 rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -590,6 +856,9 @@ export function SupplierCategoryFetchDialog({
                 <p className="text-xs text-stone-500">
                   {mappedCategoryCount} of {results.categories.length} supplier
                   categories mapped.
+                  {nameProductIds.length > 0
+                    ? ` ${mappedNameCount} of ${nameProductIds.length} products mapped by name.`
+                    : ""}
                 </p>
               </div>
             </section>
@@ -616,7 +885,7 @@ export function SupplierCategoryFetchDialog({
                     <ul className="mt-3 space-y-2 text-sm">
                       {preview.updates.map((update) => (
                         <li
-                          key={update.supplier_category}
+                          key={`${update.supplier_category}-${update.category_id}`}
                           className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-stone-200 px-3 py-2"
                         >
                           <span className="break-words text-stone-700">
